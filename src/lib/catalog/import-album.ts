@@ -1,8 +1,58 @@
 import 'server-only';
 
+import { after } from 'next/server';
 import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import { fetchDeezerAlbumWithTracks } from './deezer';
 import { fetchLastfmCuratedGenres } from './lastfm';
+import { lookupMusicBrainzOriginalYearWithStatus } from './musicbrainz';
+
+/**
+ * Schedules post-response MusicBrainz original-year enrichment via Next.js `after()`
+ * (with a detached-promise fallback outside request scopes) so album import and page
+ * renders are never delayed by MusicBrainz latency or rate limiting.
+ */
+function scheduleOriginalYearEnrichment(albumId: string, artist: string, title: string): void {
+  const runEnrichment = async () => {
+    try {
+      const result = await lookupMusicBrainzOriginalYearWithStatus(artist, title);
+      if (result.status === 'error') {
+        return;
+      }
+
+      const admin = createCatalogAdminClient();
+      if (!admin) {
+        return;
+      }
+
+      const checkedAt = new Date().toISOString();
+      if (result.status === 'matched') {
+        await admin
+          .from('albums')
+          .update({
+            original_year: result.originalYear,
+            musicbrainz_release_group_id: result.releaseGroupId,
+            musicbrainz_checked_at: checkedAt,
+          })
+          .eq('id', albumId);
+      } else {
+        await admin
+          .from('albums')
+          .update({
+            musicbrainz_checked_at: checkedAt,
+          })
+          .eq('id', albumId);
+      }
+    } catch {
+      // Never propagate background enrichment failures.
+    }
+  };
+
+  try {
+    after(runEnrichment);
+  } catch {
+    void runEnrichment();
+  }
+}
 
 export type ImportAlbumResult =
   | { ok: true; albumId: string; imported: boolean }
@@ -220,6 +270,9 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
       message: 'Não foi possível importar as faixas deste disco agora. Tente novamente.',
     };
   }
+
+  // Enrich original release year via MusicBrainz after the response is sent.
+  scheduleOriginalYearEnrichment(albumId, bundle.artist, bundle.title);
 
   return { ok: true, albumId, imported: true };
 }

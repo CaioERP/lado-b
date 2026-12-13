@@ -1,3 +1,5 @@
+import { resolveAlbumYear } from '@/lib/domain/album';
+
 export const ACCOUNT_EXPORT_SCHEMA_VERSION = 1 as const;
 
 export interface ExportAlbumSummary {
@@ -6,6 +8,7 @@ export interface ExportAlbumSummary {
   title: string;
   artist: string;
   year: number | null;
+  original_year?: number | null;
 }
 
 export interface ExportCompactAlbumSummary {
@@ -13,6 +16,7 @@ export interface ExportCompactAlbumSummary {
   title: string;
   artist: string;
   year: number | null;
+  original_year?: number | null;
 }
 
 export interface ExportProfileInput {
@@ -115,11 +119,25 @@ export interface ExportRoundPickRowInput {
   album: ExportAlbumSummary | null;
 }
 
+export interface ExportTrackRatingRowInput {
+  score: number;
+  created_at: string;
+  updated_at: string;
+  track: {
+    id: string;
+    title: string;
+    disc_number: number;
+    position: number;
+  } | null;
+  album: ExportAlbumSummary | null;
+}
+
 export interface AccountExportInput {
   exportedAt: Date;
   email: string | null;
   profile: ExportProfileInput | null;
   reviews: readonly ExportReviewRowInput[];
+  trackRatings?: readonly ExportTrackRatingRowInput[];
   topAlbums: readonly ExportTopAlbumRowInput[];
   following: readonly ExportFollowRowInput[];
   followers: readonly ExportFollowRowInput[];
@@ -150,6 +168,18 @@ export interface AccountExportPayload {
     body: string | null;
     tags: string[];
     favorite_track: string | null;
+    album: ExportAlbumSummary | null;
+    created_at: string;
+    updated_at: string;
+  }>;
+  track_ratings: Array<{
+    score: number;
+    track: {
+      id: string;
+      title: string;
+      disc_number: number;
+      position: number;
+    } | null;
     album: ExportAlbumSummary | null;
     created_at: string;
     updated_at: string;
@@ -262,7 +292,7 @@ function shapeAlbum(album: ExportAlbumSummary | null): ExportAlbumSummary | null
     deezer_id: album.deezer_id,
     title: album.title,
     artist: album.artist,
-    year: album.year,
+    year: resolveAlbumYear(album),
   };
 }
 
@@ -275,7 +305,7 @@ function shapeCompactAlbum(album: ExportCompactAlbumSummary | null): ExportCompa
     id: album.id,
     title: album.title,
     artist: album.artist,
-    year: album.year,
+    year: resolveAlbumYear(album),
   };
 }
 
@@ -305,6 +335,20 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
       album: shapeAlbum(review.album),
       created_at: review.created_at,
       updated_at: review.updated_at,
+    })),
+    track_ratings: (input.trackRatings ?? []).map((rating) => ({
+      score: Number(rating.score),
+      track: rating.track
+        ? {
+            id: rating.track.id,
+            title: rating.track.title,
+            disc_number: rating.track.disc_number,
+            position: rating.track.position,
+          }
+        : null,
+      album: shapeAlbum(rating.album),
+      created_at: rating.created_at,
+      updated_at: rating.updated_at,
     })),
     top_albums: [...input.topAlbums]
       .sort((a, b) => a.position - b.position)

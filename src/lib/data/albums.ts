@@ -2,7 +2,12 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import type { ReviewQuickTag } from '@/lib/domain/review';
+import {
+  summarizeAlbumTrackRatings,
+  type TrackRatingSummary,
+} from '@/lib/domain/track-rating';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
 export type AlbumRow = Tables<'albums'>;
@@ -44,6 +49,7 @@ export interface AlbumReviewItem {
 export interface AlbumPageData {
   album: AlbumRow;
   tracks: TrackRow[];
+  trackRatings: Record<string, TrackRatingSummary>;
   genres: AlbumGenreItem[];
   stats: AlbumReviewStats;
   viewerReview: AlbumReviewItem | null;
@@ -56,6 +62,7 @@ export interface AlbumPageData {
 export interface ViewerSearchMatch {
   albumId: string;
   score: number | null;
+  originalYear: number | null;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +87,7 @@ export async function getViewerMatchesByDeezerIds(
 
   const { data, error } = await supabase
     .from('albums')
-    .select('id, deezer_id, reviews(score, user_id)')
+    .select('id, deezer_id, year, original_year, reviews(score, user_id)')
     .in('deezer_id', uniqueIds)
     .eq('reviews.user_id', viewerId);
 
@@ -94,6 +101,7 @@ export async function getViewerMatchesByDeezerIds(
     matches.set(row.deezer_id, {
       albumId: row.id,
       score: viewerReview ? Number(viewerReview.score) : null,
+      originalYear: resolveAlbumYear(row),
     });
   }
 
@@ -111,7 +119,9 @@ export const getAlbumRow = cache(
 
     const { data, error } = await supabase
       .from('albums')
-      .select('id, deezer_id, title, artist, year, cover_url, track_count, deezer_url, created_at')
+      .select(
+        'id, deezer_id, title, artist, year, original_year, musicbrainz_release_group_id, musicbrainz_checked_at, cover_url, track_count, deezer_url, created_at',
+      )
       .eq('id', albumId)
       .maybeSingle();
 
@@ -124,8 +134,8 @@ export const getAlbumRow = cache(
 );
 
 /**
- * Loads the complete album page dataset (album, tracks, genres, stats, visible reviews,
- * and viewer flags for queue and Top 4).
+ * Loads the complete album page dataset (album, tracks, visible track ratings, genres,
+ * stats, visible reviews, and viewer flags for queue and Top 4) in a single parallel wave.
  */
 export async function getAlbumPageData(
   supabase: SupabaseClient<Database>,
@@ -139,6 +149,7 @@ export async function getAlbumPageData(
   const [
     album,
     tracksRes,
+    trackRatingsRes,
     genresRes,
     statsRes,
     reviewsRes,
@@ -152,6 +163,10 @@ export async function getAlbumPageData(
       .eq('album_id', albumId)
       .order('disc_number', { ascending: true })
       .order('position', { ascending: true }),
+    supabase
+      .from('track_ratings')
+      .select('track_id, user_id, score')
+      .eq('album_id', albumId),
     supabase
       .from('album_genres')
       .select('weight, genre:genres!album_genres_genre_id_fkey(id, slug, name, source)')
@@ -185,6 +200,15 @@ export async function getAlbumPageData(
   if (!album) {
     return null;
   }
+
+  const trackRatings = summarizeAlbumTrackRatings(
+    (trackRatingsRes.data ?? []).map((row) => ({
+      trackId: row.track_id,
+      userId: row.user_id,
+      score: Number(row.score),
+    })),
+    viewerId,
+  );
 
   const genres: AlbumGenreItem[] = [];
   for (const row of genresRes.data ?? []) {
@@ -241,6 +265,7 @@ export async function getAlbumPageData(
   return {
     album,
     tracks: tracksRes.data ?? [],
+    trackRatings,
     genres,
     stats: {
       reviewCount: statsRes.data?.review_count ?? 0,

@@ -80,7 +80,16 @@ export default async function RoundPage({ params }: RoundPageProps) {
     notFound();
   }
 
-  const { group, viewerRole, round, progress, viewerHasReviewed, canSeeScores, comparison } = data;
+  const {
+    group,
+    viewerRole,
+    round,
+    progress,
+    viewerHasReviewed,
+    canSeeScores,
+    comparison,
+    favoriteTrack,
+  } = data;
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
@@ -363,6 +372,33 @@ export default async function RoundPage({ params }: RoundPageProps) {
                       stdDev={comparison.stdDev}
                       groupName={group.name}
                     />
+
+                    {favoriteTrack ? (
+                      <div
+                        data-testid="round-favorite-track"
+                        className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-caption font-semibold text-encarte">
+                            Faixa favorita do grupo
+                          </p>
+                          <p className="break-words text-body font-semibold text-papel">
+                            {favoriteTrack.title}
+                          </p>
+                          <p className="text-caption tabular-nums text-encarte">
+                            {favoriteTrack.ratingCount}{' '}
+                            {favoriteTrack.ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                          </p>
+                        </div>
+
+                        <Score
+                          value={Math.round(favoriteTrack.averageScore * 10) / 10}
+                          size="md"
+                          tone="contraponto"
+                          className="shrink-0"
+                        />
+                      </div>
+                    ) : null}
                   </section>
 
                   {/* Pending members (if any) */}
@@ -504,10 +540,36 @@ export default async function RoundPage({ params }: RoundPageProps) {
                   </section>
                 </>
               ) : (
-                <section className="space-y-3 border-t border-linha pt-6">
+                <section className="space-y-4 border-t border-linha pt-6">
                   <p className="max-w-[56ch] text-body text-encarte">
                     Nenhuma avaliação foi publicada para este disco nesta rodada.
                   </p>
+                  {favoriteTrack ? (
+                    <div
+                      data-testid="round-favorite-track"
+                      className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-caption font-semibold text-encarte">
+                          Faixa favorita do grupo
+                        </p>
+                        <p className="break-words text-body font-semibold text-papel">
+                          {favoriteTrack.title}
+                        </p>
+                        <p className="text-caption tabular-nums text-encarte">
+                          {favoriteTrack.ratingCount}{' '}
+                          {favoriteTrack.ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                        </p>
+                      </div>
+
+                      <Score
+                        value={Math.round(favoriteTrack.averageScore * 10) / 10}
+                        size="md"
+                        tone="contraponto"
+                        className="shrink-0"
+                      />
+                    </div>
+                  ) : null}
                   {!viewerHasReviewed ? (
                     <Link
                       href={`/album/${round.album.id}`}

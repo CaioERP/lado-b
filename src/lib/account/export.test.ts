@@ -65,7 +65,8 @@ describe('buildAccountExportPayload', () => {
             deezer_id: 12345,
             title: 'Clube da Esquina',
             artist: 'Milton Nascimento & Lô Borges',
-            year: 1972,
+            year: 2003,
+            original_year: 1972,
           },
           favorite_track: {
             title: 'Tudo Que Você Podia Ser',
@@ -73,6 +74,27 @@ describe('buildAccountExportPayload', () => {
             position: 1,
           },
           tags: [{ tag: 'Viciante' }, { tag: 'Clássico' }],
+        },
+      ],
+      trackRatings: [
+        {
+          score: 10,
+          created_at: '2026-12-02T12:05:00.000Z',
+          updated_at: '2026-12-02T12:05:00.000Z',
+          track: {
+            id: 'trk-1',
+            title: 'Tudo Que Você Podia Ser',
+            disc_number: 1,
+            position: 1,
+          },
+          album: {
+            id: 'alb-1',
+            deezer_id: 12345,
+            title: 'Clube da Esquina',
+            artist: 'Milton Nascimento & Lô Borges',
+            year: 2003,
+            original_year: 1972,
+          },
         },
       ],
       topAlbums: [
@@ -194,6 +216,11 @@ describe('buildAccountExportPayload', () => {
     expect(payload.reviews[0]?.tags).toEqual(['Clássico', 'Viciante']);
     expect(payload.reviews[0]?.favorite_track).toBe('Tudo Que Você Podia Ser');
     expect(payload.reviews[0]?.album?.title).toBe('Clube da Esquina');
+    expect(payload.reviews[0]?.album?.year).toBe(1972);
+    expect(payload.track_ratings).toHaveLength(1);
+    expect(payload.track_ratings[0]?.score).toBe(10);
+    expect(payload.track_ratings[0]?.track?.title).toBe('Tudo Que Você Podia Ser');
+    expect(payload.track_ratings[0]?.album?.year).toBe(1972);
     expect(payload.top_albums.map((item) => item.position)).toEqual([1, 2]);
     expect(payload.follows.following).toEqual([
       { username: 'leo', display_name: 'Léo', followed_at: '2026-12-02T10:00:00.000Z' },

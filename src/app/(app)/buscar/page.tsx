@@ -15,6 +15,7 @@ import {
 } from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
 import { getRoundPickContext, type RoundPickContext } from '@/lib/data/rounds';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import { formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
@@ -314,6 +315,10 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
             <List aria-label="Resultados da busca de álbuns">
               {albumResults.map((album) => {
                 const match = albumMatches.get(album.deezerId);
+                const displayYear = resolveAlbumYear({
+                  originalYear: match?.originalYear,
+                  year: album.year,
+                });
                 const href = match?.albumId
                   ? `/album/${match.albumId}`
                   : `/album/deezer/${album.deezerId}`;
@@ -342,8 +347,8 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                             {album.title}
                           </p>
                           <p className="truncate text-caption text-encarte">{album.artist}</p>
-                          {album.year ? (
-                            <p className="text-caption tabular-nums text-encarte">{album.year}</p>
+                          {displayYear ? (
+                            <p className="text-caption tabular-nums text-encarte">{displayYear}</p>
                           ) : null}
                           {match && match.score !== null ? (
                             <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
@@ -391,8 +396,8 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                   >
                     <p className="truncate text-body font-semibold text-papel">{album.title}</p>
                     <p className="truncate text-caption text-encarte">{album.artist}</p>
-                    {album.year ? (
-                      <p className="text-caption tabular-nums text-encarte">{album.year}</p>
+                    {displayYear ? (
+                      <p className="text-caption tabular-nums text-encarte">{displayYear}</p>
                     ) : null}
                     {match && match.score !== null ? (
                       <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">

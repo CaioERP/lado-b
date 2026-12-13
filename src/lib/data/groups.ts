@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { isUuid } from '@/lib/data/albums';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import {
   isInviteActive,
   parseGroupRole,
@@ -283,7 +284,7 @@ export async function getGroupActivity(
   const { data: reviewRows } = await supabase
     .from('reviews')
     .select(
-      'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+      'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
     )
     .in('album_id', [...albumIds])
     .in('user_id', [...memberIds])
@@ -310,7 +311,7 @@ export async function getGroupActivity(
         id: row.album!.id,
         title: row.album!.title,
         artist: row.album!.artist,
-        year: row.album!.year,
+        year: resolveAlbumYear(row.album!),
         coverUrl: row.album!.cover_url,
       },
     }));

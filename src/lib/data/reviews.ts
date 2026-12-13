@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import {
   buildScoreDistribution,
@@ -126,7 +127,7 @@ export async function getProfileTopAlbums(
   const { data, error } = await supabase
     .from('profile_top_albums')
     .select(
-      'position, album_id, album:albums!profile_top_albums_album_id_fkey(id, title, artist, year, cover_url)',
+      'position, album_id, album:albums!profile_top_albums_album_id_fkey(id, title, artist, year, original_year, cover_url)',
     )
     .eq('user_id', userId)
     .order('position', { ascending: true });
@@ -146,7 +147,7 @@ export async function getProfileTopAlbums(
       albumId: row.album.id,
       title: row.album.title,
       artist: row.album.artist,
-      year: row.album.year,
+      year: resolveAlbumYear(row.album),
       coverUrl: row.album.cover_url,
     });
   }
@@ -164,7 +165,7 @@ export async function getProfileReviews(
   const { data, error } = await supabase
     .from('reviews')
     .select(
-      'id, album_id, score, body, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+      'id, album_id, score, body, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
     )
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
@@ -195,7 +196,7 @@ export async function getProfileReviews(
         id: row.album.id,
         title: row.album.title,
         artist: row.album.artist,
-        year: row.album.year,
+        year: resolveAlbumYear(row.album),
         coverUrl: row.album.cover_url,
       },
     });
@@ -211,7 +212,7 @@ export async function getViewerListenQueue(
   const { data, error } = await supabase
     .from('listen_queue')
     .select(
-      'album_id, added_at, album:albums!listen_queue_album_id_fkey(id, title, artist, year, cover_url, reviews!reviews_album_id_fkey(score, user_id)), recommender:profiles!listen_queue_recommended_by_fkey(username, display_name)',
+      'album_id, added_at, album:albums!listen_queue_album_id_fkey(id, title, artist, year, original_year, cover_url, reviews!reviews_album_id_fkey(score, user_id)), recommender:profiles!listen_queue_recommended_by_fkey(username, display_name)',
     )
     .eq('user_id', viewerId)
     .eq('album.reviews.user_id', viewerId)
@@ -246,7 +247,7 @@ export async function getViewerListenQueue(
         id: row.album.id,
         title: row.album.title,
         artist: row.album.artist,
-        year: row.album.year,
+        year: resolveAlbumYear(row.album),
         coverUrl: row.album.cover_url,
       },
     });
@@ -276,7 +277,7 @@ export async function getHomeFeedData(
       ? supabase
           .from('reviews')
           .select(
-            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
+            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url), review_tags(tag)',
           )
           .in('user_id', followeeIds)
           .order('created_at', { ascending: false })
@@ -286,7 +287,7 @@ export async function getHomeFeedData(
       ? supabase
           .from('reviews')
           .select(
-            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
+            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url), review_tags(tag)',
           )
           .eq('user_id', viewerId)
           .order('created_at', { ascending: false })
@@ -323,6 +324,7 @@ interface RawActivityRow {
     title: string;
     artist: string;
     year: number | null;
+    original_year: number | null;
     cover_url: string | null;
   } | null;
   review_tags: { tag: string }[] | null;
@@ -353,7 +355,7 @@ function mapActivityRows(rows: RawActivityRow[]): ActivityReviewItem[] {
         id: row.album.id,
         title: row.album.title,
         artist: row.album.artist,
-        year: row.album.year,
+        year: resolveAlbumYear(row.album),
         coverUrl: row.album.cover_url,
       },
     });

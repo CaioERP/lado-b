@@ -13,13 +13,15 @@ import { buildAlbumGroupComparisonFromReviews } from '@/lib/data/match';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
 import { getGroupReviewsSocial } from '@/lib/data/social';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import { canManageGroup } from '@/lib/domain/group';
 import { formatStdDev } from '@/lib/domain/match';
-import { formatReviewDatePtBr, formatTrackDuration } from '@/lib/domain/review';
+import { formatReviewDatePtBr } from '@/lib/domain/review';
 import { REACTION_KINDS } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { AlbumActions } from './album-actions';
 import { ReviewComposer } from './review-composer';
+import { TracklistSection } from './tracklist-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,8 +77,17 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     notFound();
   }
 
-  const { album, tracks, genres, stats, viewerReview, otherReviews, inQueue, pinnedPosition } =
-    pageData;
+  const {
+    album,
+    tracks,
+    trackRatings,
+    genres,
+    stats,
+    viewerReview,
+    otherReviews,
+    inQueue,
+    pinnedPosition,
+  } = pageData;
 
   const allVisibleReviews = viewerReview ? [viewerReview, ...otherReviews] : otherReviews;
   const reviewerIdSet = new Set<string>(allVisibleReviews.map((rev) => rev.userId));
@@ -137,14 +148,10 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     deezerUrl: album.deezer_url,
   });
 
+  const displayYear = resolveAlbumYear(album);
   const displayTrackCount = tracks.length > 0 ? tracks.length : album.track_count;
   const trackCountLabel = displayTrackCount === 1 ? '1 faixa' : `${displayTrackCount} faixas`;
   const reviewCountLabel = stats.reviewCount === 1 ? 'avaliação' : 'avaliações';
-
-  const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
-    (a, b) => a - b,
-  );
-  const showDiscHeadings = discNumbers.length > 1;
 
   return (
     <div className="space-y-8">
@@ -161,8 +168,8 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           <div className="min-w-0 flex-1 space-y-1">
             <h1 className="display-condensed text-headline text-papel">{album.title}</h1>
             <p className="text-sub text-papel/90">{album.artist}</p>
-            {album.year ? (
-              <p className="pt-1 text-caption tabular-nums text-encarte">{album.year}</p>
+            {displayYear ? (
+              <p className="pt-1 text-caption tabular-nums text-encarte">{displayYear}</p>
             ) : null}
             <p className="text-caption tabular-nums text-encarte">{trackCountLabel}</p>
 
@@ -549,50 +556,14 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
         </section>
       ) : null}
 
-      {/* Tracklist */}
-      <section aria-labelledby="album-tracks-heading" className="space-y-4 border-t border-linha pt-6">
-        <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
-          Faixas
-        </h2>
-
-        {tracks.length === 0 ? (
-          <p className="text-body text-encarte">Nenhuma faixa disponível para este disco.</p>
-        ) : (
-          <div className="space-y-5">
-            {discNumbers.map((discNumber) => {
-              const discTracks = tracks.filter((track) => track.disc_number === discNumber);
-              return (
-                <div key={discNumber} className="space-y-2">
-                  {showDiscHeadings ? (
-                    <h3 className="text-caption font-semibold text-encarte">Disco {discNumber}</h3>
-                  ) : null}
-
-                  <ol className="divide-y divide-linha">
-                    {discTracks.map((track) => (
-                      <li
-                        key={track.id}
-                        className="flex items-baseline justify-between gap-3 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-baseline gap-3">
-                          <span className="w-7 shrink-0 text-right text-caption tabular-nums text-encarte">
-                            {track.position}
-                          </span>
-                          <span className="min-w-0 break-words text-body text-papel">
-                            {track.title}
-                          </span>
-                        </div>
-                        <span className="shrink-0 text-caption tabular-nums text-encarte">
-                          {formatTrackDuration(track.duration_s)}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      {/* Tracklist with optional per-track ratings */}
+      <TracklistSection
+        key={album.id}
+        albumId={album.id}
+        tracks={tracks}
+        initialRatings={trackRatings}
+        canRate
+      />
     </div>
   );
 }

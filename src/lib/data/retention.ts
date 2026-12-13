@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/data/albums';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import {
   isValidAwardKey,
   parseRetroPeriod,
@@ -560,7 +561,7 @@ export async function getVisibleReviewForCard(
   const { data, error } = await supabase
     .from('reviews')
     .select(
-      'id, user_id, score, body, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_color), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+      'id, user_id, score, body, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url), author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_color), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
     )
     .eq('id', reviewId)
     .maybeSingle();
@@ -585,7 +586,7 @@ export async function getVisibleReviewForCard(
       id: data.album.id,
       title: data.album.title,
       artist: data.album.artist,
-      year: data.album.year,
+      year: resolveAlbumYear(data.album),
       coverUrl: data.album.cover_url,
     },
     author: {

@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid, type AlbumReviewItem } from '@/lib/data/albums';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import {
   encodeFeedCursor,
   parseMatchConfidence,
@@ -318,7 +319,9 @@ export async function getSuggestedCommonAlbums(
     supabase.from('reviews').select('album_id').eq('user_id', viewerId),
     supabase
       .from('reviews')
-      .select('album_id, score, album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url)')
+      .select(
+        'album_id, score, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+      )
       .eq('user_id', targetUserId)
       .order('score', { ascending: false })
       .order('created_at', { ascending: false })
@@ -341,7 +344,7 @@ export async function getSuggestedCommonAlbums(
       albumId: row.album.id,
       title: row.album.title,
       artist: row.album.artist,
-      year: row.album.year,
+      year: resolveAlbumYear(row.album),
       coverUrl: row.album.cover_url,
       otherScore: Number(row.score),
     });

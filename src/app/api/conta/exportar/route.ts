@@ -27,6 +27,7 @@ export async function GET() {
   const [
     profileRes,
     reviewsRes,
+    trackRatingsRes,
     topAlbumsRes,
     followingRes,
     followersRes,
@@ -44,14 +45,21 @@ export async function GET() {
     supabase
       .from('reviews')
       .select(
-        'id, score, body, created_at, updated_at, album:albums!reviews_album_id_fkey(id, deezer_id, title, artist, year), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title, disc_number, position), tags:review_tags(tag)',
+        'id, score, body, created_at, updated_at, album:albums!reviews_album_id_fkey(id, deezer_id, title, artist, year, original_year), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title, disc_number, position), tags:review_tags(tag)',
       )
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     supabase
+      .from('track_ratings')
+      .select(
+        'score, created_at, updated_at, track:tracks!track_ratings_track_same_album_fkey(id, title, disc_number, position), album:albums!track_ratings_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
+      )
+      .eq('user_id', user.id)
+      .order('updated_at', { ascending: false }),
+    supabase
       .from('profile_top_albums')
       .select(
-        'position, created_at, album:albums!profile_top_albums_album_id_fkey(id, deezer_id, title, artist, year)',
+        'position, created_at, album:albums!profile_top_albums_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
       )
       .eq('user_id', user.id)
       .order('position', { ascending: true }),
@@ -73,28 +81,28 @@ export async function GET() {
     supabase
       .from('listen_queue')
       .select(
-        'added_at, album:albums!listen_queue_album_id_fkey(id, deezer_id, title, artist, year), recommender:profiles!listen_queue_recommended_by_fkey(username)',
+        'added_at, album:albums!listen_queue_album_id_fkey(id, deezer_id, title, artist, year, original_year), recommender:profiles!listen_queue_recommended_by_fkey(username)',
       )
       .eq('user_id', user.id)
       .order('added_at', { ascending: false }),
     supabase
       .from('comments')
       .select(
-        'id, body, created_at, edited_at, group:groups!comments_group_id_fkey(id, name), review:reviews!comments_review_id_fkey(id, album:albums!reviews_album_id_fkey(id, title, artist, year))',
+        'id, body, created_at, edited_at, group:groups!comments_group_id_fkey(id, name), review:reviews!comments_review_id_fkey(id, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year))',
       )
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     supabase
       .from('reactions')
       .select(
-        'kind, created_at, group:groups!reactions_group_id_fkey(id, name), review:reviews!reactions_review_id_fkey(id, album:albums!reviews_album_id_fkey(id, title, artist, year))',
+        'kind, created_at, group:groups!reactions_group_id_fkey(id, name), review:reviews!reactions_review_id_fkey(id, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year))',
       )
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     supabase
       .from('rounds')
       .select(
-        'id, number, picker_deadline, opens_at, closes_at, created_at, group:groups!rounds_group_id_fkey(id, name), album:albums!rounds_album_id_fkey(id, deezer_id, title, artist, year)',
+        'id, number, picker_deadline, opens_at, closes_at, created_at, group:groups!rounds_group_id_fkey(id, name), album:albums!rounds_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
       )
       .eq('picker_id', user.id)
       .order('created_at', { ascending: false }),
@@ -103,6 +111,7 @@ export async function GET() {
   const queryErrors = [
     profileRes.error,
     reviewsRes.error,
+    trackRatingsRes.error,
     topAlbumsRes.error,
     followingRes.error,
     followersRes.error,
@@ -126,6 +135,7 @@ export async function GET() {
     email: user.email ?? null,
     profile: profileRes.data,
     reviews: reviewsRes.data ?? [],
+    trackRatings: trackRatingsRes.data ?? [],
     topAlbums: topAlbumsRes.data ?? [],
     following: followingRes.data ?? [],
     followers: followersRes.data ?? [],
