@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { DotPlot } from '@/components/match/dot-plot';
+import { PolemicaBlock } from '@/components/social/polemica-block';
+import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
@@ -10,6 +12,8 @@ import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { getRoundPageData } from '@/lib/data/rounds';
+import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
+import { canManageGroup } from '@/lib/domain/group';
 import { formatStdDevPtBr } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
@@ -18,7 +22,7 @@ import {
   formatRoundProgressLabel,
   isRoundControversial,
 } from '@/lib/domain/round';
-import { formatScore } from '@/lib/domain/score';
+import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
 import { RoundReveal } from './round-reveal';
 
 export const dynamic = 'force-dynamic';
@@ -82,7 +86,8 @@ export default async function RoundPage({ params }: RoundPageProps) {
     notFound();
   }
 
-  const { group, round, progress, viewerHasReviewed, canSeeScores, comparison } = data;
+  const { group, viewerRole, round, progress, viewerHasReviewed, canSeeScores, comparison } = data;
+  const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
   const isViewerPicker = round.picker?.id === session.user.id;
@@ -97,19 +102,24 @@ export default async function RoundPage({ params }: RoundPageProps) {
   const stdDevText =
     comparison && comparison.ratingCount >= 2 ? formatStdDevPtBr(comparison.stdDev) : null;
 
-  const showPolemicaHint =
-    round.state === 'closed' &&
-    comparison !== null &&
-    isRoundControversial(comparison.ratingCount, comparison.stdDev);
+  // Defense-in-depth: only load social threads and polêmica when the viewer can see scores.
+  const [socialByReviewId, roundPolemica] =
+    canSeeScores && comparison && comparison.ratings.length > 0
+      ? await Promise.all([
+          getGroupReviewsSocial(
+            session.supabase,
+            group.id,
+            comparison.ratings.map((item) => item.reviewId),
+            session.user.id,
+          ),
+          round.state === 'closed' ? getRoundPolemica(session.supabase, round.id) : Promise.resolve(null),
+        ])
+      : [{} as Record<string, ReviewSocialData>, null];
 
-  const minScore =
-    comparison && comparison.ratings.length > 0
-      ? Math.min(...comparison.ratings.map((item) => item.score))
-      : null;
-  const maxScore =
-    comparison && comparison.ratings.length > 0
-      ? Math.max(...comparison.ratings.map((item) => item.score))
-      : null;
+  const showRoundPolemica =
+    round.state === 'closed' &&
+    roundPolemica !== null &&
+    isRoundControversial(roundPolemica.ratingCount, roundPolemica.stdDev);
 
   return (
     <div className="space-y-8">
@@ -292,16 +302,8 @@ export default async function RoundPage({ params }: RoundPageProps) {
           ) : (
             /* State 3: Revealed (open + viewer rated, OR closed) */
             <div className="space-y-8">
-              {showPolemicaHint && minScore !== null && maxScore !== null ? (
-                <div
-                  role="note"
-                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-control border border-atrito/40 bg-capa px-4 py-3"
-                >
-                  <p className="text-body font-semibold text-atrito">Polêmica na rodada</p>
-                  <p className="text-caption tabular-nums text-encarte">
-                    Notas de {formatScore(minScore)} a {formatScore(maxScore)}
-                  </p>
-                </div>
+              {showRoundPolemica && roundPolemica ? (
+                <PolemicaBlock polemica={roundPolemica} groupId={group.id} variant="round" />
               ) : null}
 
               {comparison && comparison.ratings.length > 0 ? (
@@ -413,7 +415,11 @@ export default async function RoundPage({ params }: RoundPageProps) {
                       {comparison.ratings.map((review) => {
                         const isViewer = review.userId === session.user.id;
                         return (
-                          <li key={review.reviewId} className="space-y-2.5 py-4">
+                          <li
+                            key={review.reviewId}
+                            id={`review-${review.reviewId}`}
+                            className="space-y-2.5 py-4"
+                          >
                             <div className="flex items-center justify-between gap-3">
                               <Link
                                 href={`/u/${review.username}`}
@@ -477,6 +483,26 @@ export default async function RoundPage({ params }: RoundPageProps) {
                                 {review.body}
                               </p>
                             ) : null}
+
+                            <ReviewSocialBar
+                              key={`${group.id}-${review.reviewId}`}
+                              groupId={group.id}
+                              reviewId={review.reviewId}
+                              viewerId={session.user.id}
+                              canModerate={canModerate}
+                              albumId={round.album?.id}
+                              roundNumber={round.number}
+                              initialSocial={
+                                socialByReviewId[review.reviewId] ?? {
+                                  reactions: REACTION_KINDS.map((kind) => ({
+                                    kind,
+                                    count: 0,
+                                    reactedByViewer: false,
+                                  })),
+                                  comments: [],
+                                }
+                              }
+                            />
                           </li>
                         );
                       })}

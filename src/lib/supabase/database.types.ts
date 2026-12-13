@@ -81,6 +81,73 @@ export type Database = {
         };
         Relationships: [];
       };
+      comments: {
+        Row: {
+          body: string;
+          created_at: string;
+          edited_at: string | null;
+          group_id: string;
+          id: string;
+          review_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          edited_at?: string | null;
+          group_id: string;
+          id?: string;
+          review_id: string;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          edited_at?: string | null;
+          group_id?: string;
+          id?: string;
+          review_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'comments_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'comments_review_id_fkey';
+            columns: ['review_id'];
+            isOneToOne: false;
+            referencedRelation: 'reviews';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'comments_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'comments_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'comments_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       follows: {
         Row: {
           created_at: string;
@@ -496,6 +563,59 @@ export type Database = {
           },
         ];
       };
+      notifications: {
+        Row: {
+          created_at: string;
+          dedupe_key: string;
+          id: string;
+          kind: string;
+          payload: NonNullable<Json>;
+          read_at: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          dedupe_key: string;
+          id?: string;
+          kind: string;
+          payload?: NonNullable<Json>;
+          read_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          dedupe_key?: string;
+          id?: string;
+          kind?: string;
+          payload?: NonNullable<Json>;
+          read_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'notifications_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'notifications_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'notifications_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       profile_top_albums: {
         Row: {
           album_id: string;
@@ -587,6 +707,67 @@ export type Database = {
           username?: string | null;
         };
         Relationships: [];
+      };
+      reactions: {
+        Row: {
+          created_at: string;
+          group_id: string;
+          kind: string;
+          review_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          group_id: string;
+          kind: string;
+          review_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          group_id?: string;
+          kind?: string;
+          review_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reactions_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reactions_review_id_fkey';
+            columns: ['review_id'];
+            isOneToOne: false;
+            referencedRelation: 'reviews';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reactions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'reactions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'reactions_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       review_tags: {
         Row: {
@@ -953,6 +1134,11 @@ export type Database = {
     };
     Functions: {
       _advance_group_rounds_locked: { Args: { p_group_id: string }; Returns: string };
+      _is_review_visible_to_internal: {
+        Args: { p_album_id: string; p_author_id: string; p_reader_id: string };
+        Returns: boolean;
+      };
+      _notify_round_revealed: { Args: { p_round_id: string }; Returns: number };
       accept_invite: {
         Args: { token: string };
         Returns: {
@@ -1013,6 +1199,28 @@ export type Database = {
           user_b_display_name: string;
           user_b_id: string;
           user_b_username: string;
+        }[];
+      };
+      group_polemica: {
+        Args: { target_group_id: string };
+        Returns: {
+          album_artist: string;
+          album_cover_url: string;
+          album_id: string;
+          album_title: string;
+          album_year: number;
+          max_display_name: string;
+          max_score: number;
+          max_user_id: string;
+          max_username: string;
+          mean_score: number;
+          min_display_name: string;
+          min_score: number;
+          min_user_id: string;
+          min_username: string;
+          rating_count: number;
+          spread: number;
+          stddev: number;
         }[];
       };
       home_feed: {
@@ -1097,6 +1305,28 @@ export type Database = {
         Args: { album_id: string; author_id: string; reader_id: string };
         Returns: boolean;
       };
+      round_polemica: {
+        Args: { target_round_id: string };
+        Returns: {
+          album_artist: string;
+          album_cover_url: string;
+          album_id: string;
+          album_title: string;
+          album_year: number;
+          max_display_name: string;
+          max_score: number;
+          max_user_id: string;
+          max_username: string;
+          mean_score: number;
+          min_display_name: string;
+          min_score: number;
+          min_user_id: string;
+          min_username: string;
+          rating_count: number;
+          spread: number;
+          stddev: number;
+        }[];
+      };
       round_progress: {
         Args: { round_id: string };
         Returns: {
@@ -1120,6 +1350,7 @@ export type Database = {
           username: string;
         }[];
       };
+      send_round_reminders: { Args: Record<PropertyKey, never>; Returns: number };
       set_member_role: {
         Args: { group_id: string; role: string; user_id: string };
         Returns: undefined;

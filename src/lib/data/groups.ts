@@ -138,6 +138,7 @@ export interface GroupSettingsData {
 export interface ViewerGroupAlbumOption {
   id: string;
   name: string;
+  viewerRole: GroupRole;
   memberCount: number;
   memberIds: string[];
   hasAlbum: boolean;
@@ -520,7 +521,7 @@ export async function getViewerGroupsForAlbum(
 
   const { data, error } = await supabase
     .from('groups')
-    .select('id, name, group_members(user_id), group_albums(album_id)')
+    .select('id, name, group_members(user_id, role), group_albums(album_id)')
     .order('name', { ascending: true });
 
   if (error || !data) {
@@ -530,7 +531,8 @@ export async function getViewerGroupsForAlbum(
   const options: ViewerGroupAlbumOption[] = [];
   for (const row of data) {
     const members = row.group_members ?? [];
-    if (!members.some((m) => m.user_id === viewerId)) {
+    const viewerMember = members.find((m) => m.user_id === viewerId);
+    if (!viewerMember) {
       continue;
     }
 
@@ -538,6 +540,7 @@ export async function getViewerGroupsForAlbum(
     options.push({
       id: row.id,
       name: row.name,
+      viewerRole: parseGroupRole(viewerMember.role),
       memberCount: members.length,
       memberIds: members.map((m) => m.user_id),
       hasAlbum,

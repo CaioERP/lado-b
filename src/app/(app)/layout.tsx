@@ -6,8 +6,28 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
+import { getUnreadNotificationCount } from '@/lib/data/social';
 
 export const dynamic = 'force-dynamic';
+
+function BellIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M5.25 8.5C5.25 5.87665 7.37665 3.75 10 3.75C12.6234 3.75 14.75 5.87665 14.75 8.5V12.25L16.25 14.25H3.75L5.25 12.25V8.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.25 14.75C8.5 15.65 9.15 16.25 10 16.25C10.85 16.25 11.5 15.65 11.75 14.75"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 export default async function AppShellLayout({ children }: { children: ReactNode }) {
   const session = await getCurrentSession();
@@ -20,6 +40,13 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     redirect('/bem-vindo');
   }
 
+  const unreadNotifications = await getUnreadNotificationCount(session.supabase, session.user.id);
+  const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
+  const bellAriaLabel =
+    unreadNotifications > 0
+      ? `Notificações (${unreadNotifications} ${unreadNotifications === 1 ? 'não lida' : 'não lidas'})`
+      : 'Notificações';
+
   const displayName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
   const avatarColor = session.profile?.avatar_color?.trim() || null;
@@ -31,11 +58,31 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
           <Wordmark size="sm" />
         </Link>
-        <form action="/auth/signout" method="post">
-          <Button type="submit" variant="secondary">
-            Sair
-          </Button>
-        </form>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/notificacoes"
+            aria-label={bellAriaLabel}
+            data-testid="notifications-bell-mobile"
+            data-unread-count={unreadNotifications}
+            className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-papel transition-colors hover:bg-capa"
+          >
+            <BellIcon />
+            {unreadNotifications > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1 text-[0.6875rem] font-semibold leading-4 tabular-nums text-vinil"
+              >
+                {unreadBadgeLabel}
+              </span>
+            ) : null}
+          </Link>
+
+          <form action="/auth/signout" method="post">
+            <Button type="submit" variant="secondary">
+              Sair
+            </Button>
+          </form>
+        </div>
       </header>
 
       {/* Desktop sidebar */}
@@ -44,7 +91,11 @@ export default async function AppShellLayout({ children }: { children: ReactNode
           <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
             <Wordmark size="sm" />
           </Link>
-          <AppNav username={username} variant="sidebar" />
+          <AppNav
+            username={username}
+            variant="sidebar"
+            unreadNotifications={unreadNotifications}
+          />
         </div>
 
         <div className="space-y-3 border-t border-linha pt-4">

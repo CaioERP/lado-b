@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { DotPlot } from '@/components/match/dot-plot';
+import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
@@ -11,8 +12,11 @@ import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { getAlbumGroupComparison } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
+import { getGroupReviewsSocial } from '@/lib/data/social';
+import { canManageGroup } from '@/lib/domain/group';
 import { formatStdDevPtBr } from '@/lib/domain/match';
 import { formatReviewDatePtBr, formatTrackDuration } from '@/lib/domain/review';
+import { REACTION_KINDS } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { AlbumActions } from './album-actions';
 import { ReviewComposer } from './review-composer';
@@ -110,6 +114,17 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
         selectedGroup.memberCount,
       )
     : null;
+
+  const groupSocialByReviewId =
+    selectedGroup && groupComparison && groupComparison.ratings.length > 0
+      ? await getGroupReviewsSocial(
+          session.supabase,
+          selectedGroup.id,
+          groupComparison.ratings.map((item) => item.reviewId),
+          session.user.id,
+        )
+      : {};
+  const canModerateSelectedGroup = selectedGroup ? canManageGroup(selectedGroup.viewerRole) : false;
 
   const groupMemberIdsInComparison = new Set(
     (groupComparison?.ratings ?? []).map((item) => item.userId),
@@ -365,7 +380,11 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                 {groupComparison.ratings.map((review) => {
                   const isViewer = review.userId === session.user.id;
                   return (
-                    <li key={review.reviewId} className="space-y-2.5 py-4">
+                    <li
+                      key={review.reviewId}
+                      id={`review-${review.reviewId}`}
+                      className="space-y-2.5 py-4"
+                    >
                       <div className="flex items-center justify-between gap-3">
                         <Link
                           href={`/u/${review.username}`}
@@ -429,6 +448,25 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                           {review.body}
                         </p>
                       ) : null}
+
+                      <ReviewSocialBar
+                        key={`${selectedGroup.id}-${review.reviewId}`}
+                        groupId={selectedGroup.id}
+                        reviewId={review.reviewId}
+                        viewerId={session.user.id}
+                        canModerate={canModerateSelectedGroup}
+                        albumId={album.id}
+                        initialSocial={
+                          groupSocialByReviewId[review.reviewId] ?? {
+                            reactions: REACTION_KINDS.map((kind) => ({
+                              kind,
+                              count: 0,
+                              reactedByViewer: false,
+                            })),
+                            comments: [],
+                          }
+                        }
+                      />
                     </li>
                   );
                 })}

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { MatchNumber } from '@/components/match/match-number';
+import { PolemicaBlock } from '@/components/social/polemica-block';
+import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
@@ -12,6 +14,7 @@ import { getGroupDetail } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { getGroupRoundsOverview } from '@/lib/data/rounds';
+import { getGroupPolemica, getGroupReviewsSocial } from '@/lib/data/social';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import { formatCommonAlbumsCount, formatConfidenceLabel } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
@@ -20,6 +23,7 @@ import {
   formatRoundClosesLabel,
   formatRoundProgressLabel,
 } from '@/lib/domain/round';
+import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
 import { GroupAlbumsList } from './group-albums-list';
 import { GroupMembersList } from './group-members-list';
 
@@ -101,7 +105,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
 
-  const [roundsOverview, matchRanking] = await Promise.all([
+  const [roundsOverview, matchRanking, groupPolemica, activitySocial] = await Promise.all([
     getGroupRoundsOverview(
       session.supabase,
       detail.group.id,
@@ -112,6 +116,15 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
     activeTab === 'match'
       ? getGroupMatchRanking(session.supabase, detail.group.id)
       : Promise.resolve([]),
+    getGroupPolemica(session.supabase, detail.group.id),
+    activeTab === 'atividade' && detail.activity.length > 0
+      ? getGroupReviewsSocial(
+          session.supabase,
+          detail.group.id,
+          detail.activity.map((item) => item.id),
+          session.user.id,
+        )
+      : Promise.resolve<Record<string, ReviewSocialData>>({}),
   ]);
 
   const viewerPairs = matchRanking.filter(
@@ -403,6 +416,10 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
         </Surface>
       ) : null}
 
+      {groupPolemica ? (
+        <PolemicaBlock polemica={groupPolemica} groupId={detail.group.id} variant="group" />
+      ) : null}
+
       <nav
         aria-label="Seções do grupo"
         className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-linha [scrollbar-width:none] sm:gap-2 [&>a]:shrink-0"
@@ -644,6 +661,26 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                         {item.body}
                       </p>
                     ) : null}
+
+                    <ReviewSocialBar
+                      key={`${detail.group.id}-${item.id}`}
+                      groupId={detail.group.id}
+                      reviewId={item.id}
+                      viewerId={session.user.id}
+                      canModerate={canManage}
+                      albumId={item.album.id}
+                      initialSocial={
+                        activitySocial[item.id] ?? {
+                          reactions: REACTION_KINDS.map((kind) => ({
+                            kind,
+                            count: 0,
+                            reactedByViewer: false,
+                          })),
+                          comments: [],
+                        }
+                      }
+                      className="pl-[3.75rem]"
+                    />
                   </li>
                 );
               })}

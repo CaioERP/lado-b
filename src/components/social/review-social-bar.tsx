@@ -1,0 +1,482 @@
+'use client';
+
+import Link from 'next/link';
+import { useId, useState, useTransition, type FormEvent } from 'react';
+import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { List } from '@/components/ui/list-row';
+import { Sheet } from '@/components/ui/sheet';
+import {
+  createCommentAction,
+  deleteCommentAction,
+  editCommentAction,
+  toggleReactionAction,
+} from '@/lib/actions/social';
+import { formatReviewDatePtBr } from '@/lib/domain/review';
+import {
+  COMMENT_BODY_MAX_LENGTH,
+  formatCommentCountLabel,
+  REACTIONS,
+  type ReactionKind,
+  type ReviewCommentItem,
+  type ReviewReactionSummary,
+  type ReviewSocialData,
+} from '@/lib/domain/social';
+
+export interface ReviewSocialBarProps {
+  groupId: string;
+  reviewId: string;
+  viewerId: string;
+  canModerate: boolean;
+  initialSocial: ReviewSocialData;
+  albumId?: string;
+  roundNumber?: number;
+  className?: string;
+}
+
+function CommentIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+      <path
+        d="M3 4.25C3 3.55964 3.55964 3 4.25 3H11.75C12.4404 3 13 3.55964 13 4.25V9.75C13 10.4404 12.4404 11 11.75 11H6.5L3.5 13.25V11H4.25C3.55964 11 3 10.4404 3 9.75V4.25Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ReviewSocialBar({
+  groupId,
+  reviewId,
+  viewerId,
+  canModerate,
+  initialSocial,
+  albumId,
+  roundNumber,
+  className = '',
+}: ReviewSocialBarProps) {
+  const panelId = useId();
+  const composerId = useId();
+
+  const [reactions, setReactions] = useState<ReviewReactionSummary[]>(initialSocial.reactions);
+  const [comments, setComments] = useState<ReviewCommentItem[]>(initialSocial.comments);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+
+  const [composerBody, setComposerBody] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingBody, setEditingBody] = useState('');
+
+  const [deletingComment, setDeletingComment] = useState<ReviewCommentItem | null>(null);
+  const [pendingReaction, setPendingReaction] = useState<ReactionKind | null>(null);
+  const [isSubmitting, startSubmitting] = useTransition();
+  const [isMutatingComment, startMutatingComment] = useTransition();
+
+  function handleToggleReaction(kind: ReactionKind) {
+    if (pendingReaction === kind) {
+      return;
+    }
+
+    setError(null);
+    setPendingReaction(kind);
+
+    const previous = reactions;
+    setReactions((current) =>
+      current.map((item) => {
+        if (item.kind !== kind) {
+          return item;
+        }
+        const nextReacted = !item.reactedByViewer;
+        return {
+          ...item,
+          reactedByViewer: nextReacted,
+          count: Math.max(0, item.count + (nextReacted ? 1 : -1)),
+        };
+      }),
+    );
+
+    void toggleReactionAction({
+      groupId,
+      reviewId,
+      kind,
+      albumId,
+      roundNumber,
+    }).then((result) => {
+      setPendingReaction(null);
+      if (!result.ok) {
+        setReactions(previous);
+        setError(result.error);
+      }
+    });
+  }
+
+  function handleSubmitComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = composerBody.trim();
+    if (!trimmed) {
+      setError('Escreva um comentário antes de enviar.');
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+
+    startSubmitting(async () => {
+      const result = await createCommentAction({
+        groupId,
+        reviewId,
+        body: trimmed,
+        albumId,
+        roundNumber,
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setComments((current) => [...current, result.data.comment]);
+      setComposerBody('');
+      setNotice(result.notice ?? 'Comentário publicado');
+    });
+  }
+
+  function startEdit(comment: ReviewCommentItem) {
+    setEditingId(comment.id);
+    setEditingBody(comment.body);
+    setError(null);
+    setNotice(null);
+  }
+
+  function handleSaveEdit(commentId: string) {
+    const trimmed = editingBody.trim();
+    if (!trimmed) {
+      setError('Escreva um comentário antes de salvar.');
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+
+    startMutatingComment(async () => {
+      const result = await editCommentAction({
+        commentId,
+        groupId,
+        body: trimmed,
+        albumId,
+        roundNumber,
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setComments((current) =>
+        current.map((item) =>
+          item.id === commentId
+            ? { ...item, body: result.data.body, editedAt: result.data.editedAt }
+            : item,
+        ),
+      );
+      setEditingId(null);
+      setEditingBody('');
+      setNotice(result.notice ?? 'Comentário atualizado');
+    });
+  }
+
+  function handleConfirmDelete() {
+    if (!deletingComment) {
+      return;
+    }
+
+    const targetId = deletingComment.id;
+    setError(null);
+    setNotice(null);
+
+    startMutatingComment(async () => {
+      const result = await deleteCommentAction({
+        commentId: targetId,
+        groupId,
+        albumId,
+        roundNumber,
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setComments((current) => current.filter((item) => item.id !== targetId));
+      setDeletingComment(null);
+      if (editingId === targetId) {
+        setEditingId(null);
+        setEditingBody('');
+      }
+      setNotice(result.notice ?? 'Comentário excluído');
+    });
+  }
+
+  const reactionMap = new Map(reactions.map((item) => [item.kind, item]));
+
+  return (
+    <div
+      data-testid="review-social-bar"
+      data-group-id={groupId}
+      data-review-id={reviewId}
+      className={['space-y-3 pt-1', className].filter(Boolean).join(' ')}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="Reações" className="flex flex-wrap items-center gap-1.5">
+          {REACTIONS.map((def) => {
+            const summary = reactionMap.get(def.kind) ?? {
+              kind: def.kind,
+              count: 0,
+              reactedByViewer: false,
+            };
+            const active = summary.reactedByViewer;
+
+            return (
+              <button
+                key={def.kind}
+                type="button"
+                aria-pressed={active}
+                aria-label={
+                  summary.count > 0 ? `${def.label} (${summary.count})` : def.label
+                }
+                disabled={pendingReaction === def.kind}
+                onClick={() => handleToggleReaction(def.kind)}
+                className={[
+                  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
+                  active
+                    ? 'border-agulha/60 bg-capa font-semibold text-agulha'
+                    : 'border-linha bg-vinil text-encarte hover:border-encarte/60 hover:text-papel',
+                ].join(' ')}
+              >
+                <span aria-hidden="true" className="text-[1rem] leading-none">
+                  {def.emoji}
+                </span>
+                {summary.count > 0 ? (
+                  <span className="tabular-nums">{summary.count}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={commentsOpen}
+          aria-controls={panelId}
+          onClick={() => setCommentsOpen((prev) => !prev)}
+          className={[
+            'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption font-semibold transition-colors',
+            commentsOpen
+              ? 'border-contraponto/60 bg-capa text-papel'
+              : 'border-linha bg-vinil text-encarte hover:border-encarte/60 hover:text-papel',
+          ].join(' ')}
+        >
+          <CommentIcon />
+          <span className="tabular-nums">{formatCommentCountLabel(comments.length)}</span>
+        </button>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-caption font-semibold text-atrito">
+          {error}
+        </p>
+      ) : null}
+
+      {notice ? (
+        <p role="status" className="text-caption font-semibold text-agulha">
+          {notice}
+        </p>
+      ) : null}
+
+      {commentsOpen ? (
+        <div
+          id={panelId}
+          data-testid="review-comments-panel"
+          className="space-y-4 border-l-2 border-linha pl-4 pt-1"
+        >
+          {comments.length === 0 ? (
+            <p className="text-caption text-encarte">
+              Nenhum comentário ainda neste grupo. Puxe o assunto abaixo.
+            </p>
+          ) : (
+            <List aria-label="Comentários">
+              {comments.map((comment) => {
+                const isOwn = comment.author.id === viewerId;
+                const canDelete = isOwn || canModerate;
+                const isEditing = editingId === comment.id;
+
+                return (
+                  <li key={comment.id} className="space-y-2 py-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Link
+                          href={`/u/${comment.author.username}`}
+                          className="shrink-0 rounded-pill"
+                        >
+                          <Avatar
+                            name={comment.author.displayName}
+                            src={comment.author.avatarUrl}
+                            color={comment.author.avatarColor}
+                            size="sm"
+                            decorative
+                          />
+                        </Link>
+                        <div className="min-w-0">
+                          <p className="truncate text-caption font-semibold text-papel">
+                            <Link
+                              href={`/u/${comment.author.username}`}
+                              className="hover:text-agulha"
+                            >
+                              {comment.author.displayName}
+                            </Link>
+                          </p>
+                          <p className="text-[0.75rem] text-encarte/80">
+                            {formatReviewDatePtBr(comment.createdAt)}
+                            {comment.editedAt ? ' (editado)' : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      {!isEditing && (isOwn || canDelete) ? (
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isOwn ? (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(comment)}
+                              className="inline-flex min-h-11 cursor-pointer items-center px-2 text-caption text-encarte transition-colors hover:text-papel"
+                            >
+                              Editar
+                            </button>
+                          ) : null}
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingComment(comment)}
+                              className="inline-flex min-h-11 cursor-pointer items-center px-2 text-caption text-atrito transition-colors hover:text-atrito/80"
+                            >
+                              Excluir
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {isEditing ? (
+                      <div className="space-y-2.5 pl-9">
+                        <label htmlFor={`edit-${comment.id}`} className="sr-only">
+                          Editar comentário
+                        </label>
+                        <textarea
+                          id={`edit-${comment.id}`}
+                          value={editingBody}
+                          onChange={(e) => setEditingBody(e.target.value)}
+                          maxLength={COMMENT_BODY_MAX_LENGTH}
+                          rows={3}
+                          className="w-full rounded-control border border-linha bg-capa px-3 py-2 text-body text-papel placeholder:text-encarte/70"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-caption tabular-nums text-encarte">
+                            {editingBody.length}/{COMMENT_BODY_MAX_LENGTH}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              disabled={isMutatingComment}
+                              onClick={() => {
+                                setEditingId(null);
+                                setEditingBody('');
+                              }}
+                            >
+                              Cancelar
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              loading={isMutatingComment}
+                              onClick={() => handleSaveEdit(comment.id)}
+                            >
+                              Salvar
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="max-w-[65ch] whitespace-pre-line break-words pl-9 text-body text-papel/90">
+                        {comment.body}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </List>
+          )}
+
+          <form onSubmit={handleSubmitComment} className="space-y-2.5">
+            <label htmlFor={composerId} className="sr-only">
+              Escreva um comentário
+            </label>
+            <textarea
+              id={composerId}
+              value={composerBody}
+              onChange={(e) => setComposerBody(e.target.value)}
+              maxLength={COMMENT_BODY_MAX_LENGTH}
+              rows={2}
+              placeholder="Escreva um comentário..."
+              className="w-full rounded-control border border-linha bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/70"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-caption tabular-nums text-encarte">
+                {composerBody.length}/{COMMENT_BODY_MAX_LENGTH}
+              </span>
+              <Button type="submit" variant="secondary" loading={isSubmitting}>
+                Comentar
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {deletingComment ? (
+        <Sheet
+          open
+          onClose={() => {
+            if (!isMutatingComment) {
+              setDeletingComment(null);
+            }
+          }}
+          title="Excluir comentário"
+          description={
+            deletingComment.author.id !== viewerId
+              ? `Você está excluindo o comentário de ${deletingComment.author.displayName} neste grupo.`
+              : 'Essa ação remove o comentário permanentemente deste grupo.'
+          }
+        >
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+            <Button
+              variant="secondary"
+              disabled={isMutatingComment}
+              onClick={() => setDeletingComment(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              loading={isMutatingComment}
+              onClick={handleConfirmDelete}
+            >
+              Excluir comentário
+            </Button>
+          </div>
+        </Sheet>
+      ) : null}
+    </div>
+  );
+}

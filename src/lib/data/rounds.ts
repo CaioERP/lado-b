@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/data/albums';
 import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/data/match';
+import { parseGroupRole, type GroupRole } from '@/lib/domain/group';
 import {
   deriveRoundState,
   isPickerDeadlineExpired,
@@ -74,6 +75,7 @@ export interface RoundPageData {
     roundDurationDays: number;
     pickerTimeoutHours: number;
   };
+  viewerRole: GroupRole;
   round: {
     id: string;
     number: number;
@@ -318,7 +320,7 @@ export async function getRoundPageData(
 
   await advanceGroupRounds(supabase, groupId);
 
-  const [groupRes, roundRes] = await Promise.all([
+  const [groupRes, roundRes, memberRes] = await Promise.all([
     supabase
       .from('groups')
       .select('id, name, rounds_enabled, round_duration_days, picker_timeout_hours')
@@ -332,11 +334,19 @@ export async function getRoundPageData(
       .eq('group_id', groupId)
       .eq('number', roundNumber)
       .maybeSingle(),
+    supabase
+      .from('group_members')
+      .select('role')
+      .eq('group_id', groupId)
+      .eq('user_id', viewerId)
+      .maybeSingle(),
   ]);
 
-  if (groupRes.error || !groupRes.data || roundRes.error || !roundRes.data) {
+  if (groupRes.error || !groupRes.data || roundRes.error || !roundRes.data || !memberRes.data) {
     return null;
   }
+
+  const viewerRole = parseGroupRole(memberRes.data.role);
 
   const row = roundRes.data;
   const state = deriveRoundState({
@@ -368,6 +378,7 @@ export async function getRoundPageData(
       roundDurationDays: groupRes.data.round_duration_days,
       pickerTimeoutHours: groupRes.data.picker_timeout_hours,
     },
+    viewerRole,
     round: {
       id: row.id,
       number: row.number,

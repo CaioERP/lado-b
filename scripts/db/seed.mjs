@@ -117,6 +117,7 @@ const SEED_FOLLOWS = [
   ['voce', 'rafa'],
   ['voce', 'bia'],
   ['voce', 'leo'],
+  ['nina', 'voce'],
   ['nina', 'bia'],
   ['nina', 'leo'],
   ['nina', 'theo'],
@@ -692,8 +693,153 @@ const SEED_GROUPS = [
       { albumKey: 'transa', addedBy: 'rafa', note: 'Prensagem linda de ouvir inteira.' },
       { albumKey: 'tabua-de-esmeralda', addedBy: 'nina', note: null },
       { albumKey: 'tpab', addedBy: 'voce', note: 'Obra-prima moderna.' },
+      { albumKey: 'blonde', addedBy: 'rafa', note: 'Edição dupla linda de ouvir do início ao fim.' },
     ],
     rounds: [],
+  },
+];
+
+/**
+ * M6 seed reactions scoped by group (closed rounds in Domingo de Disco + separate thread in Clube do vinil).
+ */
+const SEED_REACTIONS = [
+  // Domingo de Disco (closed rounds 1, 2, 3)
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'voce',
+    albumKey: 'blonde',
+    reactor: 'nina',
+    kind: 'fogo',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'voce',
+    albumKey: 'blonde',
+    reactor: 'rafa',
+    kind: 'concordo',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    reactor: 'nina',
+    kind: 'fogo',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    reactor: 'bia',
+    kind: 'coracao',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'leo',
+    albumKey: 'brat',
+    reactor: 'bia',
+    kind: 'discordo',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'leo',
+    albumKey: 'brat',
+    reactor: 'nina',
+    kind: 'risada',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'nina',
+    albumKey: 'clube-da-esquina',
+    reactor: 'rafa',
+    kind: 'coracao',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'nina',
+    albumKey: 'clube-da-esquina',
+    reactor: 'voce',
+    kind: 'fogo',
+  },
+  // Clube do vinil (separate reactions on the SAME Blonde reviews to demo group scoping)
+  {
+    groupName: 'Clube do vinil',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    reactor: 'voce',
+    kind: 'concordo',
+  },
+  {
+    groupName: 'Clube do vinil',
+    reviewAuthor: 'voce',
+    albumKey: 'blonde',
+    reactor: 'nina',
+    kind: 'coracao',
+  },
+];
+
+/**
+ * M6 seed comments scoped by group.
+ * Rafa's Blonde review intentionally has two independent threads: one in Domingo de Disco
+ * and a distinct one in Clube do vinil.
+ */
+const SEED_COMMENTS = [
+  // Domingo de Disco
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    commenter: 'nina',
+    body: 'No Domingo de Disco esse foi o disco que mais cresceu depois da segunda audição.',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    commenter: 'bia',
+    body: 'Self Control e Nights fecham o disco num nível absurdo.',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'voce',
+    albumKey: 'blonde',
+    commenter: 'rafa',
+    body: 'Concordo demais, de madrugada esse disco abre outro universo.',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'leo',
+    albumKey: 'brat',
+    commenter: 'bia',
+    body: '3,5 em BRAT é crime no Domingo de Disco, Léo!',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'leo',
+    albumKey: 'brat',
+    commenter: 'leo',
+    body: 'Mantenho firme a nota, Bia. Prefiro Racionais.',
+  },
+  {
+    groupName: 'Domingo de Disco',
+    reviewAuthor: 'nina',
+    albumKey: 'clube-da-esquina',
+    commenter: 'rafa',
+    body: 'Nota 10 indiscutível pra abrir as rodadas do grupo.',
+  },
+  // Clube do vinil (distinct thread on Rafa's exact same Blonde review)
+  {
+    groupName: 'Clube do vinil',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    commenter: 'nina',
+    body: 'Aqui no Clube do vinil essa prensagem merece audição inteira sem pausa.',
+  },
+  {
+    groupName: 'Clube do vinil',
+    reviewAuthor: 'rafa',
+    albumKey: 'blonde',
+    commenter: 'voce',
+    body: 'Lado B no vinil fica ainda melhor.',
   },
 ];
 
@@ -1007,6 +1153,7 @@ if (followRows.length > 0) {
 
 // 4. Seed reviews & review tags for seed users (only touching @ladob.dev rows)
 let syncedReviews = 0;
+const reviewIdByUserAlbum = new Map();
 
 for (const rev of SEED_REVIEWS) {
   const userId = userIdByUsername.get(rev.username);
@@ -1044,6 +1191,7 @@ for (const rev of SEED_REVIEWS) {
     process.exit(1);
   }
 
+  reviewIdByUserAlbum.set(`${rev.username}:${rev.albumKey}`, upsertedReview.id);
   syncedReviews += 1;
 
   if (rev.tags && rev.tags.length > 0) {
@@ -1134,6 +1282,8 @@ let syncedGroups = 0;
 let syncedGroupMembers = 0;
 let syncedGroupAlbums = 0;
 let syncedRounds = 0;
+const groupIdByName = new Map();
+let domingoRound5 = null;
 const seedNowMs = Date.now();
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -1195,6 +1345,7 @@ for (const groupDef of SEED_GROUPS) {
     }
   }
 
+  groupIdByName.set(groupDef.name, groupId);
   syncedGroups += 1;
 
   // Insert owner first, then other members with staggered joined_at so oldest-member order is deterministic.
@@ -1289,19 +1440,38 @@ for (const groupDef of SEED_GROUPS) {
       const closesAtMs = seedNowMs + roundDef.closesOffsetDays * DAY_MS;
       const pickerDeadlineMs = opensAtMs + groupDef.pickerTimeoutHours * HOUR_MS;
 
-      const { error: roundError } = await supabase.from('rounds').upsert(
-        {
-          group_id: groupId,
-          number: roundDef.number,
-          album_id: albumEntry.albumId,
-          picker_id: pickerId,
-          picker_rotation_order: roundDef.pickerRotationOrder,
-          picker_deadline: new Date(pickerDeadlineMs).toISOString(),
-          opens_at: new Date(opensAtMs).toISOString(),
-          closes_at: new Date(closesAtMs).toISOString(),
-        },
-        { onConflict: 'group_id,number' },
-      );
+      const roundPayload = {
+        group_id: groupId,
+        number: roundDef.number,
+        album_id: albumEntry.albumId,
+        picker_id: pickerId,
+        picker_rotation_order: roundDef.pickerRotationOrder,
+        picker_deadline: new Date(pickerDeadlineMs).toISOString(),
+        opens_at: new Date(opensAtMs).toISOString(),
+        closes_at: new Date(closesAtMs).toISOString(),
+      };
+
+      const { data: existingRound } = await supabase
+        .from('rounds')
+        .select('id')
+        .eq('group_id', groupId)
+        .eq('number', roundDef.number)
+        .maybeSingle();
+
+      const roundQuery = existingRound
+        ? supabase
+            .from('rounds')
+            .update(roundPayload)
+            .eq('id', existingRound.id)
+            .select('id, number, album_id, picker_id')
+            .single()
+        : supabase
+            .from('rounds')
+            .insert(roundPayload)
+            .select('id, number, album_id, picker_id')
+            .single();
+
+      const { data: upsertedRound, error: roundError } = await roundQuery;
 
       if (roundError) {
         console.error(
@@ -1310,11 +1480,133 @@ for (const groupDef of SEED_GROUPS) {
         process.exit(1);
       }
 
+      if (groupDef.name === 'Domingo de Disco' && roundDef.number === 5 && upsertedRound) {
+        domingoRound5 = {
+          id: upsertedRound.id,
+          groupId,
+          number: upsertedRound.number,
+          albumId: upsertedRound.album_id,
+          pickerId: upsertedRound.picker_id,
+        };
+      }
+
       syncedRounds += 1;
     }
   }
 }
 
+// 8. Seed M6 group-scoped reactions, comments, and demo notifications for `voce`
+// Reactions and comments fire the real DB notification triggers automatically.
+let syncedReactions = 0;
+for (const rx of SEED_REACTIONS) {
+  const groupId = groupIdByName.get(rx.groupName);
+  const reviewId = reviewIdByUserAlbum.get(`${rx.reviewAuthor}:${rx.albumKey}`);
+  const reactorId = userIdByUsername.get(rx.reactor);
+  if (!groupId || !reviewId || !reactorId) {
+    continue;
+  }
+
+  const { error: rxError } = await supabase.from('reactions').upsert(
+    {
+      review_id: reviewId,
+      group_id: groupId,
+      user_id: reactorId,
+      kind: rx.kind,
+    },
+    { onConflict: 'review_id,group_id,user_id,kind', ignoreDuplicates: true },
+  );
+
+  if (rxError) {
+    console.error(`Failed to seed reaction in "${rx.groupName}": ${rxError.message}`);
+    process.exit(1);
+  }
+  syncedReactions += 1;
+}
+
+let syncedComments = 0;
+for (const cm of SEED_COMMENTS) {
+  const groupId = groupIdByName.get(cm.groupName);
+  const reviewId = reviewIdByUserAlbum.get(`${cm.reviewAuthor}:${cm.albumKey}`);
+  const commenterId = userIdByUsername.get(cm.commenter);
+  if (!groupId || !reviewId || !commenterId) {
+    continue;
+  }
+
+  const { data: existingComment, error: findCommentError } = await supabase
+    .from('comments')
+    .select('id')
+    .eq('group_id', groupId)
+    .eq('review_id', reviewId)
+    .eq('user_id', commenterId)
+    .eq('body', cm.body)
+    .maybeSingle();
+
+  if (findCommentError) {
+    console.error(`Failed to query comment in "${cm.groupName}": ${findCommentError.message}`);
+    process.exit(1);
+  }
+
+  if (!existingComment) {
+    const { error: insertCommentError } = await supabase.from('comments').insert({
+      group_id: groupId,
+      review_id: reviewId,
+      user_id: commenterId,
+      body: cm.body,
+    });
+
+    if (insertCommentError) {
+      console.error(`Failed to seed comment in "${cm.groupName}": ${insertCommentError.message}`);
+      process.exit(1);
+    }
+  }
+  syncedComments += 1;
+}
+
+// Ensure `voce` has a `round_opened` notification for open Round 5 if the round pre-dated M6 triggers.
+const voceId = userIdByUsername.get('voce');
+if (voceId && domingoRound5) {
+  const { data: albumMeta } = await supabase
+    .from('albums')
+    .select('title, artist')
+    .eq('id', domingoRound5.albumId)
+    .maybeSingle();
+
+  const { data: pickerMeta } = domingoRound5.pickerId
+    ? await supabase
+        .from('profiles')
+        .select('display_name')
+        .eq('id', domingoRound5.pickerId)
+        .maybeSingle()
+    : { data: null };
+
+  if (albumMeta) {
+    const { error: roundNotifError } = await supabase.from('notifications').upsert(
+      {
+        user_id: voceId,
+        kind: 'round_opened',
+        payload: {
+          round_id: domingoRound5.id,
+          round_number: domingoRound5.number,
+          group_id: domingoRound5.groupId,
+          group_name: 'Domingo de Disco',
+          album_id: domingoRound5.albumId,
+          album_title: albumMeta.title,
+          album_artist: albumMeta.artist,
+          picker_id: domingoRound5.pickerId,
+          picker_display_name: pickerMeta?.display_name ?? null,
+        },
+        dedupe_key: `round:${domingoRound5.id}`,
+      },
+      { onConflict: 'user_id,kind,dedupe_key', ignoreDuplicates: true },
+    );
+
+    if (roundNotifError) {
+      console.error(`Failed to seed round_opened notification for voce: ${roundNotifError.message}`);
+      process.exit(1);
+    }
+  }
+}
+
 console.log(
-  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums, ${syncedRounds} rounds) synced.`,
+  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums, ${syncedRounds} rounds), ${syncedReactions} reactions, ${syncedComments} comments synced.`,
 );

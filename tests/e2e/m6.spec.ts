@@ -1,0 +1,246 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function devLoginAs(page: Page, userName: 'Nina' | 'Rafa' | 'Você'): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+}
+
+async function getGroupHrefByName(page: Page, name: string): Promise<string> {
+  await page.goto('/grupos');
+  const link = page.getByRole('link', { name: new RegExp(name, 'i') }).first();
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute('href');
+  expect(href).toMatch(/^\/grupos\/[0-9a-f-]+$/);
+  return href!;
+}
+
+test.describe.serial('M6 social: group-scoped reactions/comments, notifications, and polêmica', () => {
+  test('Nina reacts and comments on Rafa review on closed Round 2; Rafa sees bell count and notification links to the round', async ({
+    browser,
+    page,
+  }) => {
+    const commentBody = `Comentário E2E M6 (${Date.now()})`;
+    let domingoHref: string | null = null;
+    let reactedRisada = false;
+    let postedComment = false;
+
+    const rafaContext = await browser.newContext();
+    const rafaPage = await rafaContext.newPage();
+
+    try {
+      // 1. Rafa logs in first and marks existing notifications read so we have a clean baseline.
+      await devLoginAs(rafaPage, 'Rafa');
+      await rafaPage.goto('/notificacoes');
+      await expect(rafaPage.getByRole('heading', { name: 'Notificações' })).toBeVisible();
+      const markAllBtn = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      if (await markAllBtn.isVisible()) {
+        await markAllBtn.click();
+        await expect(markAllBtn).toBeHidden();
+      }
+      await rafaPage.goto('/');
+      const rafaBell = rafaPage.getByTestId('notifications-bell-desktop');
+      await expect(rafaBell).toHaveAttribute('data-unread-count', '0');
+
+      // 2. Nina logs in, goes to Domingo de Disco -> closed Round 2 (Blonde).
+      await devLoginAs(page, 'Nina');
+      domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
+
+      await page.goto(`${domingoHref}/rodadas/2`);
+      await expect(page.getByRole('heading', { name: 'Rodada 2' })).toBeVisible();
+
+      const reviewsList = page.getByRole('list', { name: 'Avaliações da Rodada 2' });
+      const rafaReviewItem = reviewsList.locator('> li').filter({ hasText: '@rafa' });
+      await expect(rafaReviewItem).toBeVisible();
+
+      // Toggle a fresh reaction (Risada) on Rafa's review.
+      const risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
+      if ((await risadaBtn.getAttribute('aria-pressed')) === 'true') {
+        await risadaBtn.click();
+        await expect(risadaBtn).toHaveAttribute('aria-pressed', 'false');
+      }
+      await risadaBtn.click();
+      reactedRisada = true;
+      await expect(risadaBtn).toHaveAttribute('aria-pressed', 'true');
+
+      // Expand comments and post a new comment on Rafa's review.
+      const commentsToggle = rafaReviewItem.getByRole('button', { name: /comentário/i });
+      await commentsToggle.click();
+      await expect(rafaReviewItem.getByTestId('review-comments-panel')).toBeVisible();
+
+      const composer = rafaReviewItem.getByPlaceholder('Escreva um comentário...');
+      await composer.fill(commentBody);
+      await rafaReviewItem.getByRole('button', { name: 'Comentar', exact: true }).click();
+      postedComment = true;
+
+      await expect(rafaReviewItem.getByRole('status')).toContainText('Comentário publicado');
+      await expect(rafaReviewItem.getByText(commentBody)).toBeVisible();
+
+      // 3. Rafa refreshes and sees the bell unread count >= 2 (reaction + comment).
+      await rafaPage.reload();
+      const updatedBellCount = Number(
+        (await rafaBell.getAttribute('data-unread-count')) ?? '0',
+      );
+      expect(updatedBellCount).toBeGreaterThanOrEqual(2);
+
+      // Rafa clicks the bell -> opens /notificacoes -> sees notifications linking to Round 2.
+      await rafaBell.click();
+      await expect(rafaPage).toHaveURL(/\/notificacoes$/);
+      await expect(rafaPage.getByRole('heading', { name: 'Hoje' })).toBeVisible();
+
+      const commentNotifLink = rafaPage
+        .getByRole('link', { name: /Nina comentou na sua avaliação de Blonde/i })
+        .first();
+      await expect(commentNotifLink).toBeVisible();
+      const notifHref = await commentNotifLink.getAttribute('href');
+      expect(notifHref).toMatch(new RegExp(`^${domingoHref}/rodadas/2`));
+
+      // Clicking the notification navigates to Round 2 and shows Nina's comment.
+      await commentNotifLink.click();
+      await expect(rafaPage).toHaveURL(new RegExp(`${domingoHref}/rodadas/2`));
+      const rafaOnRoundItem = rafaPage
+        .getByRole('list', { name: 'Avaliações da Rodada 2' })
+        .locator('> li')
+        .filter({ hasText: '@rafa' });
+      await rafaOnRoundItem.getByRole('button', { name: /comentário/i }).click();
+      await expect(rafaOnRoundItem.getByText(commentBody)).toBeVisible();
+
+      // Clean up Rafa's unread notifications from this test run.
+      await rafaPage.goto('/notificacoes');
+      const rafaMarkAll = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      if (await rafaMarkAll.isVisible()) {
+        await rafaMarkAll.click();
+        await expect(rafaMarkAll).toBeHidden();
+      }
+    } finally {
+      await rafaContext.close();
+
+      // Not swallowed: any failed cleanup must fail the run so demo data stays clean.
+      if (domingoHref && (postedComment || reactedRisada)) {
+        await page.goto(`${domingoHref}/rodadas/2`);
+        const rafaReviewItem = page
+          .getByRole('list', { name: 'Avaliações da Rodada 2' })
+          .locator('> li')
+          .filter({ hasText: '@rafa' });
+
+        if (postedComment) {
+          const toggle = rafaReviewItem.getByRole('button', { name: /comentário/i });
+          if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+            await toggle.click();
+          }
+          const testCommentRow = rafaReviewItem
+            .getByRole('list', { name: 'Comentários' })
+            .locator('> li')
+            .filter({ hasText: commentBody });
+          if ((await testCommentRow.count()) > 0) {
+            await testCommentRow.first().getByRole('button', { name: 'Excluir', exact: true }).click();
+            await page
+              .locator('dialog[open]')
+              .getByRole('button', { name: 'Excluir comentário', exact: true })
+              .click();
+            await expect(testCommentRow).toHaveCount(0);
+          }
+        }
+
+        if (reactedRisada) {
+          const risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
+          if ((await risadaBtn.getAttribute('aria-pressed')) === 'true') {
+            await risadaBtn.click();
+            await expect(risadaBtn).toHaveAttribute('aria-pressed', 'false');
+          }
+        }
+      }
+    }
+  });
+
+  test('the same Blonde review shows completely separate comment threads in Domingo de Disco vs Clube do vinil, and none on public profile', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Nina');
+    const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
+
+    // Open Blonde from Domingo de Disco
+    await page.goto(domingoHref);
+    await page
+      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('link', { name: /Blonde/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+
+    // Select Domingo de Disco in group comparison switcher
+    const groupNav = page.getByRole('navigation', { name: 'Escolher grupo para comparar' });
+    await groupNav.getByRole('link', { name: 'Domingo de Disco' }).click();
+    await expect(page.getByRole('list', { name: 'Avaliações de Domingo de Disco' })).toBeVisible();
+
+    const rafaInDomingo = page
+      .getByRole('list', { name: 'Avaliações de Domingo de Disco' })
+      .locator('> li')
+      .filter({ hasText: '@rafa' });
+    await rafaInDomingo.getByRole('button', { name: /comentário/i }).click();
+    await expect(
+      rafaInDomingo.getByText(
+        'No Domingo de Disco esse foi o disco que mais cresceu depois da segunda audição.',
+      ),
+    ).toBeVisible();
+    await expect(
+      rafaInDomingo.getByText(
+        'Aqui no Clube do vinil essa prensagem merece audição inteira sem pausa.',
+      ),
+    ).toHaveCount(0);
+
+    // Switch to Clube do vinil for the EXACT same review
+    await groupNav.getByRole('link', { name: 'Clube do vinil' }).click();
+    await expect(page.getByRole('list', { name: 'Avaliações de Clube do vinil' })).toBeVisible();
+
+    const rafaInClube = page
+      .getByRole('list', { name: 'Avaliações de Clube do vinil' })
+      .locator('> li')
+      .filter({ hasText: '@rafa' });
+    await rafaInClube.getByRole('button', { name: /comentário/i }).click();
+    await expect(
+      rafaInClube.getByText(
+        'Aqui no Clube do vinil essa prensagem merece audição inteira sem pausa.',
+      ),
+    ).toBeVisible();
+    await expect(
+      rafaInClube.getByText(
+        'No Domingo de Disco esse foi o disco que mais cresceu depois da segunda audição.',
+      ),
+    ).toHaveCount(0);
+
+    // Outside group context (public profile): ZERO reaction/comment bars
+    await page.goto('/u/rafa');
+    await expect(page.getByRole('heading', { name: 'Rafa' })).toBeVisible();
+    await expect(page.getByTestId('review-social-bar')).toHaveCount(0);
+  });
+
+  test('polêmica block renders on Domingo de Disco group page and on closed Round 3 reveal', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Nina');
+    const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
+
+    // Group page polêmica block (BRAT: 3,5 by Léo to 9,5 by Bia)
+    await page.goto(domingoHref);
+    const groupPolemica = page.getByTestId('group-polemica');
+    await expect(groupPolemica).toBeVisible();
+    await expect(groupPolemica).toContainText('Polêmica do grupo');
+    await expect(groupPolemica).toContainText(/BRAT/i);
+    await expect(groupPolemica).toContainText('3,5');
+    await expect(groupPolemica).toContainText('9,5');
+    await expect(groupPolemica).toContainText('Léo');
+    await expect(groupPolemica).toContainText('Bia');
+
+    // Closed Round 3 reveal page shows round_polemica block
+    await page.goto(`${domingoHref}/rodadas/3`);
+    const roundPolemica = page.getByTestId('round-polemica');
+    await expect(roundPolemica).toBeVisible();
+    await expect(roundPolemica).toContainText('Polêmica na rodada');
+    await expect(roundPolemica).toContainText('3,5');
+    await expect(roundPolemica).toContainText('9,5');
+    await expect(roundPolemica).toContainText('Léo');
+    await expect(roundPolemica).toContainText('Bia');
+  });
+});

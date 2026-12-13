@@ -7,13 +7,15 @@ import type { ReactNode } from 'react';
 interface AppNavProps {
   username: string;
   variant: 'sidebar' | 'bottom';
+  unreadNotifications?: number;
 }
 
 interface NavItem {
-  key: 'home' | 'groups' | 'search' | 'queue' | 'profile';
+  key: 'home' | 'groups' | 'search' | 'queue' | 'notifications' | 'profile';
   label: string;
   href: string;
   icon: ReactNode;
+  badgeCount?: number;
 }
 
 function HomeIcon() {
@@ -83,6 +85,25 @@ function QueueIcon() {
   );
 }
 
+function BellIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M5.25 8.5C5.25 5.87665 7.37665 3.75 10 3.75C12.6234 3.75 14.75 5.87665 14.75 8.5V12.25L16.25 14.25H3.75L5.25 12.25V8.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.25 14.75C8.5 15.65 9.15 16.25 10 16.25C10.85 16.25 11.5 15.65 11.75 14.75"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function ProfileIcon() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -117,6 +138,10 @@ function isNavItemActive(pathname: string, key: NavItem['key'], username: string
     return normalizedPath === '/fila' || normalizedPath.startsWith('/fila/');
   }
 
+  if (key === 'notifications') {
+    return normalizedPath === '/notificacoes' || normalizedPath.startsWith('/notificacoes/');
+  }
+
   return (
     normalizedPath === '/perfil' ||
     normalizedPath.startsWith('/perfil/') ||
@@ -125,10 +150,10 @@ function isNavItemActive(pathname: string, key: NavItem['key'], username: string
   );
 }
 
-export function AppNav({ username, variant }: AppNavProps) {
+export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavProps) {
   const pathname = usePathname() ?? '/';
 
-  const items: NavItem[] = [
+  const bottomItems: NavItem[] = [
     { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
     { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
@@ -136,17 +161,44 @@ export function AppNav({ username, variant }: AppNavProps) {
     { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
   ];
 
+  const sidebarItems: NavItem[] = [
+    { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
+    { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
+    { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
+    { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
+    {
+      key: 'notifications',
+      label: 'Notificações',
+      href: '/notificacoes',
+      icon: <BellIcon />,
+      badgeCount: unreadNotifications,
+    },
+    { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
+  ];
+
   if (variant === 'sidebar') {
     return (
       <nav aria-label="Navegação principal">
         <ul className="space-y-1">
-          {items.map((item) => {
+          {sidebarItems.map((item) => {
             const active = isNavItemActive(pathname, item.key, username);
+            const badgeCount = item.badgeCount ?? 0;
+            const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
+            const ariaLabel =
+              item.key === 'notifications' && badgeCount > 0
+                ? `Notificações (${badgeCount} ${badgeCount === 1 ? 'não lida' : 'não lidas'})`
+                : undefined;
+
             return (
               <li key={item.key}>
                 <Link
                   href={item.href}
+                  aria-label={ariaLabel}
                   aria-current={active ? 'page' : undefined}
+                  data-testid={
+                    item.key === 'notifications' ? 'notifications-bell-desktop' : undefined
+                  }
+                  data-unread-count={item.key === 'notifications' ? badgeCount : undefined}
                   className={[
                     'flex min-h-11 items-center gap-3 rounded-control px-3 text-body transition-colors',
                     active
@@ -155,7 +207,15 @@ export function AppNav({ username, variant }: AppNavProps) {
                   ].join(' ')}
                 >
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {badgeCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1.5 text-[0.75rem] font-semibold leading-5 tabular-nums text-vinil"
+                    >
+                      {badgeText}
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );
@@ -171,7 +231,7 @@ export function AppNav({ username, variant }: AppNavProps) {
       className="fixed inset-x-0 bottom-0 z-20 border-t border-linha bg-vinil/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
     >
       <ul className="mx-auto grid max-w-[680px] grid-cols-5">
-        {items.map((item) => {
+        {bottomItems.map((item) => {
           const active = isNavItemActive(pathname, item.key, username);
           return (
             <li key={item.key}>

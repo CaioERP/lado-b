@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMMENT_BODY_MAX_LENGTH,
+  formatCommentCountLabel,
+  formatPolemicaSpreadPtBr,
+  getNotificationTimeGroup,
+  getReactionDefinition,
+  groupNotificationsByTime,
+  isValidNotificationKind,
+  isValidReactionKind,
+  NOTIFICATION_KINDS,
+  REACTION_KINDS,
+  REACTIONS,
+  renderNotification,
+  validateCommentBody,
+} from '@/lib/domain/social';
+
+describe('reaction constants', () => {
+  it('defines 5 fixed pt-BR reactions mirrored by the DB check constraint', () => {
+    expect(REACTION_KINDS).toEqual(['fogo', 'coracao', 'risada', 'concordo', 'discordo']);
+    expect(REACTIONS).toHaveLength(5);
+
+    for (const kind of REACTION_KINDS) {
+      expect(isValidReactionKind(kind)).toBe(true);
+      const def = getReactionDefinition(kind);
+      expect(def.kind).toBe(kind);
+      expect(def.emoji.length).toBeGreaterThan(0);
+      expect(def.label.length).toBeGreaterThan(0);
+    }
+
+    expect(isValidReactionKind('invalido')).toBe(false);
+    expect(isValidReactionKind('')).toBe(false);
+  });
+});
+
+describe('comment validation and formatting', () => {
+  it('trims valid comments and enforces 1..1000 chars', () => {
+    expect(validateCommentBody('  Disco absurdo!  ')).toEqual({
+      ok: true,
+      value: 'Disco absurdo!',
+    });
+
+    expect(validateCommentBody('')).toEqual({
+      ok: false,
+      error: 'Escreva um comentário antes de enviar.',
+    });
+    expect(validateCommentBody('   \n\t  ')).toEqual({
+      ok: false,
+      error: 'Escreva um comentário antes de enviar.',
+    });
+
+    const atLimit = 'a'.repeat(COMMENT_BODY_MAX_LENGTH);
+    expect(validateCommentBody(atLimit)).toEqual({ ok: true, value: atLimit });
+
+    const overLimit = 'a'.repeat(COMMENT_BODY_MAX_LENGTH + 1);
+    const overResult = validateCommentBody(overLimit);
+    expect(overResult.ok).toBe(false);
+  });
+
+  it('formats comment counts and polêmica spread in pt-BR', () => {
+    expect(formatCommentCountLabel(0)).toBe('0 comentários');
+    expect(formatCommentCountLabel(1)).toBe('1 comentário');
+    expect(formatCommentCountLabel(4)).toBe('4 comentários');
+
+    expect(formatPolemicaSpreadPtBr(3.0, 9.5)).toBe('as notas vão de 3,0 a 9,5');
+    expect(formatPolemicaSpreadPtBr(3.5, 10)).toBe('as notas vão de 3,5 a 10');
+  });
+});
+
+describe('notification rendering (pt-BR)', () => {
+  it('validates all 8 notification kinds', () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(8);
+    for (const kind of NOTIFICATION_KINDS) {
+      expect(isValidNotificationKind(kind)).toBe(true);
+    }
+    expect(isValidNotificationKind('unknown')).toBe(false);
+  });
+
+  it('renders round_opened with group, round number, album title, and round link', () => {
+    const rendered = renderNotification('round_opened', {
+      round_number: 6,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+      album_title: 'Transa',
+    });
+
+    expect(rendered.text).toBe('Rodada 6 aberta em Domingo de Disco: Transa');
+    expect(rendered.href).toBe('/grupos/g-1/rodadas/6');
+    expect(rendered.iconKind).toBe('round');
+  });
+
+  it('renders your_turn_to_pick with group name and round link', () => {
+    const rendered = renderNotification('your_turn_to_pick', {
+      round_number: 6,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+    });
+
+    expect(rendered.text).toBe('Sua vez de escolher o disco em Domingo de Disco');
+    expect(rendered.href).toBe('/grupos/g-1/rodadas/6');
+    expect(rendered.iconKind).toBe('pick');
+  });
+
+  it('renders pick_deadline_soon and round_closing_soon', () => {
+    const pickSoon = renderNotification('pick_deadline_soon', {
+      round_number: 6,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+    });
+    expect(pickSoon.text).toBe(
+      'Falta pouco para escolher o disco da Rodada 6 em Domingo de Disco',
+    );
+    expect(pickSoon.href).toBe('/grupos/g-1/rodadas/6');
+    expect(pickSoon.iconKind).toBe('clock');
+
+    const closeSoon = renderNotification('round_closing_soon', {
+      round_number: 5,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+      album_title: 'Acabou Chorare',
+    });
+    expect(closeSoon.text).toBe(
+      'Rodada 5 em Domingo de Disco fecha em breve: falta sua nota em Acabou Chorare',
+    );
+    expect(closeSoon.href).toBe('/grupos/g-1/rodadas/5');
+    expect(closeSoon.iconKind).toBe('clock');
+  });
+
+  it('renders round_revealed without any scores', () => {
+    const rendered = renderNotification('round_revealed', {
+      round_number: 5,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+      album_title: 'Acabou Chorare',
+    });
+
+    expect(rendered.text).toBe(
+      'Notas reveladas na Rodada 5 em Domingo de Disco: Acabou Chorare',
+    );
+    expect(rendered.href).toBe('/grupos/g-1/rodadas/5');
+    expect(rendered.iconKind).toBe('reveal');
+  });
+
+  it('renders new_follower linking to actor profile', () => {
+    const rendered = renderNotification('new_follower', {
+      actor_display_name: 'Nina',
+      actor_username: 'nina',
+    });
+
+    expect(rendered.text).toBe('Nina começou a seguir você');
+    expect(rendered.href).toBe('/u/nina');
+    expect(rendered.iconKind).toBe('follow');
+  });
+
+  it('renders reaction (single and aggregated) and links to round or album+group', () => {
+    const singleOnRound = renderNotification('reaction', {
+      actor_display_name: 'Nina',
+      reaction_kind: 'fogo',
+      other_actors_count: 0,
+      album_title: 'Blonde',
+      album_id: 'alb-1',
+      group_id: 'g-1',
+      review_id: 'rev-1',
+      round_number: 2,
+    });
+    expect(singleOnRound.text).toBe('Nina reagiu com 🔥 à sua nota de Blonde');
+    expect(singleOnRound.href).toBe('/grupos/g-1/rodadas/2#review-rev-1');
+
+    const aggregatedOne = renderNotification('reaction', {
+      actor_display_name: 'Bia',
+      reaction_kind: 'coracao',
+      other_actors_count: 1,
+      album_title: 'Blonde',
+      album_id: 'alb-1',
+      group_id: 'g-2',
+      review_id: 'rev-1',
+    });
+    expect(aggregatedOne.text).toBe('Bia e mais 1 pessoa reagiram à sua nota de Blonde');
+    expect(aggregatedOne.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
+
+    const aggregatedMany = renderNotification('reaction', {
+      actor_display_name: 'Léo',
+      reaction_kind: 'risada',
+      other_actors_count: 3,
+      album_title: 'BRAT',
+      album_id: 'alb-2',
+      group_id: 'g-1',
+      review_id: 'rev-2',
+    });
+    expect(aggregatedMany.text).toBe('Léo e mais 3 pessoas reagiram à sua nota de BRAT');
+  });
+
+  it('renders comment for review author vs earlier commenter', () => {
+    const toAuthor = renderNotification('comment', {
+      actor_display_name: 'Nina',
+      album_title: 'Blonde',
+      is_review_author: true,
+      review_author_display_name: 'Rafa',
+      group_id: 'g-1',
+      album_id: 'alb-1',
+      review_id: 'rev-1',
+      round_number: 2,
+    });
+    expect(toAuthor.text).toBe('Nina comentou na sua avaliação de Blonde');
+    expect(toAuthor.href).toBe('/grupos/g-1/rodadas/2#review-rev-1');
+
+    const toThreadPeer = renderNotification('comment', {
+      actor_display_name: 'Bia',
+      album_title: 'Blonde',
+      is_review_author: false,
+      review_author_display_name: 'Rafa',
+      group_id: 'g-2',
+      album_id: 'alb-1',
+      review_id: 'rev-1',
+    });
+    expect(toThreadPeer.text).toBe(
+      'Bia também comentou na avaliação de Rafa sobre Blonde',
+    );
+    expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
+  });
+});
+
+describe('notification time grouping (Hoje / Esta semana / Antes)', () => {
+  const now = new Date(2026, 11, 13, 15, 0, 0); // Dec 13, 2026 15:00 local
+
+  it('classifies timestamps into hoje, esta_semana, and antes', () => {
+    const todayMorning = new Date(2026, 11, 13, 0, 5, 0).toISOString();
+    const yesterday = new Date(2026, 11, 12, 23, 55, 0).toISOString();
+    const sixDaysAgo = new Date(2026, 11, 7, 1, 0, 0).toISOString();
+    const sevenDaysAgo = new Date(2026, 11, 6, 23, 59, 0).toISOString();
+
+    expect(getNotificationTimeGroup(todayMorning, now)).toBe('hoje');
+    expect(getNotificationTimeGroup(yesterday, now)).toBe('esta_semana');
+    expect(getNotificationTimeGroup(sixDaysAgo, now)).toBe('esta_semana');
+    expect(getNotificationTimeGroup(sevenDaysAgo, now)).toBe('antes');
+    expect(getNotificationTimeGroup('not-a-date', now)).toBe('antes');
+  });
+
+  it('groups items in Hoje -> Esta semana -> Antes order and omits empty sections', () => {
+    const items = [
+      { id: '1', createdAt: new Date(2026, 11, 13, 10, 0, 0).toISOString() },
+      { id: '2', createdAt: new Date(2026, 11, 2, 10, 0, 0).toISOString() },
+    ];
+
+    const sections = groupNotificationsByTime(items, now);
+    expect(sections.map((s) => s.label)).toEqual(['Hoje', 'Antes']);
+    expect(sections[0]?.items.map((i) => i.id)).toEqual(['1']);
+    expect(sections[1]?.items.map((i) => i.id)).toEqual(['2']);
+  });
+});

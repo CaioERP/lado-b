@@ -1,0 +1,449 @@
+import { formatScore } from '@/lib/domain/score';
+
+export const REACTION_KINDS = ['fogo', 'coracao', 'risada', 'concordo', 'discordo'] as const;
+export type ReactionKind = (typeof REACTION_KINDS)[number];
+
+export interface ReactionDefinition {
+  kind: ReactionKind;
+  emoji: string;
+  label: string;
+}
+
+export interface ReviewReactionSummary {
+  kind: ReactionKind;
+  count: number;
+  reactedByViewer: boolean;
+}
+
+export interface ReviewCommentItem {
+  id: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  author: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    avatarColor: string;
+  };
+}
+
+export interface ReviewSocialData {
+  reactions: ReviewReactionSummary[];
+  comments: ReviewCommentItem[];
+}
+
+export interface NotificationListItem {
+  id: string;
+  kind: NotificationKind;
+  text: string;
+  href: string;
+  iconKind: NotificationIconKind;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface PolemicaData {
+  albumId: string;
+  albumTitle: string;
+  albumArtist: string;
+  albumYear: number | null;
+  albumCoverUrl: string | null;
+  ratingCount: number;
+  stdDev: number;
+  meanScore: number;
+  minScore: number;
+  maxScore: number;
+  spread: number;
+  minRater: {
+    userId: string;
+    username: string;
+    displayName: string;
+  };
+  maxRater: {
+    userId: string;
+    username: string;
+    displayName: string;
+  };
+}
+
+export const REACTIONS: readonly ReactionDefinition[] = [
+  { kind: 'fogo', emoji: '🔥', label: 'Fogo' },
+  { kind: 'coracao', emoji: '❤️', label: 'Amei' },
+  { kind: 'risada', emoji: '😂', label: 'Risada' },
+  { kind: 'concordo', emoji: '🤝', label: 'Concordo' },
+  { kind: 'discordo', emoji: '👎', label: 'Discordo' },
+] as const;
+
+const REACTION_BY_KIND: Record<ReactionKind, ReactionDefinition> = {
+  fogo: REACTIONS[0]!,
+  coracao: REACTIONS[1]!,
+  risada: REACTIONS[2]!,
+  concordo: REACTIONS[3]!,
+  discordo: REACTIONS[4]!,
+};
+
+export function isValidReactionKind(value: string): value is ReactionKind {
+  return Object.prototype.hasOwnProperty.call(REACTION_BY_KIND, value);
+}
+
+export function getReactionDefinition(kind: ReactionKind): ReactionDefinition {
+  return REACTION_BY_KIND[kind];
+}
+
+export const COMMENT_BODY_MIN_LENGTH = 1;
+export const COMMENT_BODY_MAX_LENGTH = 1000;
+
+export type CommentValidationResult =
+  | { ok: true; value: string }
+  | { ok: false; error: string };
+
+export function validateCommentBody(raw: string | null | undefined): CommentValidationResult {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Escreva um comentário antes de enviar.' };
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed.length < COMMENT_BODY_MIN_LENGTH) {
+    return { ok: false, error: 'Escreva um comentário antes de enviar.' };
+  }
+
+  if (trimmed.length > COMMENT_BODY_MAX_LENGTH) {
+    return {
+      ok: false,
+      error: `O comentário pode ter no máximo ${COMMENT_BODY_MAX_LENGTH} caracteres.`,
+    };
+  }
+
+  return { ok: true, value: trimmed };
+}
+
+export function formatCommentCountLabel(count: number): string {
+  const safe = Math.max(0, Math.trunc(count));
+  if (safe === 0) {
+    return '0 comentários';
+  }
+  return safe === 1 ? '1 comentário' : `${safe} comentários`;
+}
+
+export function formatPolemicaSpreadPtBr(minScore: number, maxScore: number): string {
+  const minFormatted = formatScore(minScore).replace('.', ',');
+  const maxFormatted = formatScore(maxScore).replace('.', ',');
+  return `as notas vão de ${minFormatted} a ${maxFormatted}`;
+}
+
+export const NOTIFICATION_KINDS = [
+  'round_opened',
+  'your_turn_to_pick',
+  'pick_deadline_soon',
+  'round_closing_soon',
+  'round_revealed',
+  'new_follower',
+  'reaction',
+  'comment',
+] as const;
+
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export type NotificationIconKind =
+  | 'round'
+  | 'pick'
+  | 'clock'
+  | 'reveal'
+  | 'follow'
+  | 'reaction'
+  | 'comment';
+
+export type NotificationPayloadRecord = Record<string, unknown>;
+
+export interface RenderedNotification {
+  text: string;
+  href: string;
+  iconKind: NotificationIconKind;
+}
+
+const NOTIFICATION_KIND_SET = new Set<string>(NOTIFICATION_KINDS);
+
+export function isValidNotificationKind(value: string): value is NotificationKind {
+  return NOTIFICATION_KIND_SET.has(value);
+}
+
+function readString(payload: NotificationPayloadRecord, key: string): string | null {
+  const value = payload[key];
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+function readPositiveInt(payload: NotificationPayloadRecord, key: string): number | null {
+  const value = payload[key];
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1) {
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const parsed = Number.parseInt(value, 10);
+    return parsed >= 1 ? parsed : null;
+  }
+  return null;
+}
+
+function readNonNegativeInt(payload: NotificationPayloadRecord, key: string): number {
+  const value = payload[key];
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    return Number.parseInt(value, 10);
+  }
+  return 0;
+}
+
+function readBoolean(payload: NotificationPayloadRecord, key: string): boolean {
+  return payload[key] === true;
+}
+
+function buildReviewGroupHref(payload: NotificationPayloadRecord): string {
+  const groupId = readString(payload, 'group_id');
+  const albumId = readString(payload, 'album_id');
+  const reviewId = readString(payload, 'review_id');
+  const roundNumber = readPositiveInt(payload, 'round_number');
+  const anchor = reviewId ? `#review-${reviewId}` : '';
+
+  if (groupId && roundNumber !== null) {
+    return `/grupos/${groupId}/rodadas/${roundNumber}${anchor}`;
+  }
+  if (albumId && groupId) {
+    return `/album/${albumId}?grupo=${groupId}${anchor}`;
+  }
+  if (groupId) {
+    return `/grupos/${groupId}`;
+  }
+  if (albumId) {
+    return `/album/${albumId}`;
+  }
+  return '/notificacoes';
+}
+
+function buildRoundHref(payload: NotificationPayloadRecord): string {
+  const groupId = readString(payload, 'group_id');
+  const roundNumber = readPositiveInt(payload, 'round_number');
+  if (groupId && roundNumber !== null) {
+    return `/grupos/${groupId}/rodadas/${roundNumber}`;
+  }
+  if (groupId) {
+    return `/grupos/${groupId}`;
+  }
+  return '/grupos';
+}
+
+/**
+ * Renders blind-safe notification copy (pt-BR sentence case) and target URL from a notification
+ * kind and its JSON payload.
+ */
+export function renderNotification(
+  kind: NotificationKind,
+  rawPayload: unknown,
+): RenderedNotification {
+  const payload: NotificationPayloadRecord =
+    typeof rawPayload === 'object' && rawPayload !== null && !Array.isArray(rawPayload)
+      ? (rawPayload as NotificationPayloadRecord)
+      : {};
+
+  switch (kind) {
+    case 'round_opened': {
+      const roundNumber = readPositiveInt(payload, 'round_number');
+      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const albumTitle = readString(payload, 'album_title');
+      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'Nova rodada';
+      const text = albumTitle
+        ? `${roundLabel} aberta em ${groupName}: ${albumTitle}`
+        : `${roundLabel} aberta em ${groupName}`;
+      return {
+        text,
+        href: buildRoundHref(payload),
+        iconKind: 'round',
+      };
+    }
+
+    case 'your_turn_to_pick': {
+      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      return {
+        text: `Sua vez de escolher o disco em ${groupName}`,
+        href: buildRoundHref(payload),
+        iconKind: 'pick',
+      };
+    }
+
+    case 'pick_deadline_soon': {
+      const roundNumber = readPositiveInt(payload, 'round_number');
+      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const roundPart = roundNumber !== null ? ` da Rodada ${roundNumber}` : '';
+      return {
+        text: `Falta pouco para escolher o disco${roundPart} em ${groupName}`,
+        href: buildRoundHref(payload),
+        iconKind: 'clock',
+      };
+    }
+
+    case 'round_closing_soon': {
+      const roundNumber = readPositiveInt(payload, 'round_number');
+      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const albumTitle = readString(payload, 'album_title');
+      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'A rodada';
+      const text = albumTitle
+        ? `${roundLabel} em ${groupName} fecha em breve: falta sua nota em ${albumTitle}`
+        : `${roundLabel} em ${groupName} fecha em breve: falta a sua nota`;
+      return {
+        text,
+        href: buildRoundHref(payload),
+        iconKind: 'clock',
+      };
+    }
+
+    case 'round_revealed': {
+      const roundNumber = readPositiveInt(payload, 'round_number');
+      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const albumTitle = readString(payload, 'album_title');
+      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'a rodada';
+      const text = albumTitle
+        ? `Notas reveladas na ${roundLabel} em ${groupName}: ${albumTitle}`
+        : `Notas reveladas na ${roundLabel} em ${groupName}`;
+      return {
+        text,
+        href: buildRoundHref(payload),
+        iconKind: 'reveal',
+      };
+    }
+
+    case 'new_follower': {
+      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
+      const actorUsername = readString(payload, 'actor_username');
+      return {
+        text: `${actorName} começou a seguir você`,
+        href: actorUsername ? `/u/${actorUsername}` : '/perfil',
+        iconKind: 'follow',
+      };
+    }
+
+    case 'reaction': {
+      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
+      const rawKind = readString(payload, 'reaction_kind');
+      const emoji =
+        rawKind && isValidReactionKind(rawKind) ? getReactionDefinition(rawKind).emoji : '🔥';
+      const otherActorsCount = readNonNegativeInt(payload, 'other_actors_count');
+      const albumTitle = readString(payload, 'album_title') ?? 'um disco';
+
+      let text: string;
+      if (otherActorsCount === 1) {
+        text = `${actorName} e mais 1 pessoa reagiram à sua nota de ${albumTitle}`;
+      } else if (otherActorsCount > 1) {
+        text = `${actorName} e mais ${otherActorsCount} pessoas reagiram à sua nota de ${albumTitle}`;
+      } else {
+        text = `${actorName} reagiu com ${emoji} à sua nota de ${albumTitle}`;
+      }
+
+      return {
+        text,
+        href: buildReviewGroupHref(payload),
+        iconKind: 'reaction',
+      };
+    }
+
+    case 'comment': {
+      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
+      const albumTitle = readString(payload, 'album_title') ?? 'um disco';
+      const isReviewAuthor = readBoolean(payload, 'is_review_author');
+      const reviewAuthorName = readString(payload, 'review_author_display_name');
+
+      const text = isReviewAuthor
+        ? `${actorName} comentou na sua avaliação de ${albumTitle}`
+        : reviewAuthorName
+          ? `${actorName} também comentou na avaliação de ${reviewAuthorName} sobre ${albumTitle}`
+          : `${actorName} também comentou numa avaliação de ${albumTitle}`;
+
+      return {
+        text,
+        href: buildReviewGroupHref(payload),
+        iconKind: 'comment',
+      };
+    }
+  }
+}
+
+export type NotificationTimeGroup = 'hoje' | 'esta_semana' | 'antes';
+
+export const NOTIFICATION_TIME_GROUP_LABELS: Record<NotificationTimeGroup, string> = {
+  hoje: 'Hoje',
+  esta_semana: 'Esta semana',
+  antes: 'Antes',
+};
+
+const TIME_GROUP_ORDER: readonly NotificationTimeGroup[] = ['hoje', 'esta_semana', 'antes'];
+
+/**
+ * Classifies an ISO timestamp into Hoje, Esta semana (past 7 calendar days excluding today),
+ * or Antes, relative to `now`.
+ */
+export function getNotificationTimeGroup(
+  createdAtIso: string,
+  now: Date = new Date(),
+): NotificationTimeGroup {
+  const date = new Date(createdAtIso);
+  if (Number.isNaN(date.getTime())) {
+    return 'antes';
+  }
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (date.getTime() >= startOfToday.getTime()) {
+    return 'hoje';
+  }
+
+  const startOfWeekWindow = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - 6,
+  );
+  if (date.getTime() >= startOfWeekWindow.getTime()) {
+    return 'esta_semana';
+  }
+
+  return 'antes';
+}
+
+export interface NotificationTimeSection<T> {
+  key: NotificationTimeGroup;
+  label: string;
+  items: T[];
+}
+
+export function groupNotificationsByTime<T extends { createdAt: string }>(
+  items: readonly T[],
+  now: Date = new Date(),
+): NotificationTimeSection<T>[] {
+  const buckets: Record<NotificationTimeGroup, T[]> = {
+    hoje: [],
+    esta_semana: [],
+    antes: [],
+  };
+
+  for (const item of items) {
+    const group = getNotificationTimeGroup(item.createdAt, now);
+    buckets[group].push(item);
+  }
+
+  const sections: NotificationTimeSection<T>[] = [];
+  for (const key of TIME_GROUP_ORDER) {
+    if (buckets[key].length > 0) {
+      sections.push({
+        key,
+        label: NOTIFICATION_TIME_GROUP_LABELS[key],
+        items: buckets[key],
+      });
+    }
+  }
+
+  return sections;
+}
