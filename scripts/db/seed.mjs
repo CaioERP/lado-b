@@ -566,6 +566,14 @@ const SEED_REVIEWS = [
     tags: ['Superestimado'],
     body: 'Energia boa, mas a estética saturada não conversa muito comigo.',
   },
+  {
+    username: 'theo',
+    albumKey: 'acabou-chorare',
+    score: 9.0,
+    favoriteTrackPosition: 2,
+    tags: ['Clássico', 'Viciante'],
+    body: 'Samba-rock com energia solar, impossível ouvir parado.',
+  },
 ];
 
 const SEED_TOP_ALBUMS = {
@@ -591,7 +599,7 @@ const SEED_QUEUE = {
   ],
   bia: [{ albumKey: 'tropicalia', recommendedBy: null }],
   leo: [{ albumKey: 'dummy', recommendedBy: 'theo' }],
-  theo: [{ albumKey: 'acabou-chorare', recommendedBy: 'rafa' }],
+  theo: [{ albumKey: 'rumours', recommendedBy: 'rafa' }],
 };
 
 /**
@@ -603,6 +611,7 @@ const SEED_GROUPS = [
   {
     name: 'Domingo de Disco',
     ownerUsername: 'nina',
+    roundsEnabled: true,
     roundDurationDays: 7,
     pickerTimeoutHours: 48,
     members: [
@@ -623,10 +632,55 @@ const SEED_GROUPS = [
       { albumKey: 'sobrevivendo', addedBy: 'leo', note: 'Clássico absoluto.' },
       { albumKey: 'kind-of-blue', addedBy: 'theo', note: 'Menos é mais.' },
     ],
+    // 4 past closed rounds + 1 current OPEN round 5 (rated by 4/6: Nina, Rafa, Bia, Theo;
+    // unrated by Você and Léo; closes_at = now + 5 days at seed time).
+    rounds: [
+      {
+        number: 1,
+        albumKey: 'clube-da-esquina',
+        pickerUsername: 'nina',
+        pickerRotationOrder: 1,
+        opensOffsetDays: -35,
+        closesOffsetDays: -28,
+      },
+      {
+        number: 2,
+        albumKey: 'blonde',
+        pickerUsername: 'rafa',
+        pickerRotationOrder: 2,
+        opensOffsetDays: -28,
+        closesOffsetDays: -21,
+      },
+      {
+        number: 3,
+        albumKey: 'brat',
+        pickerUsername: 'voce',
+        pickerRotationOrder: 3,
+        opensOffsetDays: -21,
+        closesOffsetDays: -14,
+      },
+      {
+        number: 4,
+        albumKey: 'in-rainbows',
+        pickerUsername: 'bia',
+        pickerRotationOrder: 4,
+        opensOffsetDays: -14,
+        closesOffsetDays: -7,
+      },
+      {
+        number: 5,
+        albumKey: 'acabou-chorare',
+        pickerUsername: 'leo',
+        pickerRotationOrder: 5,
+        opensOffsetDays: -2,
+        closesOffsetDays: 5,
+      },
+    ],
   },
   {
     name: 'Clube do vinil',
     ownerUsername: 'rafa',
+    roundsEnabled: false,
     roundDurationDays: 7,
     pickerTimeoutHours: 48,
     members: [
@@ -639,6 +693,7 @@ const SEED_GROUPS = [
       { albumKey: 'tabua-de-esmeralda', addedBy: 'nina', note: null },
       { albumKey: 'tpab', addedBy: 'voce', note: 'Obra-prima moderna.' },
     ],
+    rounds: [],
   },
 ];
 
@@ -1074,10 +1129,14 @@ for (const [username, entries] of Object.entries(SEED_QUEUE)) {
   }
 }
 
-// 7. Seed groups, members, and group albums (idempotent, only touching seed users' groups)
+// 7. Seed groups, members, group albums, and rounds (idempotent, only touching seed users' groups)
 let syncedGroups = 0;
 let syncedGroupMembers = 0;
 let syncedGroupAlbums = 0;
+let syncedRounds = 0;
+const seedNowMs = Date.now();
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 for (const groupDef of SEED_GROUPS) {
   const ownerId = userIdByUsername.get(groupDef.ownerUsername);
@@ -1105,6 +1164,7 @@ for (const groupDef of SEED_GROUPS) {
       .insert({
         name: groupDef.name,
         owner_id: ownerId,
+        rounds_enabled: Boolean(groupDef.roundsEnabled),
         round_duration_days: groupDef.roundDurationDays,
         picker_timeout_hours: groupDef.pickerTimeoutHours,
       })
@@ -1119,6 +1179,20 @@ for (const groupDef of SEED_GROUPS) {
     }
 
     groupId = createdGroup.id;
+  } else {
+    const { error: updateGroupError } = await supabase
+      .from('groups')
+      .update({
+        rounds_enabled: Boolean(groupDef.roundsEnabled),
+      })
+      .eq('id', groupId);
+
+    if (updateGroupError) {
+      console.error(
+        `Failed to sync rounds_enabled for "${groupDef.name}": ${updateGroupError.message}`,
+      );
+      process.exit(1);
+    }
   }
 
   syncedGroups += 1;
@@ -1191,8 +1265,56 @@ for (const groupDef of SEED_GROUPS) {
 
     syncedGroupAlbums += groupAlbumRows.length;
   }
+
+  // Sync rounds for this seed group (idempotent; only touches this @ladob.dev seed group).
+  const roundDefs = groupDef.rounds ?? [];
+  if (roundDefs.length > 0) {
+    const maxSeedRoundNumber = Math.max(...roundDefs.map((r) => r.number));
+
+    // Remove any higher-numbered rounds that might have been auto-created after a prior seed expired.
+    await supabase
+      .from('rounds')
+      .delete()
+      .eq('group_id', groupId)
+      .gt('number', maxSeedRoundNumber);
+
+    for (const roundDef of roundDefs) {
+      const albumEntry = albumByKey.get(roundDef.albumKey);
+      const pickerId = userIdByUsername.get(roundDef.pickerUsername);
+      if (!albumEntry || !pickerId) {
+        continue;
+      }
+
+      const opensAtMs = seedNowMs + roundDef.opensOffsetDays * DAY_MS;
+      const closesAtMs = seedNowMs + roundDef.closesOffsetDays * DAY_MS;
+      const pickerDeadlineMs = opensAtMs + groupDef.pickerTimeoutHours * HOUR_MS;
+
+      const { error: roundError } = await supabase.from('rounds').upsert(
+        {
+          group_id: groupId,
+          number: roundDef.number,
+          album_id: albumEntry.albumId,
+          picker_id: pickerId,
+          picker_rotation_order: roundDef.pickerRotationOrder,
+          picker_deadline: new Date(pickerDeadlineMs).toISOString(),
+          opens_at: new Date(opensAtMs).toISOString(),
+          closes_at: new Date(closesAtMs).toISOString(),
+        },
+        { onConflict: 'group_id,number' },
+      );
+
+      if (roundError) {
+        console.error(
+          `Failed to seed round ${roundDef.number} for "${groupDef.name}": ${roundError.message}`,
+        );
+        process.exit(1);
+      }
+
+      syncedRounds += 1;
+    }
+  }
 }
 
 console.log(
-  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums) synced.`,
+  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums, ${syncedRounds} rounds) synced.`,
 );

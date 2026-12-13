@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
@@ -7,6 +9,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Surface } from '@/components/ui/surface';
 import { deleteReviewAction, saveReviewAction } from '@/lib/actions/review';
 import type { AlbumReviewItem, TrackRow } from '@/lib/data/albums';
+import type { OpenAlbumRoundLink } from '@/lib/data/rounds';
 import {
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_QUICK_TAGS,
@@ -26,6 +29,7 @@ interface ReviewComposerProps {
   albumTitle: string;
   tracks: TrackRow[];
   initialReview: AlbumReviewItem | null;
+  openRounds?: readonly OpenAlbumRoundLink[];
 }
 
 export function ReviewComposer({
@@ -33,7 +37,9 @@ export function ReviewComposer({
   albumTitle,
   tracks,
   initialReview,
+  openRounds = [],
 }: ReviewComposerProps) {
+  const router = useRouter();
   const [savedReview, setSavedReview] = useState<AlbumReviewItem | null>(initialReview);
   const [isEditing, setIsEditing] = useState<boolean>(initialReview === null);
 
@@ -129,6 +135,7 @@ export function ReviewComposer({
       });
       setIsEditing(false);
       setNotice(result.notice);
+      router.refresh();
     });
   }
 
@@ -152,6 +159,7 @@ export function ReviewComposer({
       setSelectedTags([]);
       setIsEditing(true);
       setNotice(result.notice);
+      router.refresh();
     });
   }
 
@@ -225,6 +233,22 @@ export function ReviewComposer({
             <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/95">
               {savedReview.body}
             </p>
+          ) : null}
+
+          {openRounds.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2.5 border-t border-linha pt-4">
+              {openRounds.map((round) => (
+                <Link
+                  key={round.roundId}
+                  href={`/grupos/${round.groupId}/rodadas/${round.roundNumber}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+                >
+                  {openRounds.length === 1
+                    ? 'Ver as notas da rodada'
+                    : `Ver as notas — ${round.groupName} (Rodada ${round.roundNumber})`}
+                </Link>
+              ))}
+            </div>
           ) : null}
         </div>
       ) : (

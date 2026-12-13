@@ -7,6 +7,7 @@ import { canDeleteGroup, canManageGroup } from '@/lib/domain/group';
 import { DeleteGroupSection } from './delete-group-section';
 import { GroupSettingsForm } from './group-settings-form';
 import { InviteManager } from './invite-manager';
+import { RoundsSettingsSection } from './rounds-settings-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,17 @@ export default async function GroupSettingsPage({ params }: GroupSettingsPagePro
         groupId={settingsData.group.id}
         groupName={settingsData.group.name}
         initialInvites={settingsData.activeInvites}
+      />
+
+      <RoundsSettingsSection
+        groupId={settingsData.group.id}
+        groupName={settingsData.group.name}
+        initialRoundsEnabled={settingsData.group.roundsEnabled}
+        initialRoundDurationDays={settingsData.group.roundDurationDays}
+        initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
+        hasOpenRound={settingsData.hasOpenRound}
+        currentRoundNumber={settingsData.currentRoundNumber}
+        rotationMembers={settingsData.rotationMembers}
       />
 
       <GroupSettingsForm

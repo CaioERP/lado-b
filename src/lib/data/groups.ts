@@ -87,6 +87,7 @@ export interface GroupDetailData {
     id: string;
     name: string;
     ownerId: string;
+    roundsEnabled: boolean;
     roundDurationDays: number;
     pickerTimeoutHours: number;
     createdAt: string;
@@ -109,16 +110,29 @@ export interface GroupInviteItem {
   createdByDisplayName: string | null;
 }
 
+export interface GroupSettingsRotationMember {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  rotationOrder: number;
+}
+
 export interface GroupSettingsData {
   group: {
     id: string;
     name: string;
     ownerId: string;
+    roundsEnabled: boolean;
     roundDurationDays: number;
     pickerTimeoutHours: number;
   };
   viewerRole: GroupRole;
   activeInvites: GroupInviteItem[];
+  rotationMembers: GroupSettingsRotationMember[];
+  hasOpenRound: boolean;
+  currentRoundNumber: number | null;
 }
 
 export interface ViewerGroupAlbumOption {
@@ -232,7 +246,9 @@ export async function getGroupDetail(
   const [groupRes, membersRes, albumsRes] = await Promise.all([
     supabase
       .from('groups')
-      .select('id, name, owner_id, round_duration_days, picker_timeout_hours, created_at')
+      .select(
+        'id, name, owner_id, rounds_enabled, round_duration_days, picker_timeout_hours, created_at',
+      )
       .eq('id', groupId)
       .maybeSingle(),
     supabase
@@ -364,6 +380,7 @@ export async function getGroupDetail(
       id: groupRes.data.id,
       name: groupRes.data.name,
       ownerId: groupRes.data.owner_id,
+      roundsEnabled: groupRes.data.rounds_enabled,
       roundDurationDays: groupRes.data.round_duration_days,
       pickerTimeoutHours: groupRes.data.picker_timeout_hours,
       createdAt: groupRes.data.created_at,
@@ -388,25 +405,54 @@ export async function getGroupSettingsData(
     return null;
   }
 
-  const [groupRes, membershipRes] = await Promise.all([
+  const [groupRes, membersRes, latestRoundRes] = await Promise.all([
     supabase
       .from('groups')
-      .select('id, name, owner_id, round_duration_days, picker_timeout_hours')
+      .select('id, name, owner_id, rounds_enabled, round_duration_days, picker_timeout_hours')
       .eq('id', groupId)
       .maybeSingle(),
     supabase
       .from('group_members')
-      .select('role')
+      .select(
+        'user_id, role, joined_at, rotation_order, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      )
       .eq('group_id', groupId)
-      .eq('user_id', viewerId)
+      .order('rotation_order', { ascending: true })
+      .order('joined_at', { ascending: true }),
+    supabase
+      .from('rounds')
+      .select('number, album_id, closes_at')
+      .eq('group_id', groupId)
+      .order('number', { ascending: false })
+      .limit(1)
       .maybeSingle(),
   ]);
 
-  if (groupRes.error || !groupRes.data || !membershipRes.data) {
+  if (groupRes.error || !groupRes.data) {
     return null;
   }
 
-  const viewerRole = parseGroupRole(membershipRes.data.role);
+  const viewerRow = (membersRes.data ?? []).find((row) => row.user_id === viewerId);
+  if (!viewerRow) {
+    return null;
+  }
+
+  const viewerRole = parseGroupRole(viewerRow.role);
+  const rotationMembers: GroupSettingsRotationMember[] = [];
+  for (const row of membersRes.data ?? []) {
+    if (!row.profile || !row.profile.username) {
+      continue;
+    }
+    rotationMembers.push({
+      userId: row.user_id,
+      username: row.profile.username,
+      displayName: row.profile.display_name,
+      avatarUrl: row.profile.avatar_url,
+      avatarColor: row.profile.avatar_color,
+      rotationOrder: row.rotation_order,
+    });
+  }
+
   let activeInvites: GroupInviteItem[] = [];
 
   if (viewerRole === 'owner' || viewerRole === 'admin') {
@@ -435,16 +481,28 @@ export async function getGroupSettingsData(
       .filter((invite) => isInviteActive(invite, nowMs));
   }
 
+  const latestRound = latestRoundRes.data;
+  const hasOpenRound = Boolean(
+    latestRound &&
+      latestRound.album_id !== null &&
+      latestRound.closes_at !== null &&
+      Date.parse(latestRound.closes_at) > Date.now(),
+  );
+
   return {
     group: {
       id: groupRes.data.id,
       name: groupRes.data.name,
       ownerId: groupRes.data.owner_id,
+      roundsEnabled: groupRes.data.rounds_enabled,
       roundDurationDays: groupRes.data.round_duration_days,
       pickerTimeoutHours: groupRes.data.picker_timeout_hours,
     },
     viewerRole,
     activeInvites,
+    rotationMembers,
+    hasOpenRound,
+    currentRoundNumber: latestRound?.number ?? null,
   };
 }
 

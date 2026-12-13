@@ -4,15 +4,22 @@ import { notFound, redirect } from 'next/navigation';
 import { MatchNumber } from '@/components/match/match-number';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
-import { List } from '@/components/ui/list-row';
+import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
+import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupDetail } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
+import { getGroupRoundsOverview } from '@/lib/data/rounds';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import { formatCommonAlbumsCount, formatConfidenceLabel } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
+import {
+  formatPickerTurnHeadline,
+  formatRoundClosesLabel,
+  formatRoundProgressLabel,
+} from '@/lib/domain/round';
 import { GroupAlbumsList } from './group-albums-list';
 import { GroupMembersList } from './group-members-list';
 
@@ -23,7 +30,7 @@ interface GroupPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type GroupTab = 'albuns' | 'atividade' | 'match' | 'membros';
+type GroupTab = 'albuns' | 'rodadas' | 'atividade' | 'match' | 'membros';
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
@@ -34,7 +41,12 @@ function firstParam(value: string | string[] | undefined): string {
 
 function parseTab(raw: string): GroupTab {
   const normalized = raw.trim().toLowerCase();
-  if (normalized === 'atividade' || normalized === 'match' || normalized === 'membros') {
+  if (
+    normalized === 'rodadas' ||
+    normalized === 'atividade' ||
+    normalized === 'match' ||
+    normalized === 'membros'
+  ) {
     return normalized;
   }
   return 'albuns';
@@ -71,6 +83,12 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   }
 
   const [{ id }, query] = await Promise.all([params, searchParams]);
+
+  // Lazy round advancement runs before loading group data so blind rules & round state are current.
+  if (isUuid(id)) {
+    await session.supabase.rpc('advance_group_rounds', { group_id: id });
+  }
+
   const detail = await getGroupDetail(session.supabase, id, session.user.id);
 
   if (!detail) {
@@ -82,11 +100,34 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const canManage = canManageGroup(detail.viewerRole);
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
-  const matchRanking =
-    activeTab === 'match' ? await getGroupMatchRanking(session.supabase, detail.group.id) : [];
+
+  const [roundsOverview, matchRanking] = await Promise.all([
+    getGroupRoundsOverview(
+      session.supabase,
+      detail.group.id,
+      session.user.id,
+      detail.group.roundsEnabled,
+      detail.members.map((m) => m.userId),
+    ),
+    activeTab === 'match'
+      ? getGroupMatchRanking(session.supabase, detail.group.id)
+      : Promise.resolve([]),
+  ]);
+
   const viewerPairs = matchRanking.filter(
     (pair) => pair.userA.id === session.user.id || pair.userB.id === session.user.id,
   );
+
+  const featuredRound = roundsOverview.featuredRound;
+  const isViewerPicker = featuredRound?.picker?.id === session.user.id;
+  const roundHasPrimaryCta = Boolean(
+    featuredRound &&
+      ((featuredRound.state === 'awaiting_pick' && isViewerPicker) ||
+        (featuredRound.state === 'open' && !roundsOverview.viewerHasReviewedFeatured)),
+  );
+  const featuredRatedCount = roundsOverview.featuredProgress.filter((m) => m.hasReviewed).length;
+  const openRoundNumber =
+    roundsOverview.rounds.find((r) => r.state === 'open')?.number ?? null;
 
   return (
     <div className="space-y-6">
@@ -137,7 +178,11 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
               href={`/buscar?grupo=${detail.group.id}`}
-              className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+              className={
+                roundHasPrimaryCta
+                  ? 'inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha'
+                  : 'inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80'
+              }
             >
               Adicionar disco
             </Link>
@@ -162,7 +207,206 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
         </header>
       </div>
 
-      <nav aria-label="Seções do grupo" className="flex flex-wrap items-center gap-1 border-b border-linha sm:gap-2">
+      {/* Featured round block at top inside Surface */}
+      {featuredRound ? (
+        <Surface as="section" aria-label="Rodada do grupo" className="space-y-4">
+          {featuredRound.state === 'awaiting_pick' ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="display-condensed text-title text-papel">
+                  Rodada {featuredRound.number}
+                </h2>
+                <span className="text-caption text-encarte">Aguardando escolha</span>
+              </div>
+
+              <p className="text-body text-papel">
+                {formatPickerTurnHeadline(
+                  featuredRound.picker?.displayName ?? 'um membro',
+                  isViewerPicker,
+                  featuredRound.pickerDeadline,
+                )}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {isViewerPicker ? (
+                  <Link
+                    href={`/buscar?grupo=${detail.group.id}&rodada=${featuredRound.id}`}
+                    className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+                  >
+                    Escolher disco
+                  </Link>
+                ) : null}
+                <Link
+                  href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Ver rodada
+                </Link>
+              </div>
+            </>
+          ) : featuredRound.state === 'open' && featuredRound.album ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="display-condensed text-title text-papel">
+                  Rodada {featuredRound.number}
+                </h2>
+                {featuredRound.closesAt ? (
+                  <span className="text-caption tabular-nums text-encarte">
+                    {formatRoundClosesLabel(featuredRound.closesAt)}
+                  </span>
+                ) : null}
+              </div>
+
+              <Link
+                href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
+                className="group flex items-start gap-3.5 rounded-control"
+              >
+                <Cover
+                  src={featuredRound.album.coverUrl}
+                  alt={`Capa de ${featuredRound.album.title}`}
+                  size="md"
+                  seed={`${featuredRound.album.artist}-${featuredRound.album.title}`}
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                    {featuredRound.album.title}
+                  </p>
+                  <p className="truncate text-caption text-encarte">
+                    {featuredRound.album.artist}
+                  </p>
+                  {featuredRound.picker ? (
+                    <p className="pt-0.5 text-caption text-encarte/80">
+                      Escolhido por {featuredRound.picker.displayName}
+                    </p>
+                  ) : null}
+                </div>
+              </Link>
+
+              <div className="space-y-2.5">
+                <p className="text-caption font-semibold tabular-nums text-papel">
+                  {formatRoundProgressLabel(
+                    featuredRatedCount,
+                    roundsOverview.featuredProgress.length,
+                  )}
+                </p>
+
+                <ul
+                  aria-label="Participação na rodada"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {roundsOverview.featuredProgress.map((member) => (
+                    <li
+                      key={member.userId}
+                      className="inline-flex items-center gap-1.5 rounded-pill border border-linha bg-vinil py-1 pl-1 pr-2.5"
+                    >
+                      <Avatar
+                        name={member.displayName}
+                        src={member.avatarUrl}
+                        color={member.avatarColor}
+                        size="sm"
+                        decorative
+                        className={member.hasReviewed ? '' : 'opacity-45'}
+                      />
+                      <span
+                        className={[
+                          'text-[0.75rem]',
+                          member.hasReviewed ? 'font-semibold text-papel' : 'text-encarte',
+                        ].join(' ')}
+                      >
+                        {member.displayName}
+                      </span>
+                      <span
+                        aria-label={member.hasReviewed ? 'já avaliou' : 'pendente'}
+                        className={[
+                          'h-2 w-2 rounded-pill',
+                          member.hasReviewed ? 'bg-agulha' : 'border border-encarte/50',
+                        ].join(' ')}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {!roundsOverview.viewerHasReviewedFeatured ? (
+                  <>
+                    <Link
+                      href={`/album/${featuredRound.album.id}`}
+                      className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+                    >
+                      Avaliar
+                    </Link>
+                    <Link
+                      href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
+                      className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                    >
+                      Ver rodada
+                    </Link>
+                  </>
+                ) : (
+                  <Link
+                    href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
+                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+                  >
+                    Ver as notas da rodada
+                  </Link>
+                )}
+              </div>
+            </>
+          ) : featuredRound.album ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="display-condensed text-title text-papel">
+                  Rodada {featuredRound.number}
+                </h2>
+                <span className="text-caption text-encarte">Encerrada</span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Cover
+                    src={featuredRound.album.coverUrl}
+                    alt={`Capa de ${featuredRound.album.title}`}
+                    size="sm"
+                    seed={`${featuredRound.album.artist}-${featuredRound.album.title}`}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-body font-semibold text-papel">
+                      {featuredRound.album.title}
+                    </p>
+                    <p className="truncate text-caption text-encarte">
+                      {featuredRound.album.artist}
+                    </p>
+                  </div>
+                </div>
+
+                {featuredRound.averageScore !== null ? (
+                  <Score
+                    value={featuredRound.averageScore}
+                    size="md"
+                    tone="contraponto"
+                    className="shrink-0"
+                  />
+                ) : null}
+              </div>
+
+              <div>
+                <Link
+                  href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Ver revelação
+                </Link>
+              </div>
+            </>
+          ) : null}
+        </Surface>
+      ) : null}
+
+      <nav
+        aria-label="Seções do grupo"
+        className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-linha [scrollbar-width:none] sm:gap-2 [&>a]:shrink-0"
+      >
         <Link
           href={`/grupos/${detail.group.id}`}
           aria-current={activeTab === 'albuns' ? 'page' : undefined}
@@ -174,6 +418,18 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           ].join(' ')}
         >
           Álbuns
+        </Link>
+        <Link
+          href={`/grupos/${detail.group.id}?aba=rodadas`}
+          aria-current={activeTab === 'rodadas' ? 'page' : undefined}
+          className={[
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
+            activeTab === 'rodadas'
+              ? 'border-agulha text-papel'
+              : 'border-transparent text-encarte hover:text-papel',
+          ].join(' ')}
+        >
+          Rodadas
         </Link>
         <Link
           href={`/grupos/${detail.group.id}?aba=atividade`}
@@ -219,7 +475,92 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           viewerId={session.user.id}
           viewerRole={detail.viewerRole}
           initialAlbums={detail.albums}
+          openRoundAlbumId={roundsOverview.openRoundAlbumId}
+          openRoundNumber={openRoundNumber}
         />
+      ) : activeTab === 'rodadas' ? (
+        <section aria-label="Rodadas do grupo" className="space-y-4">
+          {roundsOverview.rounds.length === 0 ? (
+            <div className="space-y-4 py-6">
+              <p className="max-w-[54ch] text-body text-encarte">
+                Nenhuma rodada ainda neste grupo.
+                {canManage
+                  ? ' Inicie as rodadas nas configurações para começar o rodízio às cegas.'
+                  : ' Quem administra o grupo pode iniciar as rodadas a qualquer momento.'}
+              </p>
+              {canManage ? (
+                <Link
+                  href={`/grupos/${detail.group.id}/configuracoes#rodadas`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Configurar rodadas
+                </Link>
+              ) : null}
+            </div>
+          ) : (
+            <List aria-label="Histórico de rodadas">
+              {roundsOverview.rounds.map((round) => {
+                const statusText =
+                  round.state === 'awaiting_pick'
+                    ? 'Aguardando escolha'
+                    : round.state === 'open' && round.closesAt
+                      ? formatRoundClosesLabel(round.closesAt)
+                      : 'Encerrada';
+
+                return (
+                  <ListRow
+                    key={round.id}
+                    href={`/grupos/${detail.group.id}/rodadas/${round.number}`}
+                    leading={
+                      round.album ? (
+                        <Cover
+                          src={round.album.coverUrl}
+                          alt={`Capa de ${round.album.title}`}
+                          size="sm"
+                          seed={`${round.album.artist}-${round.album.title}`}
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-cover border border-linha bg-capa text-caption font-semibold tabular-nums text-encarte"
+                        >
+                          {round.number}
+                        </div>
+                      )
+                    }
+                    trailing={
+                      round.state === 'closed' && round.averageScore !== null ? (
+                        <div className="flex flex-col items-end">
+                          <Score value={round.averageScore} size="sm" tone="contraponto" />
+                          <span className="text-[0.75rem] text-encarte">média</span>
+                        </div>
+                      ) : round.state === 'open' ? (
+                        <span className="rounded-pill border border-agulha/40 px-2.5 py-0.5 text-[0.75rem] font-semibold text-agulha">
+                          Aberta
+                        </span>
+                      ) : null
+                    }
+                  >
+                    <p className="text-caption font-semibold tabular-nums text-encarte">
+                      Rodada {round.number}
+                    </p>
+                    <p className="truncate text-body font-semibold text-papel">
+                      {round.album ? round.album.title : 'Disco ainda não escolhido'}
+                    </p>
+                    <p className="truncate text-caption text-encarte">
+                      {round.album
+                        ? round.album.artist
+                        : round.picker
+                          ? `Vez de ${round.picker.displayName}`
+                          : 'Aguardando escolha'}
+                    </p>
+                    <p className="text-caption tabular-nums text-encarte/80">{statusText}</p>
+                  </ListRow>
+                );
+              })}
+            </List>
+          )}
+        </section>
       ) : activeTab === 'atividade' ? (
         <section aria-label="Atividade do grupo" className="space-y-3">
           {detail.activity.length === 0 ? (

@@ -5,14 +5,7 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Surface } from '@/components/ui/surface';
 import { updateGroupSettingsAction } from '@/lib/actions/group';
-import {
-  GROUP_NAME_MAX_LENGTH,
-  PICKER_TIMEOUT_MAX_HOURS,
-  PICKER_TIMEOUT_MIN_HOURS,
-  ROUND_DURATION_MAX_DAYS,
-  ROUND_DURATION_MIN_DAYS,
-  validateGroupSettings,
-} from '@/lib/domain/group';
+import { GROUP_NAME_MAX_LENGTH, validateGroupSettings } from '@/lib/domain/group';
 
 interface GroupSettingsFormProps {
   groupId: string;
@@ -29,8 +22,6 @@ export function GroupSettingsForm({
 }: GroupSettingsFormProps) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
-  const [roundDurationDays, setRoundDurationDays] = useState(initialRoundDurationDays);
-  const [pickerTimeoutHours, setPickerTimeoutHours] = useState(initialPickerTimeoutHours);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -42,8 +33,8 @@ export function GroupSettingsForm({
 
     const validation = validateGroupSettings({
       name,
-      roundDurationDays,
-      pickerTimeoutHours,
+      roundDurationDays: initialRoundDurationDays,
+      pickerTimeoutHours: initialPickerTimeoutHours,
     });
 
     if (!validation.ok) {
@@ -59,9 +50,7 @@ export function GroupSettingsForm({
       }
 
       setName(result.data.name);
-      setRoundDurationDays(result.data.roundDurationDays);
-      setPickerTimeoutHours(result.data.pickerTimeoutHours);
-      setNotice('Configurações salvas');
+      setNotice('Nome do grupo salvo');
       router.refresh();
     });
   }
@@ -72,9 +61,7 @@ export function GroupSettingsForm({
         <h2 id="group-settings-heading" className="text-sub font-semibold text-papel">
           Dados do grupo
         </h2>
-        <p className="text-caption text-encarte">
-          Ajuste o nome e as regras padrão das rodadas semanais do grupo.
-        </p>
+        <p className="text-caption text-encarte">Altere o nome exibido para os membros do grupo.</p>
       </div>
 
       <Surface padding="md">
@@ -93,52 +80,6 @@ export function GroupSettingsForm({
               required
               className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha focus:outline-none"
             />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="round-duration-input"
-                className="block text-caption font-semibold text-papel"
-              >
-                Duração da rodada (dias)
-              </label>
-              <input
-                id="round-duration-input"
-                name="roundDurationDays"
-                type="number"
-                min={ROUND_DURATION_MIN_DAYS}
-                max={ROUND_DURATION_MAX_DAYS}
-                value={roundDurationDays}
-                onChange={(event) => setRoundDurationDays(Number(event.target.value))}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha focus:outline-none"
-              />
-              <p className="text-caption text-encarte">
-                De {ROUND_DURATION_MIN_DAYS} a {ROUND_DURATION_MAX_DAYS} dias (padrão: 7).
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="picker-timeout-input"
-                className="block text-caption font-semibold text-papel"
-              >
-                Prazo para escolher o disco (horas)
-              </label>
-              <input
-                id="picker-timeout-input"
-                name="pickerTimeoutHours"
-                type="number"
-                min={PICKER_TIMEOUT_MIN_HOURS}
-                max={PICKER_TIMEOUT_MAX_HOURS}
-                value={pickerTimeoutHours}
-                onChange={(event) => setPickerTimeoutHours(Number(event.target.value))}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha focus:outline-none"
-              />
-              <p className="text-caption text-encarte">
-                De {PICKER_TIMEOUT_MIN_HOURS} a {PICKER_TIMEOUT_MAX_HOURS} horas (padrão: 48).
-              </p>
-            </div>
           </div>
 
           {notice ? (

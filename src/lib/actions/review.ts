@@ -147,6 +147,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   revalidatePath(`/album/${input.albumId}`);
   revalidatePath('/buscar');
   revalidatePath('/fila');
+  revalidatePath('/grupos', 'layout');
   if (viewerProfile?.username) {
     revalidatePath(`/u/${viewerProfile.username}`);
   }
@@ -204,6 +205,7 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
   revalidatePath(`/album/${albumId}`);
   revalidatePath('/buscar');
   revalidatePath('/fila');
+  revalidatePath('/grupos', 'layout');
   if (viewerProfile?.username) {
     revalidatePath(`/u/${viewerProfile.username}`);
   }

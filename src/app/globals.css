@@ -106,6 +106,43 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Principle 2 (docs/DESIGN.md): "virar o disco" — the only automatic animation in the app. */
+@keyframes lado-b-vinyl-flip {
+  0% {
+    transform: rotateY(180deg);
+  }
+  100% {
+    transform: rotateY(0deg);
+  }
+}
+
+.vinyl-flip-scene {
+  perspective: 900px;
+}
+
+.vinyl-flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+}
+
+.vinyl-flip-card--animate {
+  animation-name: lado-b-vinyl-flip;
+  animation-duration: var(--flip-duration, 320ms);
+  animation-delay: var(--flip-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+
+.vinyl-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.vinyl-flip-face--back {
+  transform: rotateY(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -114,5 +151,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .vinyl-flip-card--animate {
+    animation: none !important;
+    transform: rotateY(0deg) !important;
   }
 }

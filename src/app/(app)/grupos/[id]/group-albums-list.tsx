@@ -22,6 +22,8 @@ interface GroupAlbumsListProps {
   viewerId: string;
   viewerRole: GroupRole;
   initialAlbums: GroupAlbumItem[];
+  openRoundAlbumId?: string | null;
+  openRoundNumber?: number | null;
 }
 
 export function GroupAlbumsList({
@@ -29,6 +31,8 @@ export function GroupAlbumsList({
   viewerId,
   viewerRole,
   initialAlbums,
+  openRoundAlbumId = null,
+  openRoundNumber = null,
 }: GroupAlbumsListProps) {
   const router = useRouter();
   const [albums, setAlbums] = useState(initialAlbums);
@@ -95,6 +99,10 @@ export function GroupAlbumsList({
           const canRemove = canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId);
           const roundedAverage =
             album.averageScore !== null ? Math.round(album.averageScore * 10) / 10 : null;
+          const isBlindOpenRoundAlbum =
+            openRoundAlbumId !== null &&
+            album.albumId === openRoundAlbumId &&
+            album.viewerScore === null;
 
           return (
             <li key={album.albumId} className="space-y-2 py-4">
@@ -116,7 +124,11 @@ export function GroupAlbumsList({
                     </p>
                     <p className="truncate text-caption text-encarte">{album.artist}</p>
                     <p className="pt-1 text-caption tabular-nums text-encarte">
-                      {formatRatedProgress(album.ratedCount, album.memberCount)}
+                      {isBlindOpenRoundAlbum
+                        ? openRoundNumber
+                          ? `Rodada ${openRoundNumber} aberta · notas ocultas`
+                          : 'Rodada aberta · notas ocultas'
+                        : formatRatedProgress(album.ratedCount, album.memberCount)}
                     </p>
                   </div>
                 </Link>

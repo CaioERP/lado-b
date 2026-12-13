@@ -10,9 +10,12 @@ import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
 import { getGroupSearchContext, type GroupSearchContext } from '@/lib/data/groups';
 import { getCurrentSession, getFollowingIdSet } from '@/lib/data/profiles';
+import { getRoundPickContext, type RoundPickContext } from '@/lib/data/rounds';
+import { formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
 import { GroupAddAlbumButton } from './group-add-album-button';
+import { RoundPickAlbumButton } from './round-pick-album-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,13 +40,21 @@ function normalizeAlbumQuery(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').slice(0, 80).trim();
 }
 
-function buildSearchHref(tab: SearchTab, query: string, groupId?: string | null): string {
+function buildSearchHref(
+  tab: SearchTab,
+  query: string,
+  groupId?: string | null,
+  roundId?: string | null,
+): string {
   const params = new URLSearchParams();
   if (tab === 'pessoas') {
     params.set('tipo', 'pessoas');
   }
   if (tab === 'albuns' && groupId) {
     params.set('grupo', groupId);
+    if (roundId) {
+      params.set('rodada', roundId);
+    }
   }
   if (query) {
     params.set('q', query);
@@ -61,7 +72,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const params = await searchParams;
   const rawTab = firstParam(params.tipo).trim().toLowerCase();
   const rawGroupId = firstParam(params.grupo).trim();
+  const rawRoundId = firstParam(params.rodada).trim();
   const candidateGroupId = isUuid(rawGroupId) ? rawGroupId : null;
+  const candidateRoundId = isUuid(rawRoundId) ? rawRoundId : null;
   const activeTab: SearchTab = rawTab === 'pessoas' ? 'pessoas' : 'albuns';
   const rawQuery = firstParam(params.q);
   const query =
@@ -71,6 +84,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let albumMatches = new Map<number, ViewerSearchMatch>();
   let albumErrorMessage: string | null = null;
   let groupContext: GroupSearchContext | null = null;
+  let roundPickContext: RoundPickContext | null = null;
 
   let peopleResults: {
     id: string;
@@ -107,6 +121,15 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
     if (candidateGroupId && !groupContext) {
       groupContext = await getGroupSearchContext(session.supabase, candidateGroupId, []);
     }
+
+    if (candidateGroupId && candidateRoundId) {
+      roundPickContext = await getRoundPickContext(
+        session.supabase,
+        candidateGroupId,
+        candidateRoundId,
+        session.user.id,
+      );
+    }
   } else if (query) {
     const { data, error } = await session.supabase.rpc('search_profiles', {
       search_query: query,
@@ -128,13 +151,23 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   }
 
   const activeGroupId = groupContext?.id ?? null;
-  const albumsTabHref = buildSearchHref('albuns', query, activeGroupId);
+  const activeRoundId = roundPickContext?.roundId ?? null;
+  const albumsTabHref = buildSearchHref('albuns', query, activeGroupId, activeRoundId);
   const peopleTabHref = buildSearchHref('pessoas', query);
 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        {groupContext ? (
+        {roundPickContext ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <Link
+              href={`/grupos/${roundPickContext.groupId}/rodadas/${roundPickContext.roundNumber}`}
+              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+            >
+              Voltar para Rodada {roundPickContext.roundNumber}
+            </Link>
+          </div>
+        ) : groupContext ? (
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
             <Link
               href={`/grupos/${groupContext.id}`}
@@ -146,14 +179,20 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         ) : null}
 
         <h1 className="display-condensed text-headline text-papel">
-          {groupContext ? `Adicionar disco em ${groupContext.name}` : 'Buscar'}
+          {roundPickContext
+            ? `Escolher disco da Rodada ${roundPickContext.roundNumber}`
+            : groupContext
+              ? `Adicionar disco em ${groupContext.name}`
+              : 'Buscar'}
         </h1>
         <p className="text-body text-encarte">
-          {groupContext
-            ? 'Procure no catálogo do Deezer para adicionar à lista do grupo.'
-            : activeTab === 'albuns'
-              ? 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.'
-              : 'Encontre amigos pelo nome ou @username para seguir.'}
+          {roundPickContext
+            ? `${roundPickContext.groupName} · prazo em ${formatTimeLeftPtBr(roundPickContext.pickerDeadline)}`
+            : groupContext
+              ? 'Procure no catálogo do Deezer para adicionar à lista do grupo.'
+              : activeTab === 'albuns'
+                ? 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.'
+                : 'Encontre amigos pelo nome ou @username para seguir.'}
         </p>
       </header>
 
@@ -189,6 +228,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
       <form method="get" action="/buscar" role="search" className="flex items-stretch gap-2.5">
         {activeTab === 'pessoas' ? <input type="hidden" name="tipo" value="pessoas" /> : null}
         {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
+        {activeRoundId ? <input type="hidden" name="rodada" value={activeRoundId} /> : null}
         <label htmlFor="search-input" className="sr-only">
           {activeTab === 'albuns'
             ? 'Buscar por álbum ou artista'
@@ -224,7 +264,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               {albumErrorMessage}
             </p>
             <Link
-              href={buildSearchHref('albuns', query, activeGroupId)}
+              href={buildSearchHref('albuns', query, activeGroupId, activeRoundId)}
               className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
             >
               Tentar novamente
@@ -237,7 +277,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               pelo nome do artista.
             </p>
             <Link
-              href={activeGroupId ? `/buscar?grupo=${activeGroupId}` : '/buscar'}
+              href={buildSearchHref('albuns', '', activeGroupId, activeRoundId)}
               className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
             >
               Limpar busca
@@ -292,13 +332,25 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                         </div>
                       </Link>
 
-                      <GroupAddAlbumButton
-                        groupId={groupContext.id}
-                        groupName={groupContext.name}
-                        deezerId={album.deezerId}
-                        albumTitle={album.title}
-                        initiallyInGroup={alreadyInGroup}
-                      />
+                      {roundPickContext ? (
+                        <RoundPickAlbumButton
+                          groupId={roundPickContext.groupId}
+                          groupName={roundPickContext.groupName}
+                          roundId={roundPickContext.roundId}
+                          roundNumber={roundPickContext.roundNumber}
+                          deezerId={album.deezerId}
+                          albumTitle={album.title}
+                          albumArtist={album.artist}
+                        />
+                      ) : (
+                        <GroupAddAlbumButton
+                          groupId={groupContext.id}
+                          groupName={groupContext.name}
+                          deezerId={album.deezerId}
+                          albumTitle={album.title}
+                          initiallyInGroup={alreadyInGroup}
+                        />
+                      )}
                     </li>
                   );
                 }

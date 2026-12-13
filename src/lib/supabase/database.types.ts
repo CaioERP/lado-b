@@ -372,6 +372,7 @@ export type Database = {
           owner_id: string;
           picker_timeout_hours: number;
           round_duration_days: number;
+          rounds_enabled: boolean;
         };
         ComputedFields: never;
         Insert: {
@@ -381,6 +382,7 @@ export type Database = {
           owner_id: string;
           picker_timeout_hours?: number;
           round_duration_days?: number;
+          rounds_enabled?: boolean;
         };
         Update: {
           created_at?: string;
@@ -389,6 +391,7 @@ export type Database = {
           owner_id?: string;
           picker_timeout_hours?: number;
           round_duration_days?: number;
+          rounds_enabled?: boolean;
         };
         Relationships: [
           {
@@ -686,6 +689,89 @@ export type Database = {
           },
         ];
       };
+      rounds: {
+        Row: {
+          album_id: string | null;
+          closes_at: string | null;
+          created_at: string;
+          group_id: string;
+          id: string;
+          number: number;
+          opens_at: string | null;
+          picker_deadline: string;
+          picker_id: string | null;
+          picker_rotation_order: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          album_id?: string | null;
+          closes_at?: string | null;
+          created_at?: string;
+          group_id: string;
+          id?: string;
+          number: number;
+          opens_at?: string | null;
+          picker_deadline: string;
+          picker_id?: string | null;
+          picker_rotation_order?: number | null;
+        };
+        Update: {
+          album_id?: string | null;
+          closes_at?: string | null;
+          created_at?: string;
+          group_id?: string;
+          id?: string;
+          number?: number;
+          opens_at?: string | null;
+          picker_deadline?: string;
+          picker_id?: string | null;
+          picker_rotation_order?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'rounds_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'album_review_stats';
+            referencedColumns: ['album_id'];
+          },
+          {
+            foreignKeyName: 'rounds_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'rounds_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'rounds_picker_id_fkey';
+            columns: ['picker_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'rounds_picker_id_fkey';
+            columns: ['picker_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'rounds_picker_id_fkey';
+            columns: ['picker_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       tracks: {
         Row: {
           album_id: string;
@@ -866,6 +952,7 @@ export type Database = {
       };
     };
     Functions: {
+      _advance_group_rounds_locked: { Args: { p_group_id: string }; Returns: string };
       accept_invite: {
         Args: { token: string };
         Returns: {
@@ -874,6 +961,8 @@ export type Database = {
           group_id: string;
         }[];
       };
+      advance_all_rounds: { Args: Record<PropertyKey, never>; Returns: number };
+      advance_group_rounds: { Args: { group_id: string }; Returns: string };
       album_group_comparison: {
         Args: { target_album_id: string; target_group_id: string };
         Returns: {
@@ -979,6 +1068,17 @@ export type Database = {
           divergent_genres: Json;
         }[];
       };
+      pick_round_album: {
+        Args: { album_id: string; round_id: string };
+        Returns: {
+          closes_at: string;
+          group_id: string;
+          opens_at: string;
+          picked_album_id: string;
+          picked_round_id: string;
+          round_number: number;
+        }[];
+      };
       preview_invite: {
         Args: { token: string };
         Returns: {
@@ -997,6 +1097,18 @@ export type Database = {
         Args: { album_id: string; author_id: string; reader_id: string };
         Returns: boolean;
       };
+      round_progress: {
+        Args: { round_id: string };
+        Returns: {
+          avatar_color: string;
+          avatar_url: string;
+          display_name: string;
+          has_reviewed: boolean;
+          rotation_order: number;
+          user_id: string;
+          username: string;
+        }[];
+      };
       search_profiles: {
         Args: { max_results?: number; search_query: string };
         Returns: {
@@ -1013,6 +1125,8 @@ export type Database = {
         Returns: undefined;
       };
       smoothed_mean: { Args: { target_user_id: string }; Returns: number };
+      start_rounds: { Args: { group_id: string }; Returns: string };
+      stop_rounds: { Args: { group_id: string }; Returns: undefined };
       transfer_ownership: { Args: { group_id: string; new_owner_id: string }; Returns: undefined };
     };
     Enums: {

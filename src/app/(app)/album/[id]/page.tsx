@@ -10,6 +10,7 @@ import { getAlbumPageData, isUuid } from '@/lib/data/albums';
 import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { getAlbumGroupComparison } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
+import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
 import { formatStdDevPtBr } from '@/lib/domain/match';
 import { formatReviewDatePtBr, formatTrackDuration } from '@/lib/domain/review';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
@@ -63,9 +64,10 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   }
 
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const [pageData, viewerGroups] = await Promise.all([
+  const [pageData, viewerGroups, openRounds] = await Promise.all([
     getAlbumPageData(session.supabase, id, session.user.id),
     getViewerGroupsForAlbum(session.supabase, session.user.id, id),
+    getOpenRoundsForAlbum(session.supabase, id),
   ]);
 
   if (!pageData) {
@@ -236,11 +238,12 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
 
       {/* Viewer review composer */}
       <ReviewComposer
-        key={viewerReview ? `${viewerReview.id}-${viewerReview.updatedAt}` : `new-${album.id}`}
+        key={album.id}
         albumId={album.id}
         albumTitle={album.title}
         tracks={tracks}
         initialReview={viewerReview}
+        openRounds={openRounds}
       />
 
       {/* Group comparison (dot plot, mean, std dev, and group members' reviews) */}
@@ -290,9 +293,31 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           </div>
 
           {groupComparison.ratingCount === 0 ? (
-            <p className="max-w-[60ch] text-body text-encarte">
-              Nenhum membro de {selectedGroup.name} avaliou este disco ainda.
-            </p>
+            (() => {
+              const selectedOpenRound =
+                openRounds.find((round) => round.groupId === selectedGroup.id) ?? null;
+              if (selectedOpenRound && !viewerReview) {
+                return (
+                  <div className="space-y-3">
+                    <p className="max-w-[60ch] text-body text-encarte">
+                      As notas de {selectedGroup.name} estão ocultas na Rodada{' '}
+                      {selectedOpenRound.roundNumber} até você publicar a sua ou a rodada fechar.
+                    </p>
+                    <Link
+                      href={`/grupos/${selectedOpenRound.groupId}/rodadas/${selectedOpenRound.roundNumber}`}
+                      className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80"
+                    >
+                      Abrir Rodada {selectedOpenRound.roundNumber}
+                    </Link>
+                  </div>
+                );
+              }
+              return (
+                <p className="max-w-[60ch] text-body text-encarte">
+                  Nenhum membro de {selectedGroup.name} avaliou este disco ainda.
+                </p>
+              );
+            })()
           ) : (
             <>
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
