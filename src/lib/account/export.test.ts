@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ACCOUNT_EXPORT_SCHEMA_VERSION,
+  buildAccountExportPayload,
+  buildExportFilename,
+  formatExportDate,
+  sanitizeExportUsername,
+} from './export';
+
+describe('account export filename helpers', () => {
+  it('formats dates in America/Sao_Paulo as YYYY-MM-DD', () => {
+    // 2026-12-14T01:30:00Z is still 2026-12-13 22:30 in America/Sao_Paulo (UTC-3).
+    const lateUtc = new Date('2026-12-14T01:30:00.000Z');
+    expect(formatExportDate(lateUtc, 'America/Sao_Paulo')).toBe('2026-12-13');
+    expect(formatExportDate(lateUtc, 'UTC')).toBe('2026-12-14');
+  });
+
+  it('sanitizes usernames safely for Content-Disposition filenames', () => {
+    expect(sanitizeExportUsername('nina')).toBe('nina');
+    expect(sanitizeExportUsername('@Nina_99')).toBe('nina_99');
+    expect(sanitizeExportUsername('  caio.silva  ')).toBe('caio.silva');
+    expect(sanitizeExportUsername('bad"name;\r\n')).toBe('bad-name');
+    expect(sanitizeExportUsername('')).toBe('conta');
+    expect(sanitizeExportUsername(null)).toBe('conta');
+    expect(sanitizeExportUsername(undefined)).toBe('conta');
+  });
+
+  it('builds lado-b-<username>-<YYYY-MM-DD>.json filenames', () => {
+    const fixedDate = new Date('2026-12-13T15:00:00.000Z');
+    expect(buildExportFilename('nina', fixedDate, 'America/Sao_Paulo')).toBe(
+      'lado-b-nina-2026-12-13.json',
+    );
+    expect(buildExportFilename(null, fixedDate, 'America/Sao_Paulo')).toBe(
+      'lado-b-conta-2026-12-13.json',
+    );
+  });
+});
+
+describe('buildAccountExportPayload', () => {
+  it('shapes all user export sections deterministically without leaking extra fields', () => {
+    const exportedAt = new Date('2026-12-13T15:00:00.000Z');
+
+    const payload = buildAccountExportPayload({
+      exportedAt,
+      email: 'nina@ladob.dev',
+      profile: {
+        id: 'user-1',
+        username: 'nina',
+        display_name: 'Nina',
+        bio: 'Ouvindo discos',
+        avatar_url: 'https://example.com/nina.webp',
+        avatar_color: '#D7F75B',
+        created_at: '2026-12-01T10:00:00.000Z',
+        updated_at: '2026-12-10T10:00:00.000Z',
+      },
+      reviews: [
+        {
+          id: 'rev-1',
+          score: 9.5,
+          body: 'Obra-prima',
+          created_at: '2026-12-02T12:00:00.000Z',
+          updated_at: '2026-12-03T12:00:00.000Z',
+          album: {
+            id: 'alb-1',
+            deezer_id: 12345,
+            title: 'Clube da Esquina',
+            artist: 'Milton Nascimento & Lô Borges',
+            year: 1972,
+          },
+          favorite_track: {
+            title: 'Tudo Que Você Podia Ser',
+            disc_number: 1,
+            position: 1,
+          },
+          tags: [{ tag: 'Viciante' }, { tag: 'Clássico' }],
+        },
+      ],
+      topAlbums: [
+        {
+          position: 2,
+          created_at: '2026-12-05T10:00:00.000Z',
+          album: {
+            id: 'alb-2',
+            deezer_id: 67890,
+            title: 'Blonde',
+            artist: 'Frank Ocean',
+            year: 2016,
+          },
+        },
+        {
+          position: 1,
+          created_at: '2026-12-04T10:00:00.000Z',
+          album: {
+            id: 'alb-1',
+            deezer_id: 12345,
+            title: 'Clube da Esquina',
+            artist: 'Milton Nascimento & Lô Borges',
+            year: 1972,
+          },
+        },
+      ],
+      following: [
+        {
+          created_at: '2026-12-02T10:00:00.000Z',
+          profile: { username: 'leo', display_name: 'Léo' },
+        },
+      ],
+      followers: [
+        {
+          created_at: '2026-12-03T10:00:00.000Z',
+          profile: { username: 'rafa', display_name: 'Rafa' },
+        },
+      ],
+      groupMemberships: [
+        {
+          role: 'owner',
+          joined_at: '2026-12-01T11:00:00.000Z',
+          rotation_order: 1,
+          group: { id: 'grp-1', name: 'Domingo de Disco' },
+        },
+      ],
+      listenQueue: [
+        {
+          added_at: '2026-12-06T10:00:00.000Z',
+          album: {
+            id: 'alb-3',
+            deezer_id: 99999,
+            title: 'Acabou Chorare',
+            artist: 'Novos Baianos',
+            year: 1972,
+          },
+          recommender: { username: 'leo' },
+        },
+      ],
+      comments: [
+        {
+          id: 'cmt-1',
+          body: 'Concordo demais',
+          created_at: '2026-12-07T10:00:00.000Z',
+          edited_at: null,
+          group: { id: 'grp-1', name: 'Domingo de Disco' },
+          review: {
+            id: 'rev-other',
+            album: {
+              id: 'alb-2',
+              title: 'Blonde',
+              artist: 'Frank Ocean',
+              year: 2016,
+            },
+          },
+        },
+      ],
+      reactions: [
+        {
+          kind: 'fogo',
+          created_at: '2026-12-07T11:00:00.000Z',
+          group: { id: 'grp-1', name: 'Domingo de Disco' },
+          review: {
+            id: 'rev-other',
+            album: {
+              id: 'alb-2',
+              title: 'Blonde',
+              artist: 'Frank Ocean',
+              year: 2016,
+            },
+          },
+        },
+      ],
+      roundPicks: [
+        {
+          id: 'rnd-1',
+          number: 1,
+          picker_deadline: '2026-12-03T10:00:00.000Z',
+          opens_at: '2026-12-02T10:00:00.000Z',
+          closes_at: '2026-12-09T10:00:00.000Z',
+          created_at: '2026-12-01T12:00:00.000Z',
+          group: { id: 'grp-1', name: 'Domingo de Disco' },
+          album: {
+            id: 'alb-1',
+            deezer_id: 12345,
+            title: 'Clube da Esquina',
+            artist: 'Milton Nascimento & Lô Borges',
+            year: 1972,
+          },
+        },
+      ],
+    });
+
+    expect(payload.schema_version).toBe(ACCOUNT_EXPORT_SCHEMA_VERSION);
+    expect(payload.exported_at).toBe('2026-12-13T15:00:00.000Z');
+    expect(payload.profile?.username).toBe('nina');
+    expect(payload.profile?.email).toBe('nina@ladob.dev');
+    expect(payload.reviews).toHaveLength(1);
+    expect(payload.reviews[0]?.tags).toEqual(['Clássico', 'Viciante']);
+    expect(payload.reviews[0]?.favorite_track).toBe('Tudo Que Você Podia Ser');
+    expect(payload.reviews[0]?.album?.title).toBe('Clube da Esquina');
+    expect(payload.top_albums.map((item) => item.position)).toEqual([1, 2]);
+    expect(payload.follows.following).toEqual([
+      { username: 'leo', display_name: 'Léo', followed_at: '2026-12-02T10:00:00.000Z' },
+    ]);
+    expect(payload.follows.followers).toEqual([
+      { username: 'rafa', display_name: 'Rafa', followed_at: '2026-12-03T10:00:00.000Z' },
+    ]);
+    expect(payload.groups).toEqual([
+      {
+        group_id: 'grp-1',
+        group_name: 'Domingo de Disco',
+        role: 'owner',
+        rotation_order: 1,
+        joined_at: '2026-12-01T11:00:00.000Z',
+      },
+    ]);
+    expect(payload.listen_queue[0]?.recommended_by_username).toBe('leo');
+    expect(payload.comments[0]?.group_name).toBe('Domingo de Disco');
+    expect(payload.comments[0]?.album?.title).toBe('Blonde');
+    expect(payload.reactions[0]?.kind).toBe('fogo');
+    expect(payload.round_picks[0]?.round_number).toBe(1);
+    expect(payload.round_picks[0]?.album?.title).toBe('Clube da Esquina');
+  });
+});

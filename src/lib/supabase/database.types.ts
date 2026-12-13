@@ -1170,6 +1170,7 @@ export type Database = {
         }[];
       };
       create_group: { Args: { name: string }; Returns: string };
+      delete_own_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       genre_profile: {
         Args: { target_user_id: string };
         Returns: {

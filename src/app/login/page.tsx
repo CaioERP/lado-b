@@ -22,6 +22,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   supabase_unconfigured: 'Configure o Supabase no ambiente local antes de entrar.',
 };
 
+const NOTICE_MESSAGES: Record<string, string> = {
+  conta_excluida: 'Sua conta e seus dados foram excluídos permanentemente.',
+};
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
@@ -31,6 +35,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const nextPath = sanitizeNextPath(firstParam(params.next));
   const errorKey = firstParam(params.error);
   const errorMessage = errorKey ? ERROR_MESSAGES[errorKey] : undefined;
+  const noticeKey = firstParam(params.aviso);
+  const noticeMessage = noticeKey ? NOTICE_MESSAGES[noticeKey] : undefined;
   const showDevLogin = isDevLoginEnabled();
 
   return (
@@ -47,6 +53,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </header>
 
         <Surface as="section" padding="lg">
+          {noticeMessage ? (
+            <div
+              role="status"
+              className="mb-4 rounded-control border border-linha bg-vinil px-4 py-3 text-caption text-papel"
+            >
+              {noticeMessage}
+            </div>
+          ) : null}
+
           {errorMessage ? (
             <div
               role="alert"

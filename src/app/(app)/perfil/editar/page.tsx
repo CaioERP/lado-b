@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
+import { AccountDataSection } from './account-data-section';
 import { EditProfileForm } from './edit-profile-form';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +51,8 @@ export default async function EditProfilePage() {
         initialAvatarUrl={session.profile?.avatar_url ?? null}
         initialAvatarColor={session.profile?.avatar_color ?? '#B9A6FF'}
       />
+
+      <AccountDataSection username={username} />
     </div>
   );
 }
