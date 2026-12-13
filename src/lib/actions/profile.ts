@@ -10,6 +10,11 @@ import {
   validateBio,
   validateDisplayName,
 } from '@/lib/domain/profile';
+import {
+  resolveTopAlbumsMode,
+  validateTopAlbumsMode,
+  type TopAlbumsMode,
+} from '@/lib/domain/top-albums';
 import { validateUsername } from '@/lib/domain/username';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
@@ -25,6 +30,7 @@ export interface EditProfileActionState {
     username?: string;
     bio?: string;
     avatar_color?: string;
+    top_albums_mode?: string;
   };
 }
 
@@ -33,6 +39,9 @@ export type AvatarActionResult =
   { ok: true; avatarUrl: string | null } | { ok: false; error: string };
 export type ProfileVisibilityActionResult =
   | { ok: true; isPublic: boolean }
+  | { ok: false; error: string };
+export type TopAlbumsModeActionResult =
+  | { ok: true; mode: TopAlbumsMode }
   | { ok: false; error: string };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,6 +66,9 @@ function mapProfileSaveError(code: string | undefined, message: string): string 
     }
     if (message.includes('profiles_avatar_color_check')) {
       return 'Escolha uma das cores disponíveis para o avatar.';
+    }
+    if (message.includes('profiles_top_albums_mode_check')) {
+      return 'Escolha uma opção válida para o seu Top 4.';
     }
   }
 
@@ -135,6 +147,10 @@ export async function updateProfileAction(
   const usernameResult = validateUsername(String(formData.get('username') ?? ''));
   const bioResult = validateBio(String(formData.get('bio') ?? ''));
   const avatarColorResult = validateAvatarColor(String(formData.get('avatar_color') ?? ''));
+  const hasTopAlbumsMode = formData.has('top_albums_mode');
+  const topAlbumsModeResult = hasTopAlbumsMode
+    ? validateTopAlbumsMode(String(formData.get('top_albums_mode') ?? ''))
+    : null;
 
   const fieldErrors: NonNullable<EditProfileActionState['fieldErrors']> = {};
 
@@ -150,12 +166,21 @@ export async function updateProfileAction(
   if (!avatarColorResult.ok) {
     fieldErrors.avatar_color = avatarColorResult.error;
   }
+  if (topAlbumsModeResult && !topAlbumsModeResult.ok) {
+    fieldErrors.top_albums_mode = topAlbumsModeResult.error;
+  }
 
   if (Object.keys(fieldErrors).length > 0) {
     return { fieldErrors };
   }
 
-  if (!displayNameResult.ok || !usernameResult.ok || !bioResult.ok || !avatarColorResult.ok) {
+  if (
+    !displayNameResult.ok ||
+    !usernameResult.ok ||
+    !bioResult.ok ||
+    !avatarColorResult.ok ||
+    (topAlbumsModeResult && !topAlbumsModeResult.ok)
+  ) {
     return { error: 'Revise os campos destacados e tente novamente.' };
   }
 
@@ -173,6 +198,7 @@ export async function updateProfileAction(
     bio: string | null;
     avatar_color: string;
     is_public?: boolean;
+    top_albums_mode?: TopAlbumsMode;
   } = {
     display_name: displayNameResult.value,
     username: usernameResult.value,
@@ -185,6 +211,10 @@ export async function updateProfileAction(
   if (formData.has('is_public')) {
     const rawValues = formData.getAll('is_public').map((value) => String(value).toLowerCase());
     updatePayload.is_public = rawValues.some((value) => value === 'true' || value === 'on' || value === '1');
+  }
+
+  if (topAlbumsModeResult?.ok) {
+    updatePayload.top_albums_mode = topAlbumsModeResult.value;
   }
 
   const { error: updateError } = await supabase
@@ -455,4 +485,45 @@ export async function updateProfileVisibilityAction(
   }
 
   return { ok: true, isPublic: updated.is_public };
+}
+
+export async function updateTopAlbumsModeAction(
+  mode: TopAlbumsMode,
+): Promise<TopAlbumsModeActionResult> {
+  const validation = validateTopAlbumsMode(mode);
+  if (!validation.ok) {
+    return { ok: false, error: validation.error };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Sua sessão expirou. Entre novamente para atualizar seu Top 4.' };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('profiles')
+    .update({ top_albums_mode: validation.value })
+    .eq('id', user.id)
+    .select('username, top_albums_mode')
+    .maybeSingle();
+
+  if (updateError || !updated) {
+    return { ok: false, error: 'Não foi possível salvar a preferência do Top 4 agora. Tente novamente.' };
+  }
+
+  revalidatePath('/perfil/editar');
+  if (updated.username) {
+    revalidatePath(`/u/${updated.username}`);
+  }
+
+  return { ok: true, mode: resolveTopAlbumsMode(updated.top_albums_mode) };
 }

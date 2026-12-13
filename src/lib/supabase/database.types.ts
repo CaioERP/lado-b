@@ -692,6 +692,7 @@ export type Database = {
           display_name: string;
           id: string;
           is_public: boolean;
+          top_albums_mode: string;
           updated_at: string;
           username: string | null;
         };
@@ -704,6 +705,7 @@ export type Database = {
           display_name?: string;
           id: string;
           is_public?: boolean;
+          top_albums_mode?: string;
           updated_at?: string;
           username?: string | null;
         };
@@ -715,6 +717,7 @@ export type Database = {
           display_name?: string;
           id?: string;
           is_public?: boolean;
+          top_albums_mode?: string;
           updated_at?: string;
           username?: string | null;
         };

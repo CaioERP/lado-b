@@ -13,6 +13,7 @@ import { Score } from '@/components/ui/score';
 import { buildLoginHref } from '@/lib/auth/public-routes';
 import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
 import {
+  getProfileAutoTopAlbums,
   getProfileByUsername,
   getProfileFollowCounts,
   isFollowingUser,
@@ -28,6 +29,7 @@ import {
   formatMeanAbsDiff,
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
 import type { Database } from '@/lib/supabase/database.types';
 import { getReadContext } from '@/lib/supabase/server';
 import { FollowButton } from './follow-button';
@@ -152,6 +154,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const isVisitor = viewer === null;
   const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
   const reviewLimit = parseReviewLimit(queryParams.limite);
+  const topAlbumsMode = resolveTopAlbumsMode(profile.top_albums_mode);
 
   const [counts, following, reviewStats, topAlbums, reviewsPage, matchSummary, genreProfile] =
     await Promise.all([
@@ -160,7 +163,9 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
         ? Promise.resolve(false)
         : isFollowingUser(ctx.supabase, viewer.id, profile.id),
       getProfileReviewStats(ctx.supabase, profile.id),
-      getProfileTopAlbums(ctx.supabase, profile.id),
+      topAlbumsMode === 'auto'
+        ? getProfileAutoTopAlbums(ctx.supabase, profile.id)
+        : getProfileTopAlbums(ctx.supabase, profile.id),
       getProfileReviews(ctx.supabase, profile.id, reviewLimit),
       isOwnProfile || !viewer
         ? Promise.resolve(null)
@@ -370,6 +375,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           {/* Top 4 */}
           <TopAlbumsSection
             albums={topAlbums}
+            mode={topAlbumsMode}
             isOwnProfile={isOwnProfile}
             isVisitor={isVisitor}
           />

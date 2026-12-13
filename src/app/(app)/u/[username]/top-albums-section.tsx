@@ -3,24 +3,32 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { Cover } from '@/components/ui/cover';
+import { Score } from '@/components/ui/score';
 import { unpinTopAlbumAction } from '@/lib/actions/top-albums';
 import { buildLoginHref } from '@/lib/auth/public-routes';
-import type { ProfileTopAlbumItem } from '@/lib/data/reviews';
+import type { ProfileTopAlbumDisplayItem, TopAlbumsMode } from '@/lib/domain/top-albums';
 
 interface TopAlbumsSectionProps {
-  albums: ProfileTopAlbumItem[];
+  albums: ProfileTopAlbumDisplayItem[];
+  mode: TopAlbumsMode;
   isOwnProfile: boolean;
   isVisitor?: boolean;
 }
 
 export function TopAlbumsSection({
   albums,
+  mode,
   isOwnProfile,
   isVisitor = false,
 }: TopAlbumsSectionProps) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const isAuto = mode === 'auto';
+  const heading = isAuto ? 'Maiores notas' : 'Top 4';
+  const listAriaLabel = isAuto ? 'Maiores notas' : 'Top 4 discos';
+  const scoreTone = isOwnProfile ? 'mine' : 'other';
 
   function handleUnpin(albumId: string) {
     setError(null);
@@ -36,7 +44,7 @@ export function TopAlbumsSection({
   }
 
   if (albums.length === 0) {
-    if (!isOwnProfile) {
+    if (!isOwnProfile || isAuto) {
       return null;
     }
 
@@ -55,11 +63,27 @@ export function TopAlbumsSection({
 
   return (
     <section aria-labelledby="profile-top4-heading" className="space-y-4 border-t border-linha pt-6">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
-          Top 4
-        </h2>
-        <span className="text-caption tabular-nums text-encarte">{albums.length} de 4</span>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
+            {heading}
+          </h2>
+          {!isAuto ? (
+            <span className="text-caption tabular-nums text-encarte">{albums.length} de 4</span>
+          ) : null}
+        </div>
+
+        {isAuto && isOwnProfile ? (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-encarte">
+            <span>Mostrando automaticamente suas maiores notas.</span>
+            <Link
+              href="/perfil/editar#top-albums-mode"
+              className="inline-flex min-h-11 items-center font-semibold text-papel underline decoration-linha underline-offset-4 transition-colors hover:text-agulha hover:decoration-agulha"
+            >
+              Escolher manualmente em Editar perfil
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       {error ? (
@@ -68,10 +92,7 @@ export function TopAlbumsSection({
         </p>
       ) : null}
 
-      <ol
-        aria-label="Top 4 discos"
-        className="grid grid-cols-2 gap-3.5 sm:grid-cols-4"
-      >
+      <ol aria-label={listAriaLabel} className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
         {albums.map((item) => {
           const isRemovingThis = isPending && removingId === item.albumId;
           const albumHref = isVisitor
@@ -80,25 +101,32 @@ export function TopAlbumsSection({
 
           return (
             <li key={item.albumId} className="flex flex-col gap-2">
-              <Link
-                href={albumHref}
-                className="group block space-y-2 rounded-control"
-              >
+              <Link href={albumHref} className="group block space-y-2 rounded-control">
                 <Cover
                   src={item.coverUrl}
                   alt={`Capa de ${item.title}`}
                   size="full"
                   seed={`${item.artist}-${item.title}`}
                 />
-                <div className="min-w-0">
-                  <p className="truncate text-caption font-semibold text-papel group-hover:text-agulha">
-                    {item.title}
-                  </p>
-                  <p className="truncate text-caption text-encarte">{item.artist}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-caption font-semibold text-papel group-hover:text-agulha">
+                      {item.title}
+                    </p>
+                    <p className="truncate text-caption text-encarte">{item.artist}</p>
+                  </div>
+                  {isAuto && typeof item.score === 'number' ? (
+                    <Score
+                      value={item.score}
+                      size="sm"
+                      tone={scoreTone}
+                      className="shrink-0 leading-none"
+                    />
+                  ) : null}
                 </div>
               </Link>
 
-              {isOwnProfile ? (
+              {!isAuto && isOwnProfile ? (
                 <button
                   type="button"
                   disabled={isPending}

@@ -1,9 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
+import {
+  getCurrentSession,
+  getProfileManualTopAlbumsCount,
+  resolveFallbackDisplayName,
+} from '@/lib/data/profiles';
+import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
 import { AccountDataSection } from './account-data-section';
 import { EditProfileForm } from './edit-profile-form';
+import { ProfileSettingsSection } from './profile-settings-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +28,13 @@ export default async function EditProfilePage() {
     redirect('/bem-vindo?next=/perfil/editar');
   }
 
-  const displayName = resolveFallbackDisplayName(session.user, session.profile);
+  const [displayName, manualTopAlbumsCount] = await Promise.all([
+    Promise.resolve(resolveFallbackDisplayName(session.user, session.profile)),
+    getProfileManualTopAlbumsCount(session.supabase, session.user.id),
+  ]);
+
+  const topAlbumsMode = resolveTopAlbumsMode(session.profile?.top_albums_mode);
+  const isPublic = session.profile?.is_public ?? true;
 
   return (
     <div className="space-y-6">
@@ -38,7 +50,7 @@ export default async function EditProfilePage() {
         <div>
           <h1 className="display-condensed text-headline text-papel">Editar perfil</h1>
           <p className="mt-1 text-caption text-encarte">
-            Atualize seu nome, @username, bio e foto.
+            Atualize seu nome, @username, bio, foto, Top 4 e privacidade.
           </p>
         </div>
       </header>
@@ -50,6 +62,13 @@ export default async function EditProfilePage() {
         initialBio={session.profile?.bio ?? ''}
         initialAvatarUrl={session.profile?.avatar_url ?? null}
         initialAvatarColor={session.profile?.avatar_color ?? '#B9A6FF'}
+      />
+
+      <ProfileSettingsSection
+        username={username}
+        initialTopAlbumsMode={topAlbumsMode}
+        initialIsPublic={isPublic}
+        manualTopAlbumsCount={manualTopAlbumsCount}
       />
 
       <AccountDataSection username={username} />

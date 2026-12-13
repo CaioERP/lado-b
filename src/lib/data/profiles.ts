@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
+import { resolveAlbumYear } from '@/lib/domain/album';
+import {
+  selectAutoTopAlbums,
+  TOP_ALBUMS_LIMIT,
+  type AutoTopAlbumCandidate,
+  type ProfileTopAlbumDisplayItem,
+} from '@/lib/domain/top-albums';
 import { getSessionIdentity, type SessionUser } from '@/lib/supabase/server';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
@@ -37,7 +44,7 @@ export const getCurrentSession = cache(async (): Promise<CurrentSessionContext |
     const { data } = await supabase
       .from('profiles')
       .select(
-        'id, username, display_name, bio, avatar_url, avatar_color, is_public, created_at, updated_at',
+        'id, username, display_name, bio, avatar_url, avatar_color, is_public, top_albums_mode, created_at, updated_at',
       )
       .eq('id', user.id)
       .maybeSingle();
@@ -61,7 +68,7 @@ export async function getProfileByUsername(
   const { data, error } = await supabase
     .from('profiles')
     .select(
-      'id, username, display_name, bio, avatar_url, avatar_color, is_public, created_at, updated_at',
+      'id, username, display_name, bio, avatar_url, avatar_color, is_public, top_albums_mode, created_at, updated_at',
     )
     .eq('username', cleaned)
     .maybeSingle();
@@ -218,4 +225,64 @@ export function resolveFallbackDisplayName(user: SessionUser, profile: ProfileRo
   }
 
   return 'amigo';
+}
+
+/**
+ * Computes the automatic Top 4 ("Maiores notas") at read time from reviews visible to the
+ * current reader's Supabase RLS client, so blind-round and visitor visibility rules apply
+ * automatically without storing derived state.
+ */
+export async function getProfileAutoTopAlbums(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<ProfileTopAlbumDisplayItem[]> {
+  const { data, error } = await supabase
+    .from('reviews')
+    .select(
+      'album_id, score, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+    )
+    .eq('user_id', userId)
+    .order('score', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('album_id', { ascending: true })
+    .limit(TOP_ALBUMS_LIMIT);
+
+  if (error || !data) {
+    return [];
+  }
+
+  const candidates: AutoTopAlbumCandidate[] = [];
+  for (const row of data) {
+    if (!row.album) {
+      continue;
+    }
+
+    candidates.push({
+      albumId: row.album.id,
+      title: row.album.title,
+      artist: row.album.artist,
+      year: resolveAlbumYear(row.album),
+      coverUrl: row.album.cover_url,
+      score: Number(row.score),
+      createdAt: row.created_at,
+    });
+  }
+
+  return selectAutoTopAlbums(candidates, TOP_ALBUMS_LIMIT);
+}
+
+export async function getProfileManualTopAlbumsCount(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from('profile_top_albums')
+    .select('album_id', { count: 'exact', head: true })
+    .eq('user_id', userId);
+
+  if (error || typeof count !== 'number') {
+    return 0;
+  }
+
+  return count;
 }
