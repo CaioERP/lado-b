@@ -41,6 +41,25 @@ export default function UserProfileLoading() {
         </div>
       </div>
 
+      <div className="space-y-4 border-t border-linha pt-6">
+        <div className="flex items-baseline justify-between gap-2">
+          <Skeleton className="h-6 w-16" />
+          <Skeleton className="h-4 w-12" />
+        </div>
+
+        <div className="grid grid-cols-4 gap-2 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="space-y-2">
+              <Skeleton rounded="cover" className="aspect-square w-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-3.5 w-4/5" />
+                <Skeleton className="h-3 w-3/5" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="space-y-5 border-t border-linha pt-6">
         <Skeleton className="h-6 w-28" />
 
@@ -70,25 +89,6 @@ export default function UserProfileLoading() {
               </div>
             ))}
           </div>
-        </div>
-      </div>
-
-      <div className="space-y-4 border-t border-linha pt-6">
-        <div className="flex items-baseline justify-between gap-2">
-          <Skeleton className="h-6 w-16" />
-          <Skeleton className="h-4 w-12" />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="space-y-2">
-              <Skeleton rounded="cover" className="aspect-square w-full" />
-              <div className="space-y-1.5">
-                <Skeleton className="h-3.5 w-4/5" />
-                <Skeleton className="h-3 w-3/5" />
-              </div>
-            </div>
-          ))}
         </div>
       </div>
 

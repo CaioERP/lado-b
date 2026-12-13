@@ -18,11 +18,7 @@ import {
   getProfileFollowCounts,
   isFollowingUser,
 } from '@/lib/data/profiles';
-import {
-  getProfileReviews,
-  getProfileReviewStats,
-  getProfileTopAlbums,
-} from '@/lib/data/reviews';
+import { getProfileReviews, getProfileReviewStats, getProfileTopAlbums } from '@/lib/data/reviews';
 import {
   formatCommonAlbumsCount,
   formatConfidenceLabel,
@@ -42,11 +38,15 @@ interface ProfilePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+/** Reviews shown before the "Ver mais" collapse; the rest of the loaded page sits inside it. */
+const VISIBLE_REVIEW_COUNT = 8;
+const DEFAULT_REVIEW_LIMIT = 20;
+
 function parseReviewLimit(raw: string | string[] | undefined): number {
   const value = Array.isArray(raw) ? raw[0] : raw;
   const parsed = Number.parseInt(value ?? '', 10);
-  if (!Number.isInteger(parsed) || parsed < 20) {
-    return 20;
+  if (!Number.isInteger(parsed) || parsed < DEFAULT_REVIEW_LIMIT) {
+    return DEFAULT_REVIEW_LIMIT;
   }
   return Math.min(100, parsed);
 }
@@ -65,9 +65,8 @@ function buildPublicProfileDescription(
   return `Veja as avaliações de discos, notas e Top 4 de ${displayName} (@${username}) no Lado B.`;
 }
 
-const getCachedProfileByUsername = cache(
-  (supabase: SupabaseClient<Database>, username: string) =>
-    getProfileByUsername(supabase, username),
+const getCachedProfileByUsername = cache((supabase: SupabaseClient<Database>, username: string) =>
+  getProfileByUsername(supabase, username),
 );
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
@@ -177,6 +176,49 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const scoreTone = isOwnProfile ? 'mine' : 'other';
   const matchMeanDiffLabel = matchSummary ? formatMeanAbsDiff(matchSummary.meanAbsDiff) : null;
 
+  const visibleReviews = reviewsPage.reviews.slice(0, VISIBLE_REVIEW_COUNT);
+  const hiddenReviews = reviewsPage.reviews.slice(VISIBLE_REVIEW_COUNT);
+  const collapsedReviewCount = Math.max(0, reviewStats.reviewCount - VISIBLE_REVIEW_COUNT);
+
+  const renderReviewRow = (review: (typeof reviewsPage.reviews)[number]) => (
+    <ListRow
+      key={review.id}
+      href={isVisitor ? buildLoginHref(`/album/${review.album.id}`) : `/album/${review.album.id}`}
+      leading={
+        <Cover
+          src={review.album.coverUrl}
+          alt=""
+          size="sm"
+          seed={`${review.album.artist}-${review.album.title}`}
+        />
+      }
+      trailing={<Score value={review.score} size="md" tone={scoreTone} />}
+    >
+      <p className="truncate text-body font-semibold text-papel">{review.album.title}</p>
+      <p className="truncate text-caption text-encarte">{review.album.artist}</p>
+      <p className="text-caption tabular-nums text-encarte/80">
+        {formatReviewDatePtBr(review.createdAt)}
+      </p>
+
+      {review.tags.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {review.tags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {review.body ? (
+        <p className="mt-1.5 line-clamp-2 max-w-[60ch] text-caption text-papel/85">{review.body}</p>
+      ) : null}
+    </ListRow>
+  );
+
   return (
     <div className="space-y-8">
       <header className="space-y-5">
@@ -256,6 +298,16 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           </Link>
         </div>
       </header>
+
+      {/* Top 4 first: the profile's calling card (needs at least one review to have content) */}
+      {reviewStats.reviewCount > 0 ? (
+        <TopAlbumsSection
+          albums={topAlbums}
+          mode={topAlbumsMode}
+          isOwnProfile={isOwnProfile}
+          isVisitor={isVisitor}
+        />
+      ) : null}
 
       {/* Compact match block on someone else's profile (signed-in viewers only) */}
       {!isOwnProfile && !isVisitor && matchSummary ? (
@@ -372,14 +424,6 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             <GenreProfile genres={genreProfile} ownerLabel={profile.display_name} />
           ) : null}
 
-          {/* Top 4 */}
-          <TopAlbumsSection
-            albums={topAlbums}
-            mode={topAlbumsMode}
-            isOwnProfile={isOwnProfile}
-            isVisitor={isVisitor}
-          />
-
           {/* Reviews list */}
           <section
             aria-labelledby="profile-reviews-heading"
@@ -390,63 +434,42 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             </h2>
 
             <List aria-label={`Avaliações de ${profile.display_name}`}>
-              {reviewsPage.reviews.map((review) => (
-                <ListRow
-                  key={review.id}
-                  href={
-                    isVisitor
-                      ? buildLoginHref(`/album/${review.album.id}`)
-                      : `/album/${review.album.id}`
-                  }
-                  leading={
-                    <Cover
-                      src={review.album.coverUrl}
-                      alt=""
-                      size="sm"
-                      seed={`${review.album.artist}-${review.album.title}`}
-                    />
-                  }
-                  trailing={<Score value={review.score} size="md" tone={scoreTone} />}
-                >
-                  <p className="truncate text-body font-semibold text-papel">
-                    {review.album.title}
-                  </p>
-                  <p className="truncate text-caption text-encarte">{review.album.artist}</p>
-                  <p className="text-caption tabular-nums text-encarte/80">
-                    {formatReviewDatePtBr(review.createdAt)}
-                  </p>
-
-                  {review.tags.length > 0 ? (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {review.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {review.body ? (
-                    <p className="mt-1.5 line-clamp-2 max-w-[60ch] text-caption text-papel/85">
-                      {review.body}
-                    </p>
-                  ) : null}
-                </ListRow>
-              ))}
+              {visibleReviews.map(renderReviewRow)}
             </List>
 
-            {reviewsPage.hasMore && reviewLimit < 100 ? (
-              <div className="pt-2">
-                <Link
-                  href={`/u/${profile.username}?limite=${Math.min(100, reviewLimit + 20)}`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
-                >
-                  Ver mais
-                </Link>
-              </div>
+            {collapsedReviewCount > 0 ? (
+              <details className="group" open={reviewLimit > DEFAULT_REVIEW_LIMIT}>
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">
+                    Ver mais {collapsedReviewCount}{' '}
+                    {collapsedReviewCount === 1 ? 'avaliação' : 'avaliações'}
+                  </span>
+                  <span className="hidden group-open:inline">Mostrar menos</span>
+                  <span
+                    aria-hidden="true"
+                    className="transition-transform motion-reduce:transition-none group-open:rotate-180"
+                  >
+                    ▾
+                  </span>
+                </summary>
+
+                <div className="space-y-3 pt-3">
+                  <List aria-label={`Mais avaliações de ${profile.display_name}`}>
+                    {hiddenReviews.map(renderReviewRow)}
+                  </List>
+
+                  {reviewsPage.hasMore && reviewLimit < 100 ? (
+                    <div className="pt-2">
+                      <Link
+                        href={`/u/${profile.username}?limite=${Math.min(100, reviewLimit + 20)}`}
+                        className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                      >
+                        Carregar mais
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
             ) : null}
           </section>
         </>

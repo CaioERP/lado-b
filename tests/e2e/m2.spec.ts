@@ -25,9 +25,20 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
     await expect(top4List.getByRole('listitem')).toHaveCount(4);
 
     await expect(page.getByRole('heading', { name: 'Avaliações' })).toBeVisible();
-    const reviewsList = page.getByRole('list', { name: /Avaliações de Rafa/i });
+    // The 8 most recent reviews are visible; older ones sit inside the "Ver mais" collapse.
+    const reviewsList = page.getByRole('list', { name: 'Avaliações de Rafa' });
     await expect(reviewsList).toBeVisible();
-    await expect(reviewsList.getByRole('link', { name: /Clube Da Esquina/i })).toBeVisible();
+    await expect(reviewsList.getByRole('listitem')).toHaveCount(8);
+
+    const moreReviewsList = page.getByRole('list', { name: 'Mais avaliações de Rafa' });
+    await expect(moreReviewsList).toBeHidden();
+    await page.locator('summary', { hasText: /Ver mais \d+ avaliaç/ }).click();
+    await expect(moreReviewsList).toBeVisible();
+    await expect(
+      page
+        .getByRole('list', { name: /Avaliações de Rafa/i })
+        .getByRole('link', { name: /Clube Da Esquina/i }),
+    ).toBeVisible();
   });
 
   test('Nina searches an album, publishes a review with tags and favorite track, sees it on profile, edits, and deletes it', async ({

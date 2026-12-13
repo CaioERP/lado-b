@@ -49,7 +49,10 @@ export function TopAlbumsSection({
     }
 
     return (
-      <section aria-labelledby="profile-top4-heading" className="space-y-2 border-t border-linha pt-6">
+      <section
+        aria-labelledby="profile-top4-heading"
+        className="space-y-2 border-t border-linha pt-6"
+      >
         <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
           Top 4
         </h2>
@@ -62,7 +65,10 @@ export function TopAlbumsSection({
   }
 
   return (
-    <section aria-labelledby="profile-top4-heading" className="space-y-4 border-t border-linha pt-6">
+    <section
+      aria-labelledby="profile-top4-heading"
+      className="space-y-4 border-t border-linha pt-6"
+    >
       <div className="space-y-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
@@ -92,7 +98,7 @@ export function TopAlbumsSection({
         </p>
       ) : null}
 
-      <ol aria-label={listAriaLabel} className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+      <ol aria-label={listAriaLabel} className="grid grid-cols-4 gap-2 sm:gap-4">
         {albums.map((item) => {
           const isRemovingThis = isPending && removingId === item.albumId;
           const albumHref = isVisitor
@@ -102,27 +108,31 @@ export function TopAlbumsSection({
           return (
             <li key={item.albumId} className="flex flex-col gap-2">
               <Link href={albumHref} className="group block space-y-2 rounded-control">
-                <Cover
-                  src={item.coverUrl}
-                  alt=""
-                  size="full"
-                  seed={`${item.artist}-${item.title}`}
-                />
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-caption font-semibold text-papel group-hover:text-agulha">
-                      {item.title}
-                    </p>
-                    <p className="truncate text-caption text-encarte">{item.artist}</p>
-                  </div>
+                <div className="relative">
+                  <Cover
+                    src={item.coverUrl}
+                    alt=""
+                    size="full"
+                    seed={`${item.artist}-${item.title}`}
+                  />
                   {isAuto && typeof item.score === 'number' ? (
-                    <Score
-                      value={item.score}
-                      size="sm"
-                      tone={scoreTone}
-                      className="shrink-0 leading-none"
-                    />
+                    <span className="absolute bottom-1 right-1 rounded-control bg-vinil/85 px-1.5 py-0.5 leading-none backdrop-blur-sm">
+                      <Score
+                        value={item.score}
+                        size="sm"
+                        tone={scoreTone}
+                        className="leading-none"
+                      />
+                    </span>
                   ) : null}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-[0.75rem] font-semibold text-papel group-hover:text-agulha sm:text-caption">
+                    {item.title}
+                  </p>
+                  <p className="truncate text-[0.75rem] text-encarte sm:text-caption">
+                    {item.artist}
+                  </p>
                 </div>
               </Link>
 
@@ -132,7 +142,7 @@ export function TopAlbumsSection({
                   disabled={isPending}
                   onClick={() => handleUnpin(item.albumId)}
                   aria-label={`Remover ${item.title} do Top 4`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-2.5 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-1 text-[0.75rem] text-encarte transition-colors sm:px-2.5 sm:text-caption hover:border-atrito/60 hover:text-atrito disabled:opacity-50"
                 >
                   {isRemovingThis ? 'Removendo…' : 'Remover'}
                 </button>

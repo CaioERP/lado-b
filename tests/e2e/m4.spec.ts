@@ -42,9 +42,11 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     // Common genres section
     await expect(page.getByRole('heading', { name: 'Gêneros em comum' })).toBeVisible();
 
-    // Own profile shows "Gosto por gênero" below stats
+    // Own profile shows "Gosto por gênero" collapsed below stats; expanding reveals the bars
     await page.goto('/u/nina');
     await expect(page.getByRole('heading', { name: 'Gosto por gênero' })).toBeVisible();
+    await expect(page.getByRole('list', { name: /Gêneros favoritos de Nina/i })).toBeHidden();
+    await page.locator('summary', { hasText: 'Gosto por gênero' }).click();
     await expect(page.getByRole('list', { name: /Gêneros favoritos de Nina/i })).toBeVisible();
   });
 
