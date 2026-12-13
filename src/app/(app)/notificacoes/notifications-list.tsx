@@ -94,6 +94,17 @@ function NotificationIcon({ kind }: { kind: NotificationIconKind }) {
           />
         </svg>
       );
+    case 'retro':
+      return (
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path
+            d="M4.5 15.5V9.5M10 15.5V4.5M15.5 15.5V7.5"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
   }
 }
 

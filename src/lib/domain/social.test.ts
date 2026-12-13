@@ -68,12 +68,34 @@ describe('comment validation and formatting', () => {
 });
 
 describe('notification rendering (pt-BR)', () => {
-  it('validates all 8 notification kinds', () => {
-    expect(NOTIFICATION_KINDS).toHaveLength(8);
+  it('validates all 9 notification kinds', () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(9);
     for (const kind of NOTIFICATION_KINDS) {
       expect(isValidNotificationKind(kind)).toBe(true);
     }
     expect(isValidNotificationKind('unknown')).toBe(false);
+  });
+
+  it('renders weekly_retro with own review count and link to /retrospectiva?periodo=semana', () => {
+    const plural = renderNotification('weekly_retro', {
+      iso_week: '2026-W49',
+      review_count: 3,
+      average_score: 8.7,
+    });
+    expect(plural.text).toBe('Sua retrospectiva da semana chegou: 3 discos avaliados');
+    expect(plural.href).toBe('/retrospectiva?periodo=semana');
+    expect(plural.iconKind).toBe('retro');
+
+    const singular = renderNotification('weekly_retro', {
+      iso_week: '2026-W49',
+      review_count: 1,
+    });
+    expect(singular.text).toBe('Sua retrospectiva da semana chegou: 1 disco avaliado');
+    expect(singular.href).toBe('/retrospectiva?periodo=semana');
+
+    const fallback = renderNotification('weekly_retro', {});
+    expect(fallback.text).toBe('Sua retrospectiva da semana está pronta');
+    expect(fallback.href).toBe('/retrospectiva?periodo=semana');
   });
 
   it('renders round_opened with group, round number, album title, and round link', () => {

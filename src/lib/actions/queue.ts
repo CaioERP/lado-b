@@ -12,9 +12,14 @@ export type QueueActionResult =
 export async function toggleListenQueueAction(
   albumId: string,
   nextInQueue: boolean,
+  recommendedBy?: string | null,
 ): Promise<QueueActionResult> {
   if (!UUID_REGEX.test(albumId)) {
     return { ok: false, error: 'Disco inválido.' };
+  }
+
+  if (recommendedBy !== undefined && recommendedBy !== null && !UUID_REGEX.test(recommendedBy)) {
+    return { ok: false, error: 'Indicação inválida.' };
   }
 
   const supabase = await createClient();
@@ -32,10 +37,15 @@ export async function toggleListenQueueAction(
   }
 
   if (nextInQueue) {
-    const { error: insertError } = await supabase.from('listen_queue').insert({
+    const payload: { user_id: string; album_id: string; recommended_by?: string | null } = {
       user_id: user.id,
       album_id: albumId,
-    });
+    };
+    if (recommendedBy) {
+      payload.recommended_by = recommendedBy;
+    }
+
+    const { error: insertError } = await supabase.from('listen_queue').insert(payload);
 
     // Ignore duplicate key (23505) so repeated clicks stay idempotent.
     if (insertError && insertError.code !== '23505') {
@@ -53,6 +63,7 @@ export async function toggleListenQueueAction(
     }
   }
 
+  revalidatePath('/');
   revalidatePath('/fila');
   revalidatePath(`/album/${albumId}`);
 

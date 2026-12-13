@@ -1,0 +1,452 @@
+import { formatScore } from '@/lib/domain/score';
+
+export const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
+
+/** Brazil abolished DST in 2019; America/Sao_Paulo is fixed at UTC-3. */
+const SAO_PAULO_UTC_OFFSET = '-03:00';
+
+export const RETRO_PERIODS = ['semana', 'mes', 'ano', 'tudo'] as const;
+export type RetroPeriod = (typeof RETRO_PERIODS)[number];
+
+export const RETRO_PERIOD_TAB_LABELS: Record<RetroPeriod, string> = {
+  semana: 'Semana',
+  mes: 'Mês',
+  ano: 'Ano',
+  tudo: 'Até agora',
+};
+
+const MONTH_NAMES_PT_BR = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+] as const;
+
+export interface SaoPauloDateParts {
+  year: number;
+  month: number; // 1..12
+  day: number; // 1..31
+}
+
+/**
+ * Extracts calendar year, month (1-12), and day (1-31) in America/Sao_Paulo time.
+ */
+export function getSaoPauloDateParts(date: Date = new Date()): SaoPauloDateParts {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  const parts = formatter.formatToParts(date);
+  let year = date.getUTCFullYear();
+  let month = date.getUTCMonth() + 1;
+  let day = date.getUTCDate();
+
+  for (const part of parts) {
+    if (part.type === 'year') {
+      year = Number.parseInt(part.value, 10);
+    } else if (part.type === 'month') {
+      month = Number.parseInt(part.value, 10);
+    } else if (part.type === 'day') {
+      day = Number.parseInt(part.value, 10);
+    }
+  }
+
+  return { year, month, day };
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * Returns the exact UTC Date corresponding to 00:00:00 America/Sao_Paulo on (year, month, day).
+ */
+export function saoPauloMidnightUtc(year: number, month: number, day: number): Date {
+  // Normalize via Date.UTC so day overflow/underflow (e.g. day - 6 or month + 1) rolls over cleanly.
+  const normalized = new Date(Date.UTC(year, month - 1, day));
+  const y = normalized.getUTCFullYear();
+  const m = normalized.getUTCMonth() + 1;
+  const d = normalized.getUTCDate();
+  return new Date(`${y}-${pad2(m)}-${pad2(d)}T00:00:00${SAO_PAULO_UTC_OFFSET}`);
+}
+
+export function parseRetroPeriod(raw: string | string[] | undefined): RetroPeriod {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (
+    normalized === 'semana' ||
+    normalized === 'mes' ||
+    normalized === 'ano' ||
+    normalized === 'tudo'
+  ) {
+    return normalized;
+  }
+  return 'mes';
+}
+
+export interface RetroPeriodBounds {
+  period: RetroPeriod;
+  start: Date | null;
+  end: Date | null;
+}
+
+/**
+ * Mirrors public.retrospective_period_bounds() in America/Sao_Paulo time:
+ * - semana: last 7 calendar days [today - 6d 00:00 SP, tomorrow 00:00 SP)
+ * - mes: current calendar month in SP
+ * - ano: current calendar year in SP
+ * - tudo: unbounded (null, null)
+ */
+export function getRetroPeriodBounds(
+  period: RetroPeriod,
+  refDate: Date = new Date(),
+): RetroPeriodBounds {
+  const { year, month, day } = getSaoPauloDateParts(refDate);
+
+  switch (period) {
+    case 'semana':
+      return {
+        period,
+        start: saoPauloMidnightUtc(year, month, day - 6),
+        end: saoPauloMidnightUtc(year, month, day + 1),
+      };
+    case 'mes':
+      return {
+        period,
+        start: saoPauloMidnightUtc(year, month, 1),
+        end: saoPauloMidnightUtc(year, month + 1, 1),
+      };
+    case 'ano':
+      return {
+        period,
+        start: saoPauloMidnightUtc(year, 1, 1),
+        end: saoPauloMidnightUtc(year + 1, 1, 1),
+      };
+    case 'tudo':
+      return {
+        period,
+        start: null,
+        end: null,
+      };
+  }
+}
+
+export function formatRetroPeriodLabel(period: RetroPeriod, refDate: Date = new Date()): string {
+  const { year, month } = getSaoPauloDateParts(refDate);
+
+  switch (period) {
+    case 'semana':
+      return 'Últimos 7 dias';
+    case 'mes': {
+      const monthName = MONTH_NAMES_PT_BR[month - 1] ?? 'Mês atual';
+      return `${monthName} de ${year}`;
+    }
+    case 'ano':
+      return String(year);
+    case 'tudo':
+      return 'Até agora';
+  }
+}
+
+// =============================================================================
+// Seasons (calendar quarters in America/Sao_Paulo: T1..T4)
+// =============================================================================
+
+export type SeasonQuarter = 1 | 2 | 3 | 4;
+
+export interface SeasonSpec {
+  /** Stable query key, e.g. "2026-T4". */
+  key: string;
+  year: number;
+  quarter: SeasonQuarter;
+  /** Full display label, e.g. "Temporada T4 2026". */
+  label: string;
+  /** Compact label, e.g. "T4 2026". */
+  shortLabel: string;
+  /** Month span description in pt-BR, e.g. "out – dez 2026". */
+  rangeLabel: string;
+  startIso: string;
+  endIso: string;
+}
+
+const QUARTER_RANGE_LABELS: Record<SeasonQuarter, string> = {
+  1: 'jan – mar',
+  2: 'abr – jun',
+  3: 'jul – set',
+  4: 'out – dez',
+};
+
+export function buildSeasonSpec(year: number, quarter: SeasonQuarter): SeasonSpec {
+  const startMonth = (quarter - 1) * 3 + 1;
+  const start = saoPauloMidnightUtc(year, startMonth, 1);
+  const end = saoPauloMidnightUtc(year, startMonth + 3, 1);
+
+  return {
+    key: `${year}-T${quarter}`,
+    year,
+    quarter,
+    label: `Temporada T${quarter} ${year}`,
+    shortLabel: `T${quarter} ${year}`,
+    rangeLabel: `${QUARTER_RANGE_LABELS[quarter]} ${year}`,
+    startIso: start.toISOString(),
+    endIso: end.toISOString(),
+  };
+}
+
+export function getCurrentSeason(refDate: Date = new Date()): SeasonSpec {
+  const { year, month } = getSaoPauloDateParts(refDate);
+  const quarter = (Math.floor((month - 1) / 3) + 1) as SeasonQuarter;
+  return buildSeasonSpec(year, quarter);
+}
+
+export function getPreviousSeason(season: SeasonSpec): SeasonSpec {
+  if (season.quarter === 1) {
+    return buildSeasonSpec(season.year - 1, 4);
+  }
+  return buildSeasonSpec(season.year, (season.quarter - 1) as SeasonQuarter);
+}
+
+const SEASON_KEY_REGEX = /^(\d{4})-T([1-4])$/i;
+
+export function parseSeasonKey(
+  raw: string | string[] | undefined,
+  refDate: Date = new Date(),
+): SeasonSpec {
+  const current = getCurrentSeason(refDate);
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const trimmed = (value ?? '').trim();
+  const match = SEASON_KEY_REGEX.exec(trimmed);
+
+  if (!match) {
+    return current;
+  }
+
+  const year = Number.parseInt(match[1]!, 10);
+  const quarter = Number.parseInt(match[2]!, 10) as SeasonQuarter;
+
+  // Reject future seasons or absurdly old years.
+  if (year < 2020 || year > current.year || (year === current.year && quarter > current.quarter)) {
+    return current;
+  }
+
+  return buildSeasonSpec(year, quarter);
+}
+
+/**
+ * Lists the current season and recent past seasons (down to the group creation quarter,
+ * showing at least 4 quarters so the past-season selector is always functional).
+ */
+export function listAvailableSeasons(
+  groupCreatedAtIso?: string | null,
+  refDate: Date = new Date(),
+  minCount = 4,
+  maxCount = 12,
+): SeasonSpec[] {
+  const current = getCurrentSeason(refDate);
+  const createdSeason =
+    groupCreatedAtIso && !Number.isNaN(new Date(groupCreatedAtIso).getTime())
+      ? getCurrentSeason(new Date(groupCreatedAtIso))
+      : null;
+
+  const seasons: SeasonSpec[] = [current];
+  let cursor = current;
+
+  while (seasons.length < maxCount) {
+    const reachedCreated =
+      createdSeason !== null &&
+      (cursor.year < createdSeason.year ||
+        (cursor.year === createdSeason.year && cursor.quarter <= createdSeason.quarter));
+
+    if (reachedCreated && seasons.length >= minCount) {
+      break;
+    }
+
+    cursor = getPreviousSeason(cursor);
+    seasons.push(cursor);
+  }
+
+  return seasons;
+}
+
+// =============================================================================
+// Season Awards
+// =============================================================================
+
+export const AWARD_KEYS = [
+  'mao_aberta',
+  'ouvido_exigente',
+  'do_contra',
+  'mais_pontual',
+  'profeta',
+  'maratonista',
+] as const;
+
+export type AwardKey = (typeof AWARD_KEYS)[number];
+
+export interface AwardMeta {
+  key: AwardKey;
+  title: string;
+  explanation: string;
+  accent: 'agulha' | 'contraponto' | 'atrito' | 'papel';
+}
+
+export const AWARD_META_BY_KEY: Record<AwardKey, AwardMeta> = {
+  mao_aberta: {
+    key: 'mao_aberta',
+    title: 'Mão aberta',
+    explanation: 'Maior média nas avaliações do grupo na temporada.',
+    accent: 'agulha',
+  },
+  ouvido_exigente: {
+    key: 'ouvido_exigente',
+    title: 'Ouvido exigente',
+    explanation: 'Menor média nas avaliações do grupo na temporada.',
+    accent: 'papel',
+  },
+  do_contra: {
+    key: 'do_contra',
+    title: 'Do contra',
+    explanation: 'Maior distância média em relação ao grupo nos discos em comum.',
+    accent: 'atrito',
+  },
+  mais_pontual: {
+    key: 'mais_pontual',
+    title: 'Mais pontual',
+    explanation: 'Avaliou as rodadas mais rápido depois da abertura.',
+    accent: 'contraponto',
+  },
+  profeta: {
+    key: 'profeta',
+    title: 'Profeta',
+    explanation: 'Escolheu os discos de rodada com a maior média do grupo.',
+    accent: 'contraponto',
+  },
+  maratonista: {
+    key: 'maratonista',
+    title: 'Maratonista',
+    explanation: 'Mais discos do grupo avaliados na temporada.',
+    accent: 'agulha',
+  },
+};
+
+export function isValidAwardKey(value: string): value is AwardKey {
+  return Object.prototype.hasOwnProperty.call(AWARD_META_BY_KEY, value);
+}
+
+export function getAwardMeta(key: AwardKey): AwardMeta {
+  return AWARD_META_BY_KEY[key];
+}
+
+function formatPtBrDecimal(n: number): string {
+  return (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+}
+
+function formatDurationHoursPtBr(hours: number): string {
+  const safe = Math.max(0, hours);
+  if (safe < 1) {
+    const mins = Math.max(1, Math.round(safe * 60));
+    return `${mins} min`;
+  }
+  if (safe < 48) {
+    const rounded = Math.round(safe * 10) / 10;
+    return Number.isInteger(rounded) ? `${rounded}h` : `${formatPtBrDecimal(rounded)}h`;
+  }
+  const days = Math.round((safe / 24) * 10) / 10;
+  return `${formatPtBrDecimal(days)} dias`;
+}
+
+export function formatAwardMetric(key: AwardKey, metricValue: number, sampleCount: number): string {
+  const safeCount = Math.max(0, Math.trunc(sampleCount));
+  const discNoun = safeCount === 1 ? 'disco' : 'discos';
+  const roundNoun = safeCount === 1 ? 'rodada' : 'rodadas';
+
+  switch (key) {
+    case 'mao_aberta':
+    case 'ouvido_exigente':
+      return `média ${formatScore(Math.round(metricValue * 10) / 10).replace('.', ',')} em ${safeCount} ${discNoun}`;
+    case 'do_contra':
+      return `±${formatPtBrDecimal(metricValue)} pts da média em ${safeCount} ${discNoun}`;
+    case 'mais_pontual':
+      return `${formatDurationHoursPtBr(metricValue)} após abrir (${safeCount} ${roundNoun})`;
+    case 'profeta':
+      return `média ${formatScore(Math.round(metricValue * 10) / 10).replace('.', ',')} em ${safeCount} ${roundNoun}`;
+    case 'maratonista':
+      return `${safeCount} ${safeCount === 1 ? 'disco avaliado' : 'discos avaliados'}`;
+  }
+}
+
+// =============================================================================
+// Recommendations by match
+// =============================================================================
+
+export function formatRecommendationByline(
+  recommenderDisplayName: string,
+  matchScore: number,
+  recommenderScore: number,
+): string {
+  const pct = Math.max(0, Math.min(100, Math.round(matchScore)));
+  const scorePtBr = formatScore(recommenderScore).replace('.', ',');
+  return `${recommenderDisplayName} · ${pct}% de match · deu ${scorePtBr}`;
+}
+
+// =============================================================================
+// Shareable card layout helpers (1080x1350 PNG)
+// =============================================================================
+
+export const CARD_WIDTH = 1080;
+export const CARD_HEIGHT = 1350;
+
+export function truncateCardText(text: string, maxChars: number): string {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxChars) {
+    return cleaned;
+  }
+  if (maxChars <= 1) {
+    return '…';
+  }
+  return `${cleaned.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+export function getCardTitleFontSize(title: string): number {
+  const len = title.trim().length;
+  if (len <= 18) {
+    return 72;
+  }
+  if (len <= 32) {
+    return 58;
+  }
+  if (len <= 48) {
+    return 48;
+  }
+  return 40;
+}
+
+export function getReviewCardScoreFontSize(formattedScore: string): number {
+  return formattedScore.length >= 3 ? 176 : 196;
+}
+
+export function buildCardDownloadFilename(
+  kind: 'review' | 'match' | 'retrospectiva',
+  slug: string,
+): string {
+  const safeSlug = slug
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+
+  return `lado-b-${kind}-${safeSlug || 'card'}.png`;
+}

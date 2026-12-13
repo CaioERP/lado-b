@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { ShareCardButton } from '@/components/cards/share-card-button';
 import { MatchNumber } from '@/components/match/match-number';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
@@ -24,6 +25,7 @@ import {
   formatMeanAbsDiffPtBr,
   MATCH_MIN_COMMON_ALBUMS,
 } from '@/lib/domain/match';
+import { buildCardDownloadFilename } from '@/lib/domain/retention';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,32 +96,43 @@ export default async function MatchPage({ params }: MatchPageProps) {
         </Link>
 
         <header className="space-y-5">
-          <div className="flex items-center gap-3.5">
-            <div className="flex items-center -space-x-2.5" aria-hidden="true">
-              <Avatar
-                name={viewerName}
-                src={viewerAvatarUrl}
-                color={viewerAvatarColor}
-                size="md"
-                decorative
-                className="ring-2 ring-vinil"
-              />
-              <Avatar
-                name={target.display_name}
-                src={target.avatar_url}
-                color={target.avatar_color}
-                size="md"
-                decorative
-                className="ring-2 ring-vinil"
-              />
+          <div className="flex flex-wrap items-center justify-between gap-3.5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex items-center -space-x-2.5" aria-hidden="true">
+                <Avatar
+                  name={viewerName}
+                  src={viewerAvatarUrl}
+                  color={viewerAvatarColor}
+                  size="md"
+                  decorative
+                  className="ring-2 ring-vinil"
+                />
+                <Avatar
+                  name={target.display_name}
+                  src={target.avatar_url}
+                  color={target.avatar_color}
+                  size="md"
+                  decorative
+                  className="ring-2 ring-vinil"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <h1 className="display-condensed truncate text-headline text-papel">
+                  Você e {target.display_name}
+                </h1>
+                <p className="truncate text-caption text-encarte">@{target.username}</p>
+              </div>
             </div>
 
-            <div className="min-w-0">
-              <h1 className="display-condensed truncate text-headline text-papel">
-                Você e {target.display_name}
-              </h1>
-              <p className="truncate text-caption text-encarte">@{target.username}</p>
-            </div>
+            {hasFullMatch || hasGenreAffinityOnly ? (
+              <ShareCardButton
+                cardUrl={`/api/cards/match/${target.username}`}
+                filename={buildCardDownloadFilename('match', target.username)}
+                shareTitle={`Match com ${target.display_name} — Lado B`}
+                shareText={`Meu match musical com ${target.display_name} no Lado B`}
+              />
+            ) : null}
           </div>
 
           {/* Hero match readout */}

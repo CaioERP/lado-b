@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { RecommendationsSection } from '@/components/retention/recommendations-section';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { getCurrentSession } from '@/lib/data/profiles';
+import { getMatchRecommendations } from '@/lib/data/retention';
 import { getViewerListenQueue } from '@/lib/data/reviews';
 import { formatScore } from '@/lib/domain/score';
 import { QueueRemoveButton } from './queue-remove-button';
@@ -20,7 +22,10 @@ export default async function FilaPage() {
     redirect('/login?next=/fila');
   }
 
-  const items = await getViewerListenQueue(session.supabase, session.user.id);
+  const [items, recommendations] = await Promise.all([
+    getViewerListenQueue(session.supabase, session.user.id),
+    getMatchRecommendations(session.supabase, 10),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -90,6 +95,8 @@ export default async function FilaPage() {
           </List>
         </section>
       )}
+
+      <RecommendationsSection items={recommendations} variant="queue" />
     </div>
   );
 }

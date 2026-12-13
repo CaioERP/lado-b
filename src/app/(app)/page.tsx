@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { RecommendationsSection } from '@/components/retention/recommendations-section';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
@@ -7,6 +8,7 @@ import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
+import { getMatchRecommendations } from '@/lib/data/retention';
 import {
   decodeFeedCursor,
   parseHomeFeedTab,
@@ -47,13 +49,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
   const avatarColor = session.profile?.avatar_color?.trim() || null;
 
-  const feed = await getTabbedHomeFeed(
-    session.supabase,
-    session.user.id,
-    activeTab,
-    cursor,
-    FEED_PAGE_SIZE,
-  );
+  const [feed, recommendations] = await Promise.all([
+    getTabbedHomeFeed(
+      session.supabase,
+      session.user.id,
+      activeTab,
+      cursor,
+      FEED_PAGE_SIZE,
+    ),
+    cursor ? Promise.resolve([]) : getMatchRecommendations(session.supabase, 3),
+  ]);
 
   const needsOnboarding = feed.viewerReviewCount < ONBOARDING_TARGET_REVIEWS;
   const progressPercent = Math.min(
@@ -138,6 +143,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             </Link>
           </div>
         </Surface>
+      ) : null}
+
+      {!needsOnboarding && !cursor && recommendations.length > 0 ? (
+        <RecommendationsSection items={recommendations} variant="home" />
       ) : null}
 
       <section aria-labelledby="home-feed-heading" className="space-y-4">

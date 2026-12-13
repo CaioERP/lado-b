@@ -11,7 +11,7 @@ interface AppNavProps {
 }
 
 interface NavItem {
-  key: 'home' | 'groups' | 'search' | 'queue' | 'notifications' | 'profile';
+  key: 'home' | 'groups' | 'search' | 'queue' | 'retro' | 'notifications' | 'profile';
   label: string;
   href: string;
   icon: ReactNode;
@@ -104,6 +104,19 @@ function BellIcon() {
   );
 }
 
+function RetroIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M4.5 15.5V9.5M10 15.5V4.5M15.5 15.5V7.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function ProfileIcon() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -138,6 +151,10 @@ function isNavItemActive(pathname: string, key: NavItem['key'], username: string
     return normalizedPath === '/fila' || normalizedPath.startsWith('/fila/');
   }
 
+  if (key === 'retro') {
+    return normalizedPath === '/retrospectiva' || normalizedPath.startsWith('/retrospectiva/');
+  }
+
   if (key === 'notifications') {
     return normalizedPath === '/notificacoes' || normalizedPath.startsWith('/notificacoes/');
   }
@@ -166,6 +183,7 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
     { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
     { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
+    { key: 'retro', label: 'Retrospectiva', href: '/retrospectiva', icon: <RetroIcon /> },
     {
       key: 'notifications',
       label: 'Notificações',

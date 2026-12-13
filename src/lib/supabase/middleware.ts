@@ -114,6 +114,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   if (!user && !publicRoute) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+    }
     return buildLoginRedirect(request, response);
   }
 

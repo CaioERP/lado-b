@@ -1152,6 +1152,48 @@ if (followRows.length > 0) {
 }
 
 // 4. Seed reviews & review tags for seed users (only touching @ladob.dev rows)
+const seedNowMs = Date.now();
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/**
+ * Deterministic review timestamps anchored to seedNowMs so:
+ * - Rounds 1-4 (closed) and Round 5 (open) have realistic post-opening response times for "Mais pontual"
+ * - All 6 Domingo de Disco members qualify for current-season awards
+ * - Retrospectives (semana, mes, ano, tudo) and previous-ISO-week weekly_retro have real data
+ */
+const ROUND_REVIEW_DELAY_HOURS = {
+  'clube-da-esquina': { baseDays: -35, delays: { nina: 2, rafa: 6, voce: 14, theo: 18, bia: 28, leo: 40 } },
+  blonde: { baseDays: -28, delays: { nina: 3, rafa: 8, voce: 16, theo: 20, bia: 24, leo: 48 } },
+  brat: { baseDays: -21, delays: { nina: 1, rafa: 10, voce: 12, bia: 15, theo: 22, leo: 36 } },
+  'in-rainbows': { baseDays: -14, delays: { nina: 2, rafa: 6, voce: 96, theo: 52, bia: 72, leo: 108 } },
+  'acabou-chorare': { baseDays: -2, delays: { nina: 4, theo: 6, rafa: 8, bia: 12 } },
+};
+
+const OTHER_REVIEW_OFFSETS_HOURS = {
+  discovery: { voce: -72, rafa: -96, bia: -70, leo: -43 },
+  sobrevivendo: { voce: -24, nina: -72, rafa: -48, bia: -45, leo: -22, theo: -20 },
+  'kind-of-blue': { nina: -216, rafa: -214, bia: -212, leo: -210, theo: -208 },
+  tpab: { nina: -215, rafa: -211, theo: -180 },
+  rumours: { rafa: -260, leo: -250 },
+  transa: { theo: -300 },
+  'tabua-de-esmeralda': { theo: -320 },
+  dummy: { theo: -340 },
+  construcao: { theo: -360 },
+  tropicalia: { theo: -380 },
+};
+
+function computeSeedReviewCreatedAtIso(username, albumKey) {
+  const roundEntry = ROUND_REVIEW_DELAY_HOURS[albumKey];
+  if (roundEntry) {
+    const delayHours = roundEntry.delays[username] ?? 24;
+    return new Date(seedNowMs + roundEntry.baseDays * DAY_MS + delayHours * HOUR_MS).toISOString();
+  }
+  const otherEntry = OTHER_REVIEW_OFFSETS_HOURS[albumKey];
+  const offsetHours = otherEntry?.[username] ?? -240;
+  return new Date(seedNowMs + offsetHours * HOUR_MS).toISOString();
+}
+
 let syncedReviews = 0;
 const reviewIdByUserAlbum = new Map();
 
@@ -1169,6 +1211,8 @@ for (const rev of SEED_REVIEWS) {
         ) ?? albumEntry.tracks[0] ?? null
       : null;
 
+  const reviewCreatedAt = computeSeedReviewCreatedAtIso(rev.username, rev.albumKey);
+
   const { data: upsertedReview, error: reviewError } = await supabase
     .from('reviews')
     .upsert(
@@ -1178,6 +1222,7 @@ for (const rev of SEED_REVIEWS) {
         score: rev.score,
         body: rev.body ?? null,
         favorite_track_id: favoriteTrack?.id ?? null,
+        created_at: reviewCreatedAt,
       },
       { onConflict: 'user_id,album_id' },
     )
@@ -1284,9 +1329,6 @@ let syncedGroupAlbums = 0;
 let syncedRounds = 0;
 const groupIdByName = new Map();
 let domingoRound5 = null;
-const seedNowMs = Date.now();
-const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 for (const groupDef of SEED_GROUPS) {
   const ownerId = userIdByUsername.get(groupDef.ownerUsername);
@@ -1607,6 +1649,16 @@ if (voceId && domingoRound5) {
   }
 }
 
+// 9. Generate M7 weekly_retro notifications by invoking the real scheduler function (idempotent).
+const { data: weeklyRetroInserted, error: weeklyRetroError } = await supabase.rpc(
+  'send_weekly_retro_notifications',
+);
+
+if (weeklyRetroError) {
+  console.error(`Failed to run send_weekly_retro_notifications: ${weeklyRetroError.message}`);
+  process.exit(1);
+}
+
 console.log(
-  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums, ${syncedRounds} rounds), ${syncedReactions} reactions, ${syncedComments} comments synced.`,
+  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums, ${syncedRounds} rounds), ${syncedReactions} reactions, ${syncedComments} comments synced; ${weeklyRetroInserted ?? 0} weekly_retro notifications generated.`,
 );

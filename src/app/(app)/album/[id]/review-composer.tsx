@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent } from 'react';
+import { ShareCardButton } from '@/components/cards/share-card-button';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
 import { Sheet } from '@/components/ui/sheet';
@@ -10,6 +11,7 @@ import { Surface } from '@/components/ui/surface';
 import { deleteReviewAction, saveReviewAction } from '@/lib/actions/review';
 import type { AlbumReviewItem, TrackRow } from '@/lib/data/albums';
 import type { OpenAlbumRoundLink } from '@/lib/data/rounds';
+import { buildCardDownloadFilename } from '@/lib/domain/retention';
 import {
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_QUICK_TAGS,
@@ -195,6 +197,12 @@ export function ReviewComposer({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <ShareCardButton
+                cardUrl={`/api/cards/review/${savedReview.id}`}
+                filename={buildCardDownloadFilename('review', albumTitle)}
+                shareTitle={`Minha nota para ${albumTitle} — Lado B`}
+                shareText={`Avaliei ${albumTitle} no Lado B`}
+              />
               <Button type="button" variant="secondary" onClick={openEditMode}>
                 Editar avaliação
               </Button>

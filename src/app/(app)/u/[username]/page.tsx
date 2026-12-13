@@ -115,14 +115,22 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             {isOwnProfile ? (
-              <Link
-                href="/perfil/editar"
-                className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
-              >
-                Editar perfil
-              </Link>
+              <>
+                <Link
+                  href="/retrospectiva"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
+                >
+                  Retrospectiva
+                </Link>
+                <Link
+                  href="/perfil/editar"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
+                >
+                  Editar perfil
+                </Link>
+              </>
             ) : (
               <FollowButton
                 targetUserId={profile.id}

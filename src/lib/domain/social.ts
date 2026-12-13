@@ -142,6 +142,7 @@ export const NOTIFICATION_KINDS = [
   'new_follower',
   'reaction',
   'comment',
+  'weekly_retro',
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -153,7 +154,8 @@ export type NotificationIconKind =
   | 'reveal'
   | 'follow'
   | 'reaction'
-  | 'comment';
+  | 'comment'
+  | 'retro';
 
 export type NotificationPayloadRecord = Record<string, unknown>;
 
@@ -368,6 +370,22 @@ export function renderNotification(
         text,
         href: buildReviewGroupHref(payload),
         iconKind: 'comment',
+      };
+    }
+
+    case 'weekly_retro': {
+      const reviewCount = readPositiveInt(payload, 'review_count');
+      const text =
+        reviewCount === 1
+          ? 'Sua retrospectiva da semana chegou: 1 disco avaliado'
+          : reviewCount !== null
+            ? `Sua retrospectiva da semana chegou: ${reviewCount} discos avaliados`
+            : 'Sua retrospectiva da semana está pronta';
+
+      return {
+        text,
+        href: '/retrospectiva?periodo=semana',
+        iconKind: 'retro',
       };
     }
   }

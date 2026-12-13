@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { MatchNumber } from '@/components/match/match-number';
+import { GroupAwardsSection } from '@/components/retention/group-awards-section';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -13,10 +14,12 @@ import { isUuid } from '@/lib/data/albums';
 import { getGroupDetail } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
+import { getGroupSeasonAwards } from '@/lib/data/retention';
 import { getGroupRoundsOverview } from '@/lib/data/rounds';
 import { getGroupPolemica, getGroupReviewsSocial } from '@/lib/data/social';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import { formatCommonAlbumsCount, formatConfidenceLabel } from '@/lib/domain/match';
+import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
   formatPickerTurnHeadline,
@@ -34,7 +37,7 @@ interface GroupPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type GroupTab = 'albuns' | 'rodadas' | 'atividade' | 'match' | 'membros';
+type GroupTab = 'albuns' | 'rodadas' | 'atividade' | 'match' | 'premios' | 'membros';
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
@@ -49,6 +52,7 @@ function parseTab(raw: string): GroupTab {
     normalized === 'rodadas' ||
     normalized === 'atividade' ||
     normalized === 'match' ||
+    normalized === 'premios' ||
     normalized === 'membros'
   ) {
     return normalized;
@@ -100,32 +104,38 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   }
 
   const activeTab = parseTab(firstParam(query.aba));
+  const selectedSeason = parseSeasonKey(query.temporada);
+  const availableSeasons = listAvailableSeasons(detail.group.createdAt);
   const justCreated = firstParam(query.criado) === '1';
   const canManage = canManageGroup(detail.viewerRole);
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
 
-  const [roundsOverview, matchRanking, groupPolemica, activitySocial] = await Promise.all([
-    getGroupRoundsOverview(
-      session.supabase,
-      detail.group.id,
-      session.user.id,
-      detail.group.roundsEnabled,
-      detail.members.map((m) => m.userId),
-    ),
-    activeTab === 'match'
-      ? getGroupMatchRanking(session.supabase, detail.group.id)
-      : Promise.resolve([]),
-    getGroupPolemica(session.supabase, detail.group.id),
-    activeTab === 'atividade' && detail.activity.length > 0
-      ? getGroupReviewsSocial(
-          session.supabase,
-          detail.group.id,
-          detail.activity.map((item) => item.id),
-          session.user.id,
-        )
-      : Promise.resolve<Record<string, ReviewSocialData>>({}),
-  ]);
+  const [roundsOverview, matchRanking, groupPolemica, activitySocial, seasonAwards] =
+    await Promise.all([
+      getGroupRoundsOverview(
+        session.supabase,
+        detail.group.id,
+        session.user.id,
+        detail.group.roundsEnabled,
+        detail.members.map((m) => m.userId),
+      ),
+      activeTab === 'match'
+        ? getGroupMatchRanking(session.supabase, detail.group.id)
+        : Promise.resolve([]),
+      getGroupPolemica(session.supabase, detail.group.id),
+      activeTab === 'atividade' && detail.activity.length > 0
+        ? getGroupReviewsSocial(
+            session.supabase,
+            detail.group.id,
+            detail.activity.map((item) => item.id),
+            session.user.id,
+          )
+        : Promise.resolve<Record<string, ReviewSocialData>>({}),
+      activeTab === 'premios'
+        ? getGroupSeasonAwards(session.supabase, detail.group.id, selectedSeason)
+        : Promise.resolve([]),
+    ]);
 
   const viewerPairs = matchRanking.filter(
     (pair) => pair.userA.id === session.user.id || pair.userB.id === session.user.id,
@@ -198,6 +208,13 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               }
             >
               Adicionar disco
+            </Link>
+
+            <Link
+              href={`/grupos/${detail.group.id}/retrospectiva`}
+              className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
+            >
+              Retrospectiva
             </Link>
 
             {canManage ? (
@@ -471,6 +488,18 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           ].join(' ')}
         >
           Match
+        </Link>
+        <Link
+          href={`/grupos/${detail.group.id}?aba=premios`}
+          aria-current={activeTab === 'premios' ? 'page' : undefined}
+          className={[
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
+            activeTab === 'premios'
+              ? 'border-agulha text-papel'
+              : 'border-transparent text-encarte hover:text-papel',
+          ].join(' ')}
+        >
+          Prêmios
         </Link>
         <Link
           href={`/grupos/${detail.group.id}?aba=membros`}
@@ -815,6 +844,14 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
             </>
           )}
         </section>
+      ) : activeTab === 'premios' ? (
+        <GroupAwardsSection
+          groupId={detail.group.id}
+          viewerId={session.user.id}
+          selectedSeason={selectedSeason}
+          availableSeasons={availableSeasons}
+          awards={seasonAwards}
+        />
       ) : (
         <GroupMembersList
           groupId={detail.group.id}

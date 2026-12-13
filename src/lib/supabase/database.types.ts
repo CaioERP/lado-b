@@ -1223,6 +1223,36 @@ export type Database = {
           stddev: number;
         }[];
       };
+      group_retrospective: {
+        Args: { period_key?: string; ref_time?: string; target_group_id: string };
+        Returns: {
+          average_score: number;
+          best_album: Json;
+          most_active_member: Json;
+          normalized_period: string;
+          period_end: string;
+          period_start: string;
+          polemica: Json;
+          review_count: number;
+          round_results: Json;
+          score_distribution: Json;
+          top_genres: Json;
+          worst_album: Json;
+        }[];
+      };
+      group_season_awards: {
+        Args: { season_end: string; season_start: string; target_group_id: string };
+        Returns: {
+          award_key: string;
+          metric_value: number;
+          sample_count: number;
+          winner_avatar_color: string;
+          winner_avatar_url: string;
+          winner_display_name: string;
+          winner_user_id: string;
+          winner_username: string;
+        }[];
+      };
       home_feed: {
         Args: {
           cursor_created_at?: string;
@@ -1276,6 +1306,40 @@ export type Database = {
           divergent_genres: Json;
         }[];
       };
+      match_recommendations: {
+        Args: { result_limit?: number };
+        Returns: {
+          album_artist: string;
+          album_cover_url: string;
+          album_id: string;
+          album_title: string;
+          album_year: number;
+          common_count: number;
+          match_score: number;
+          rank_score: number;
+          recommender_avatar_color: string;
+          recommender_avatar_url: string;
+          recommender_display_name: string;
+          recommender_id: string;
+          recommender_score: number;
+          recommender_username: string;
+        }[];
+      };
+      personal_retrospective: {
+        Args: { period_key?: string; ref_time?: string };
+        Returns: {
+          average_score: number;
+          best_album: Json;
+          normalized_period: string;
+          period_end: string;
+          period_start: string;
+          review_count: number;
+          score_distribution: Json;
+          top_genres: Json;
+          top_match: Json;
+          worst_album: Json;
+        }[];
+      };
       pick_round_album: {
         Args: { album_id: string; round_id: string };
         Returns: {
@@ -1301,6 +1365,14 @@ export type Database = {
         }[];
       };
       remove_member: { Args: { group_id: string; user_id: string }; Returns: undefined };
+      retrospective_period_bounds: {
+        Args: { period_key?: string; ref_time?: string };
+        Returns: {
+          normalized_period: string;
+          period_end: string;
+          period_start: string;
+        }[];
+      };
       review_visible_to: {
         Args: { album_id: string; author_id: string; reader_id: string };
         Returns: boolean;
@@ -1351,6 +1423,7 @@ export type Database = {
         }[];
       };
       send_round_reminders: { Args: Record<PropertyKey, never>; Returns: number };
+      send_weekly_retro_notifications: { Args: { ref_time?: string }; Returns: number };
       set_member_role: {
         Args: { group_id: string; role: string; user_id: string };
         Returns: undefined;

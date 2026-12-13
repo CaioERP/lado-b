@@ -233,11 +233,11 @@ Comentários e reações por grupo, notificações in-app (rodada nova, prazo, r
 **Pronto quando:** cada evento gera a notificação certa e nada de um grupo aparece em outro.
 
 ### M7 — Diversão e retenção
-Prêmios da temporada, recomendações por match, cards compartilháveis (imagem gerada), Web Push, retrospectivas (semanal/mensal/anual/até agora, pessoal e de grupo), notificação semanal de segunda.
+Prêmios da temporada, recomendações por match, cards compartilháveis (imagem gerada), retrospectivas (semanal/mensal/anual/até agora, pessoal e de grupo), notificação semanal de segunda. *(Web Push movido para o M8 por exigir app em produção e chaves VAPID.)*
 **Pronto quando:** a retrospectiva do seed mostra dados corretos nos quatro períodos.
 
 ### M8 — Robustez e lançamento
-Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), backup semanal, Google OAuth publicado, convite aos amigos.
+Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
 
 ---

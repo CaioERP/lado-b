@@ -1,0 +1,157 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
+import { Cover } from '@/components/ui/cover';
+import { List } from '@/components/ui/list-row';
+import { toggleListenQueueAction } from '@/lib/actions/queue';
+import type { MatchRecommendationItem } from '@/lib/data/retention';
+import { formatRecommendationByline } from '@/lib/domain/retention';
+
+interface RecommendationsSectionProps {
+  items: MatchRecommendationItem[];
+  variant: 'home' | 'queue';
+}
+
+export function RecommendationsSection({ items, variant }: RecommendationsSectionProps) {
+  const router = useRouter();
+  const [queuedIds, setQueuedIds] = useState<Record<string, boolean>>({});
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function handleAddToQueue(item: MatchRecommendationItem) {
+    setError(null);
+    setNotice(null);
+    setPendingId(item.albumId);
+
+    startTransition(async () => {
+      const result = await toggleListenQueueAction(item.albumId, true, item.recommender.id);
+      setPendingId(null);
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setQueuedIds((prev) => ({ ...prev, [item.albumId]: true }));
+      setNotice(`"${item.albumTitle}" adicionado à sua fila`);
+      router.refresh();
+    });
+  }
+
+  if (items.length === 0) {
+    if (variant === 'home') {
+      return null;
+    }
+
+    return (
+      <section
+        id="recomendados"
+        aria-labelledby="recommendations-heading"
+        className="space-y-3 border-t border-linha pt-6"
+      >
+        <h2 id="recommendations-heading" className="text-sub font-semibold text-papel">
+          Recomendados pelo seu match
+        </h2>
+        <p className="max-w-[58ch] text-body text-encarte">
+          Ainda não encontramos recomendações novas. Quando amigos com mais de 70% de match
+          avaliarem discos acima de 8,5 que você ainda não ouviu, eles aparecem aqui.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      id="recomendados"
+      aria-labelledby="recommendations-heading"
+      className={variant === 'queue' ? 'space-y-3 border-t border-linha pt-6' : 'space-y-3'}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="recommendations-heading" className="text-sub font-semibold text-papel">
+          Recomendados pelo seu match
+        </h2>
+        {variant === 'home' ? (
+          <Link
+            href="/fila#recomendados"
+            className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
+          >
+            Ver mais
+          </Link>
+        ) : null}
+      </div>
+
+      {notice ? (
+        <p role="status" aria-live="polite" className="text-caption font-semibold text-agulha">
+          {notice}
+        </p>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-caption text-atrito">
+          {error}
+        </p>
+      ) : null}
+
+      <List aria-label="Recomendados pelo seu match">
+        {items.map((item) => {
+          const isQueued = Boolean(queuedIds[item.albumId]);
+          const isThisPending = isPending && pendingId === item.albumId;
+          const byline = formatRecommendationByline(
+            item.recommender.displayName,
+            item.matchScore,
+            item.recommenderScore,
+          );
+
+          return (
+            <li
+              key={item.albumId}
+              className="flex flex-wrap items-center justify-between gap-3 py-3.5"
+            >
+              <Link
+                href={`/album/${item.albumId}`}
+                className="group flex min-w-0 flex-1 items-center gap-3 rounded-control py-0.5 transition-colors hover:text-agulha"
+              >
+                <Cover
+                  src={item.albumCoverUrl}
+                  alt={`Capa de ${item.albumTitle}`}
+                  size="sm"
+                  seed={`${item.albumArtist}-${item.albumTitle}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                    {item.albumTitle}
+                  </p>
+                  <p className="truncate text-caption text-encarte">{item.albumArtist}</p>
+                  <p className="mt-0.5 truncate text-caption font-semibold tabular-nums text-contraponto">
+                    {byline}
+                  </p>
+                </div>
+              </Link>
+
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isQueued || (isPending && !isThisPending)}
+                loading={isThisPending}
+                onClick={() => handleAddToQueue(item)}
+                aria-label={
+                  isQueued
+                    ? `${item.albumTitle} já está na fila`
+                    : `Quero ouvir ${item.albumTitle}`
+                }
+                className="shrink-0"
+              >
+                {isQueued ? 'Na fila' : 'Quero ouvir'}
+              </Button>
+            </li>
+          );
+        })}
+      </List>
+    </section>
+  );
+}
