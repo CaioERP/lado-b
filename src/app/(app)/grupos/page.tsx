@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Avatar } from '@/components/ui/avatar';
 import { List, ListRow } from '@/components/ui/list-row';
 import { getViewerGroups } from '@/lib/data/groups';
-import { getCurrentSession } from '@/lib/data/profiles';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import {
   formatGroupAlbumCount,
   formatMemberCount,
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GruposPage() {
-  const session = await getCurrentSession();
+  const session = await getSessionIdentity();
   if (!session) {
     redirect('/login?next=/grupos');
   }

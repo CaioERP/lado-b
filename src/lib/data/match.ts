@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isUuid } from '@/lib/data/albums';
+import { isUuid, type AlbumReviewItem } from '@/lib/data/albums';
 import {
   encodeFeedCursor,
   parseMatchConfidence,
@@ -423,6 +423,77 @@ export async function getGroupMatchRanking(
   }
 
   return items;
+}
+
+/**
+ * Derives an `AlbumGroupComparisonData` directly from already-loaded, RLS-filtered album reviews
+ * and the selected group's member list, matching `public.album_group_comparison` without an
+ * extra database round-trip.
+ */
+export function buildAlbumGroupComparisonFromReviews(
+  groupId: string,
+  memberIds: readonly string[],
+  memberCount: number,
+  visibleReviews: readonly AlbumReviewItem[],
+): AlbumGroupComparisonData {
+  const memberIdSet = new Set(memberIds);
+  const ratings: AlbumGroupRatingItem[] = [];
+
+  for (const review of visibleReviews) {
+    if (!memberIdSet.has(review.userId)) {
+      continue;
+    }
+
+    ratings.push({
+      reviewId: review.id,
+      userId: review.userId,
+      username: review.author.username,
+      displayName: review.author.displayName,
+      avatarUrl: review.author.avatarUrl,
+      avatarColor: review.author.avatarColor,
+      score: review.score,
+      body: review.body,
+      favoriteTrackTitle: review.favoriteTrackTitle,
+      tags: [...review.tags].sort(),
+      createdAt: review.createdAt,
+    });
+  }
+
+  if (ratings.length === 0) {
+    return {
+      groupId,
+      ratings: [],
+      mean: null,
+      stdDev: null,
+      ratingCount: 0,
+      memberCount,
+    };
+  }
+
+  ratings.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    const timeDiff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    if (Number.isFinite(timeDiff) && timeDiff !== 0) {
+      return timeDiff;
+    }
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+
+  const sum = ratings.reduce((acc, item) => acc + item.score, 0);
+  const mean = sum / ratings.length;
+  const variance = ratings.reduce((acc, item) => acc + (item.score - mean) ** 2, 0) / ratings.length;
+  const stdDev = Math.sqrt(variance);
+
+  return {
+    groupId,
+    ratings,
+    mean,
+    stdDev,
+    ratingCount: ratings.length,
+    memberCount,
+  };
 }
 
 export async function getAlbumGroupComparison(

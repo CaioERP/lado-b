@@ -5,11 +5,10 @@ import {
   encodeFeedCursor,
   formatCommonAlbumsCount,
   formatConfidenceLabel,
-  formatDecimalPtBr,
   formatMatchAriaLabel,
   formatMatchPercent,
-  formatMeanAbsDiffPtBr,
-  formatStdDevPtBr,
+  formatMeanAbsDiff,
+  formatStdDev,
   parseHomeFeedTab,
   parseMatchConfidence,
   scoreToAxisPercent,
@@ -49,23 +48,21 @@ describe('match domain helpers', () => {
     expect(formatMatchAriaLabel(77.2, 'genre')).toBe('Afinidade de gênero de 77%');
   });
 
-  it('formats pt-BR mean absolute difference with decimal comma and singular/plural ponto', () => {
-    expect(formatMeanAbsDiffPtBr(null)).toBeNull();
-    expect(formatMeanAbsDiffPtBr(-1)).toBeNull();
-    expect(formatMeanAbsDiffPtBr(0)).toBe('diferença média de 0,0 ponto');
-    expect(formatMeanAbsDiffPtBr(0.8)).toBe('diferença média de 0,8 ponto');
-    expect(formatMeanAbsDiffPtBr(1.0)).toBe('diferença média de 1,0 ponto');
-    expect(formatMeanAbsDiffPtBr(1.94)).toBe('diferença média de 1,9 ponto');
-    expect(formatMeanAbsDiffPtBr(1.96)).toBe('diferença média de 2,0 pontos');
-    expect(formatMeanAbsDiffPtBr(2.45)).toBe('diferença média de 2,5 pontos');
+  it('formats mean absolute difference with decimal point and singular/plural ponto', () => {
+    expect(formatMeanAbsDiff(null)).toBeNull();
+    expect(formatMeanAbsDiff(-1)).toBeNull();
+    expect(formatMeanAbsDiff(0)).toBe('diferença média de 0.0 ponto');
+    expect(formatMeanAbsDiff(0.8)).toBe('diferença média de 0.8 ponto');
+    expect(formatMeanAbsDiff(1.0)).toBe('diferença média de 1.0 ponto');
+    expect(formatMeanAbsDiff(1.94)).toBe('diferença média de 1.9 ponto');
+    expect(formatMeanAbsDiff(1.96)).toBe('diferença média de 2.0 pontos');
+    expect(formatMeanAbsDiff(2.45)).toBe('diferença média de 2.5 pontos');
   });
 
-  it('formats standard deviation and decimals in pt-BR', () => {
-    expect(formatDecimalPtBr(1.24)).toBe('1,2');
-    expect(formatDecimalPtBr(0)).toBe('0,0');
-    expect(formatStdDevPtBr(null)).toBeNull();
-    expect(formatStdDevPtBr(1.23)).toBe('as notas variam ±1,2');
-    expect(formatStdDevPtBr(0)).toBe('as notas variam ±0,0');
+  it('formats standard deviation with decimal point', () => {
+    expect(formatStdDev(null)).toBeNull();
+    expect(formatStdDev(1.23)).toBe('as notas variam ±1.2');
+    expect(formatStdDev(0)).toBe('as notas variam ±0.0');
   });
 
   it('maps scores to 0..100 axis percentages and stacks colliding dots cleanly', () => {
@@ -130,10 +127,10 @@ describe('match domain helpers', () => {
     expect(rafa?.stackIndex).toBe(1);
     expect(rafa?.stackSize).toBe(2);
 
-    expect(layout.summaryText).toContain('Média do grupo 7,7');
-    expect(layout.summaryText).toContain('as notas variam ±2,6');
-    expect(layout.summaryText).toContain('Nina (você): 9,5');
-    expect(layout.summaryText).toContain('Léo: 4,0');
+    expect(layout.summaryText).toContain('Média do grupo 7.7');
+    expect(layout.summaryText).toContain('as notas variam ±2.6');
+    expect(layout.summaryText).toContain('Nina (você): 9.5');
+    expect(layout.summaryText).toContain('Léo: 4.0');
   });
 
   it('parses home feed tabs and encodes/decodes cursors safely', () => {

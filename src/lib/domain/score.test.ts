@@ -3,6 +3,7 @@ import {
   buildScoreDistribution,
   clampAndSnapScore,
   formatAverageScore,
+  formatDecimal,
   formatScore,
   formatScoreAriaLabel,
   isValidScore,
@@ -70,6 +71,19 @@ describe('score step and parsing helpers', () => {
   });
 });
 
+describe('formatDecimal', () => {
+  it('formats non-negative decimals with one decimal place using a point', () => {
+    expect(formatDecimal(0)).toBe('0.0');
+    expect(formatDecimal(-0)).toBe('0.0');
+    expect(formatDecimal(0.8)).toBe('0.8');
+    expect(formatDecimal(1.24)).toBe('1.2');
+    expect(formatDecimal(1.25)).toBe('1.3');
+    expect(formatDecimal(-2.34)).toBe('2.3');
+    expect(formatDecimal(Number.NaN)).toBe('0.0');
+    expect(formatDecimal(Number.POSITIVE_INFINITY)).toBe('0.0');
+  });
+});
+
 describe('formatScore & formatAverageScore', () => {
   it('formats 10 without decimals and other scores with one decimal', () => {
     expect(formatScore(10)).toBe('10');
@@ -98,12 +112,12 @@ describe('formatScoreAriaLabel', () => {
     expect(formatScoreAriaLabel(null)).toBe('Sem nota');
   });
 
-  it('uses pt-BR decimal comma for numeric scores', () => {
-    expect(formatScoreAriaLabel(9.5)).toBe('Nota 9,5 de 10');
-    expect(formatScoreAriaLabel(9)).toBe('Nota 9,0 de 10');
+  it('uses decimal point for numeric scores', () => {
+    expect(formatScoreAriaLabel(9.5)).toBe('Nota 9.5 de 10');
+    expect(formatScoreAriaLabel(9)).toBe('Nota 9.0 de 10');
     expect(formatScoreAriaLabel(10)).toBe('Nota 10 de 10');
-    expect(formatScoreAriaLabel(0)).toBe('Nota 0,0 de 10');
-    expect(formatScoreAriaLabel(-0)).toBe('Nota 0,0 de 10');
+    expect(formatScoreAriaLabel(0)).toBe('Nota 0.0 de 10');
+    expect(formatScoreAriaLabel(-0)).toBe('Nota 0.0 de 10');
   });
 
   it('throws on non-finite values', () => {
@@ -128,14 +142,14 @@ describe('buildScoreDistribution', () => {
     expect(result.buckets[0]).toMatchObject({
       bucket: 0,
       label: '0',
-      rangeLabel: '0 a 0,5',
+      rangeLabel: '0 a 0.5',
       count: 1,
       heightPercent: 25,
     });
     expect(result.buckets[9]).toMatchObject({
       bucket: 9,
       label: '9',
-      rangeLabel: '9 a 9,5',
+      rangeLabel: '9 a 9.5',
       count: 4,
       heightPercent: 100,
     });
@@ -148,7 +162,7 @@ describe('buildScoreDistribution', () => {
     });
 
     expect(result.summaryText).toContain('7 avaliações');
-    expect(result.summaryText).toContain('nota 9 a 9,5: 4 discos');
+    expect(result.summaryText).toContain('nota 9 a 9.5: 4 discos');
     expect(result.summaryText).toContain('nota 10: 2 discos');
   });
 

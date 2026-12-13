@@ -83,8 +83,8 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
 
       // Return to Discovery and publish a review (default 8.0 + 0.5 => 8.5)
       await page.goto(albumUrl);
-      await page.getByRole('button', { name: 'Aumentar nota em 0,5' }).click();
-      await expect(page.getByText('Nota 8,5 de 10').first()).toBeVisible();
+      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(page.getByText('Nota 8.5 de 10').first()).toBeVisible();
 
       // Select favorite track
       const trackSelect = page.getByLabel('Faixa favorita');
@@ -131,7 +131,7 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       // Return to Discovery, edit review to 9.0 with updated comment
       await page.goto(albumUrl);
       await page.getByRole('button', { name: 'Editar avaliação' }).click();
-      await page.getByRole('button', { name: 'Aumentar nota em 0,5' }).click();
+      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
       const editedBody = `Ainda melhor na segunda ouvida (e2e ${Date.now()}).`;
       await page.getByLabel('Comentário').fill(editedBody);
       await page.getByRole('button', { name: 'Salvar alterações' }).click();

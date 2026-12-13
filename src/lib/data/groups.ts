@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { isUuid } from '@/lib/data/albums';
 import {
   isInviteActive,
@@ -10,6 +11,41 @@ import {
 } from '@/lib/domain/group';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database } from '@/lib/supabase/database.types';
+
+export interface GroupRow {
+  id: string;
+  name: string;
+  owner_id: string;
+  rounds_enabled: boolean;
+  round_duration_days: number;
+  picker_timeout_hours: number;
+  created_at: string;
+}
+
+/**
+ * Request-memoized group row lookup shared between `generateMetadata` and page loaders.
+ */
+export const getGroupRow = cache(
+  async (supabase: SupabaseClient<Database>, groupId: string): Promise<GroupRow | null> => {
+    if (!isUuid(groupId)) {
+      return null;
+    }
+
+    const { data, error } = await supabase
+      .from('groups')
+      .select(
+        'id, name, owner_id, rounds_enabled, round_duration_days, picker_timeout_hours, created_at',
+      )
+      .eq('id', groupId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return null;
+    }
+
+    return data;
+  },
+);
 
 export interface GroupMemberAvatar {
   id: string;
@@ -232,6 +268,55 @@ export async function getViewerGroups(
 }
 
 /**
+ * Loads recent visible reviews by group members on albums in the group.
+ * Goes through normal reviews RLS so review_visible_to() stays in force.
+ */
+export async function getGroupActivity(
+  supabase: SupabaseClient<Database>,
+  albumIds: readonly string[],
+  memberIds: readonly string[],
+): Promise<GroupActivityItem[]> {
+  if (albumIds.length === 0 || memberIds.length === 0) {
+    return [];
+  }
+
+  const { data: reviewRows } = await supabase
+    .from('reviews')
+    .select(
+      'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+    )
+    .in('album_id', [...albumIds])
+    .in('user_id', [...memberIds])
+    .order('created_at', { ascending: false })
+    .limit(30);
+
+  return (reviewRows ?? [])
+    .filter((row) => Boolean(row.author?.username && row.album))
+    .map((row) => ({
+      id: row.id,
+      score: Number(row.score),
+      body: row.body,
+      favoriteTrackTitle: row.favorite_track?.title ?? null,
+      tags: (row.review_tags ?? []).map((t) => t.tag as ReviewQuickTag),
+      createdAt: row.created_at,
+      author: {
+        id: row.author!.id,
+        username: row.author!.username!,
+        displayName: row.author!.display_name,
+        avatarUrl: row.author!.avatar_url,
+        avatarColor: row.author!.avatar_color,
+      },
+      album: {
+        id: row.album!.id,
+        title: row.album!.title,
+        artist: row.album!.artist,
+        year: row.album!.year,
+        coverUrl: row.album!.cover_url,
+      },
+    }));
+}
+
+/**
  * Loads full group detail for a member. Returns null if the group does not exist
  * or the viewer is not a member (RLS hides it).
  */
@@ -239,19 +324,14 @@ export async function getGroupDetail(
   supabase: SupabaseClient<Database>,
   groupId: string,
   viewerId: string,
+  options?: { includeActivity?: boolean },
 ): Promise<GroupDetailData | null> {
   if (!isUuid(groupId)) {
     return null;
   }
 
-  const [groupRes, membersRes, albumsRes] = await Promise.all([
-    supabase
-      .from('groups')
-      .select(
-        'id, name, owner_id, rounds_enabled, round_duration_days, picker_timeout_hours, created_at',
-      )
-      .eq('id', groupId)
-      .maybeSingle(),
+  const [group, membersRes, albumsRes] = await Promise.all([
+    getGroupRow(supabase, groupId),
     supabase
       .from('group_members')
       .select(
@@ -268,7 +348,7 @@ export async function getGroupDetail(
       .order('added_at', { ascending: false }),
   ]);
 
-  if (groupRes.error || !groupRes.data) {
+  if (!group) {
     return null;
   }
 
@@ -334,57 +414,24 @@ export async function getGroupDetail(
         : null,
   }));
 
-  const albumIds = albums.map((a) => a.albumId);
-  const memberIds = members.map((m) => m.userId);
-  let activity: GroupActivityItem[] = [];
-
-  if (albumIds.length > 0 && memberIds.length > 0) {
-    // Goes through normal reviews RLS so review_visible_to() stays in force.
-    const { data: reviewRows } = await supabase
-      .from('reviews')
-      .select(
-        'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+  const includeActivity = options?.includeActivity ?? true;
+  const activity = includeActivity
+    ? await getGroupActivity(
+        supabase,
+        albums.map((a) => a.albumId),
+        members.map((m) => m.userId),
       )
-      .in('album_id', albumIds)
-      .in('user_id', memberIds)
-      .order('created_at', { ascending: false })
-      .limit(30);
-
-    activity = (reviewRows ?? [])
-      .filter((row) => Boolean(row.author?.username && row.album))
-      .map((row) => ({
-        id: row.id,
-        score: Number(row.score),
-        body: row.body,
-        favoriteTrackTitle: row.favorite_track?.title ?? null,
-        tags: (row.review_tags ?? []).map((t) => t.tag as ReviewQuickTag),
-        createdAt: row.created_at,
-        author: {
-          id: row.author!.id,
-          username: row.author!.username!,
-          displayName: row.author!.display_name,
-          avatarUrl: row.author!.avatar_url,
-          avatarColor: row.author!.avatar_color,
-        },
-        album: {
-          id: row.album!.id,
-          title: row.album!.title,
-          artist: row.album!.artist,
-          year: row.album!.year,
-          coverUrl: row.album!.cover_url,
-        },
-      }));
-  }
+    : [];
 
   return {
     group: {
-      id: groupRes.data.id,
-      name: groupRes.data.name,
-      ownerId: groupRes.data.owner_id,
-      roundsEnabled: groupRes.data.rounds_enabled,
-      roundDurationDays: groupRes.data.round_duration_days,
-      pickerTimeoutHours: groupRes.data.picker_timeout_hours,
-      createdAt: groupRes.data.created_at,
+      id: group.id,
+      name: group.name,
+      ownerId: group.owner_id,
+      roundsEnabled: group.rounds_enabled,
+      roundDurationDays: group.round_duration_days,
+      pickerTimeoutHours: group.picker_timeout_hours,
+      createdAt: group.created_at,
     },
     viewerRole,
     members,
@@ -406,12 +453,10 @@ export async function getGroupSettingsData(
     return null;
   }
 
-  const [groupRes, membersRes, latestRoundRes] = await Promise.all([
-    supabase
-      .from('groups')
-      .select('id, name, owner_id, rounds_enabled, round_duration_days, picker_timeout_hours')
-      .eq('id', groupId)
-      .maybeSingle(),
+  // `group_invites` SELECT RLS enforces `public.is_group_admin(group_id)` so non-admins/non-members
+  // safely receive an empty array in parallel with the other settings reads.
+  const [group, membersRes, latestRoundRes, invitesRes] = await Promise.all([
+    getGroupRow(supabase, groupId),
     supabase
       .from('group_members')
       .select(
@@ -427,9 +472,17 @@ export async function getGroupSettingsData(
       .order('number', { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from('group_invites')
+      .select(
+        'id, group_id, token, created_at, expires_at, max_uses, uses, revoked_at, creator:profiles!group_invites_created_by_fkey(display_name)',
+      )
+      .eq('group_id', groupId)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
   ]);
 
-  if (groupRes.error || !groupRes.data) {
+  if (!group) {
     return null;
   }
 
@@ -457,17 +510,8 @@ export async function getGroupSettingsData(
   let activeInvites: GroupInviteItem[] = [];
 
   if (viewerRole === 'owner' || viewerRole === 'admin') {
-    const { data: invitesData } = await supabase
-      .from('group_invites')
-      .select(
-        'id, group_id, token, created_at, expires_at, max_uses, uses, revoked_at, creator:profiles!group_invites_created_by_fkey(display_name)',
-      )
-      .eq('group_id', groupId)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false });
-
     const nowMs = Date.now();
-    activeInvites = (invitesData ?? [])
+    activeInvites = (invitesRes.data ?? [])
       .map((row) => ({
         id: row.id,
         groupId: row.group_id,
@@ -492,12 +536,12 @@ export async function getGroupSettingsData(
 
   return {
     group: {
-      id: groupRes.data.id,
-      name: groupRes.data.name,
-      ownerId: groupRes.data.owner_id,
-      roundsEnabled: groupRes.data.rounds_enabled,
-      roundDurationDays: groupRes.data.round_duration_days,
-      pickerTimeoutHours: groupRes.data.picker_timeout_hours,
+      id: group.id,
+      name: group.name,
+      ownerId: group.owner_id,
+      roundsEnabled: group.rounds_enabled,
+      roundDurationDays: group.round_duration_days,
+      pickerTimeoutHours: group.picker_timeout_hours,
     },
     viewerRole,
     activeInvites,
@@ -551,6 +595,37 @@ export async function getViewerGroupsForAlbum(
 }
 
 /**
+ * Returns the subset of `deezerIds` that are already in `groupId` (members only via RLS).
+ */
+export async function getGroupExistingDeezerIds(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  deezerIds: readonly number[],
+): Promise<Set<number>> {
+  const existingDeezerIds = new Set<number>();
+  if (!isUuid(groupId)) {
+    return existingDeezerIds;
+  }
+
+  const uniqueIds = Array.from(new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  if (uniqueIds.length === 0) {
+    return existingDeezerIds;
+  }
+
+  const { data: statsRows } = await supabase
+    .from('group_album_stats')
+    .select('deezer_id')
+    .eq('group_id', groupId)
+    .in('deezer_id', uniqueIds);
+
+  for (const row of statsRows ?? []) {
+    existingDeezerIds.add(row.deezer_id);
+  }
+
+  return existingDeezerIds;
+}
+
+/**
  * Loads group context for `/buscar?grupo=<id>`, including which Deezer IDs from the current
  * search results are already in the group.
  */
@@ -563,29 +638,13 @@ export async function getGroupSearchContext(
     return null;
   }
 
-  const { data: group, error } = await supabase
-    .from('groups')
-    .select('id, name')
-    .eq('id', groupId)
-    .maybeSingle();
+  const [group, existingDeezerIds] = await Promise.all([
+    getGroupRow(supabase, groupId),
+    getGroupExistingDeezerIds(supabase, groupId, deezerIds),
+  ]);
 
-  if (error || !group) {
+  if (!group) {
     return null;
-  }
-
-  const existingDeezerIds = new Set<number>();
-  const uniqueIds = Array.from(new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
-
-  if (uniqueIds.length > 0) {
-    const { data: statsRows } = await supabase
-      .from('group_album_stats')
-      .select('deezer_id')
-      .eq('group_id', groupId)
-      .in('deezer_id', uniqueIds);
-
-    for (const row of statsRows ?? []) {
-      existingDeezerIds.add(row.deezer_id);
-    }
   }
 
   return {

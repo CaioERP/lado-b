@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getGroupSettingsData } from '@/lib/data/groups';
-import { getCurrentSession } from '@/lib/data/profiles';
 import { canDeleteGroup, canManageGroup } from '@/lib/domain/group';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { DeleteGroupSection } from './delete-group-section';
 import { GroupSettingsForm } from './group-settings-form';
 import { InviteManager } from './invite-manager';
@@ -20,12 +20,11 @@ interface GroupSettingsPageProps {
 }
 
 export default async function GroupSettingsPage({ params }: GroupSettingsPageProps) {
-  const session = await getCurrentSession();
+  const [session, { id }] = await Promise.all([getSessionIdentity(), params]);
   if (!session) {
     redirect('/login');
   }
 
-  const { id } = await params;
   const settingsData = await getGroupSettingsData(session.supabase, id, session.user.id);
 
   if (!settingsData) {

@@ -4,11 +4,11 @@ import { notFound, redirect } from 'next/navigation';
 import { Avatar } from '@/components/ui/avatar';
 import { List, ListRow } from '@/components/ui/list-row';
 import {
-  getCurrentSession,
   getFollowingIdSet,
   getFollowingOfProfile,
   getProfileByUsername,
 } from '@/lib/data/profiles';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,25 +22,26 @@ export async function generateMetadata({ params }: FollowingPageProps): Promise<
 }
 
 export default async function FollowingPage({ params }: FollowingPageProps) {
-  const session = await getCurrentSession();
+  const [session, { username }] = await Promise.all([getSessionIdentity(), params]);
   if (!session) {
     redirect('/login');
   }
 
-  const { username } = await params;
   const profile = await getProfileByUsername(session.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
 
-  const following = await getFollowingOfProfile(session.supabase, profile.id);
-  const viewerFollowingSet = await getFollowingIdSet(
-    session.supabase,
-    session.user.id,
-    following.map((person) => person.id),
-  );
-
   const isOwnProfile = profile.id === session.user.id;
+  const following = await getFollowingOfProfile(session.supabase, profile.id);
+  // On the viewer's own "Seguindo" list, every returned profile is already followed by the viewer.
+  const viewerFollowingSet = isOwnProfile
+    ? new Set(following.map((person) => person.id))
+    : await getFollowingIdSet(
+        session.supabase,
+        session.user.id,
+        following.map((person) => person.id),
+      );
 
   return (
     <div className="space-y-6">

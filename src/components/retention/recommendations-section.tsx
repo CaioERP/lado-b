@@ -59,7 +59,7 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
         </h2>
         <p className="max-w-[58ch] text-body text-encarte">
           Ainda não encontramos recomendações novas. Quando amigos com mais de 70% de match
-          avaliarem discos acima de 8,5 que você ainda não ouviu, eles aparecem aqui.
+          avaliarem discos acima de 8.5 que você ainda não ouviu, eles aparecem aqui.
         </p>
       </section>
     );

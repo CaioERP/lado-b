@@ -4,6 +4,7 @@ import { RetrospectiveView } from '@/components/retention/retrospective-view';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getPersonalRetrospective } from '@/lib/data/retention';
 import { parseRetroPeriod } from '@/lib/domain/retention';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,16 +17,18 @@ interface RetrospectivaPageProps {
 }
 
 export default async function RetrospectivaPage({ searchParams }: RetrospectivaPageProps) {
-  const session = await getCurrentSession();
-  if (!session) {
+  const [identity, query] = await Promise.all([getSessionIdentity(), searchParams]);
+  if (!identity) {
     redirect('/login?next=/retrospectiva');
   }
 
-  const query = await searchParams;
   const period = parseRetroPeriod(query.periodo);
-  const data = await getPersonalRetrospective(session.supabase, period);
+  const [session, data] = await Promise.all([
+    getCurrentSession(),
+    getPersonalRetrospective(identity.supabase, period),
+  ]);
 
-  if (!data) {
+  if (!session || !data) {
     redirect('/login');
   }
 

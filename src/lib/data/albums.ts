@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
@@ -100,6 +101,29 @@ export async function getViewerMatchesByDeezerIds(
 }
 
 /**
+ * Request-memoized album row lookup shared between `generateMetadata` and `getAlbumPageData`.
+ */
+export const getAlbumRow = cache(
+  async (supabase: SupabaseClient<Database>, albumId: string): Promise<AlbumRow | null> => {
+    if (!isUuid(albumId)) {
+      return null;
+    }
+
+    const { data, error } = await supabase
+      .from('albums')
+      .select('id, deezer_id, title, artist, year, cover_url, track_count, deezer_url, created_at')
+      .eq('id', albumId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return null;
+    }
+
+    return data;
+  },
+);
+
+/**
  * Loads the complete album page dataset (album, tracks, genres, stats, visible reviews,
  * and viewer flags for queue and Top 4).
  */
@@ -113,7 +137,7 @@ export async function getAlbumPageData(
   }
 
   const [
-    albumRes,
+    album,
     tracksRes,
     genresRes,
     statsRes,
@@ -121,11 +145,7 @@ export async function getAlbumPageData(
     queueRes,
     topAlbumsRes,
   ] = await Promise.all([
-    supabase
-      .from('albums')
-      .select('id, deezer_id, title, artist, year, cover_url, track_count, deezer_url, created_at')
-      .eq('id', albumId)
-      .maybeSingle(),
+    getAlbumRow(supabase, albumId),
     supabase
       .from('tracks')
       .select('id, album_id, disc_number, position, title, duration_s')
@@ -162,7 +182,7 @@ export async function getAlbumPageData(
       .order('position', { ascending: true }),
   ]);
 
-  if (albumRes.error || !albumRes.data) {
+  if (!album) {
     return null;
   }
 
@@ -219,7 +239,7 @@ export async function getAlbumPageData(
   const pinnedEntry = topAlbums.find((item) => item.album_id === albumId) ?? null;
 
   return {
-    album: albumRes.data,
+    album,
     tracks: tracksRes.data ?? [],
     genres,
     stats: {

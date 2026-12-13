@@ -1,5 +1,5 @@
 import type { GenreProfileItem } from '@/lib/data/match';
-import { formatDecimalPtBr } from '@/lib/domain/match';
+import { formatDecimal } from '@/lib/domain/score';
 
 export interface GenreProfileProps {
   genres: readonly GenreProfileItem[];
@@ -46,11 +46,11 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
   const summaryParts = [
     ...positive.map(
       (g) =>
-        `${g.name}: tendência positiva, média ${formatDecimalPtBr(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
+        `${g.name}: tendência positiva, média ${formatDecimal(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
     ),
     ...negative.map(
       (g) =>
-        `${g.name}: abaixo da sua média, média ${formatDecimalPtBr(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
+        `${g.name}: abaixo da sua média, média ${formatDecimal(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
     ),
   ];
 
@@ -82,7 +82,7 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="truncate text-body font-semibold text-papel">{genre.name}</span>
                     <span className="shrink-0 text-caption tabular-nums text-encarte">
-                      média {formatDecimalPtBr(genre.avgScore)} ({genre.albumCount} {albumWord})
+                      média {formatDecimal(genre.avgScore)} ({genre.albumCount} {albumWord})
                     </span>
                   </div>
                   <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-pill bg-linha">
@@ -111,7 +111,7 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="truncate text-body text-papel/90">{genre.name}</span>
                     <span className="shrink-0 text-caption tabular-nums text-encarte">
-                      média {formatDecimalPtBr(genre.avgScore)} ({genre.albumCount} {albumWord})
+                      média {formatDecimal(genre.avgScore)} ({genre.albumCount} {albumWord})
                     </span>
                   </div>
                   <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-pill bg-linha">

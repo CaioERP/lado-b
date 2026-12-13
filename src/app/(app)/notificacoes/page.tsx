@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getCurrentSession } from '@/lib/data/profiles';
 import { getNotificationsList } from '@/lib/data/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { NotificationsList } from './notifications-list';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function NotificationsPage() {
-  const session = await getCurrentSession();
+  const session = await getSessionIdentity();
   if (!session) {
     redirect('/login');
   }

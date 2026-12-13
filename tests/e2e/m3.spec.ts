@@ -202,9 +202,15 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
 
     try {
       await devLoginAs(theoPage, 'Theo');
-      const response = await theoPage.goto(clubeHref!);
-      expect(response?.status()).toBe(404);
+      // These routes have a loading.tsx, so the response starts streaming (status 200) before the
+      // page calls notFound(); Next 16 then renders the not-found UI with a robots "noindex" tag
+      // (documented in node_modules/next/dist/docs/.../loading.md "Status codes"). Assert that
+      // instead of the HTTP status.
+      await theoPage.goto(clubeHref!);
       await expect(theoPage.getByRole('heading', { name: 'Grupo não encontrado' })).toBeVisible();
+      await expect(theoPage.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+      // Nothing about the private group leaks into the page.
+      await expect(theoPage.getByText('Clube do vinil')).toHaveCount(0);
     } finally {
       await theoContext.close();
     }

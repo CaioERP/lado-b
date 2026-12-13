@@ -1,4 +1,4 @@
-import { formatScore } from '@/lib/domain/score';
+import { formatAverageScore, formatDecimal, formatScore } from '@/lib/domain/score';
 
 export const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
 
@@ -348,11 +348,7 @@ export function getAwardMeta(key: AwardKey): AwardMeta {
   return AWARD_META_BY_KEY[key];
 }
 
-function formatPtBrDecimal(n: number): string {
-  return (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
-}
-
-function formatDurationHoursPtBr(hours: number): string {
+function formatDurationHours(hours: number): string {
   const safe = Math.max(0, hours);
   if (safe < 1) {
     const mins = Math.max(1, Math.round(safe * 60));
@@ -360,10 +356,10 @@ function formatDurationHoursPtBr(hours: number): string {
   }
   if (safe < 48) {
     const rounded = Math.round(safe * 10) / 10;
-    return Number.isInteger(rounded) ? `${rounded}h` : `${formatPtBrDecimal(rounded)}h`;
+    return Number.isInteger(rounded) ? `${rounded}h` : `${formatDecimal(rounded)}h`;
   }
   const days = Math.round((safe / 24) * 10) / 10;
-  return `${formatPtBrDecimal(days)} dias`;
+  return `${formatDecimal(days)} dias`;
 }
 
 export function formatAwardMetric(key: AwardKey, metricValue: number, sampleCount: number): string {
@@ -374,13 +370,13 @@ export function formatAwardMetric(key: AwardKey, metricValue: number, sampleCoun
   switch (key) {
     case 'mao_aberta':
     case 'ouvido_exigente':
-      return `média ${formatScore(Math.round(metricValue * 10) / 10).replace('.', ',')} em ${safeCount} ${discNoun}`;
+      return `média ${formatAverageScore(metricValue)} em ${safeCount} ${discNoun}`;
     case 'do_contra':
-      return `±${formatPtBrDecimal(metricValue)} pts da média em ${safeCount} ${discNoun}`;
+      return `±${formatDecimal(metricValue)} pts da média em ${safeCount} ${discNoun}`;
     case 'mais_pontual':
-      return `${formatDurationHoursPtBr(metricValue)} após abrir (${safeCount} ${roundNoun})`;
+      return `${formatDurationHours(metricValue)} após abrir (${safeCount} ${roundNoun})`;
     case 'profeta':
-      return `média ${formatScore(Math.round(metricValue * 10) / 10).replace('.', ',')} em ${safeCount} ${roundNoun}`;
+      return `média ${formatAverageScore(metricValue)} em ${safeCount} ${roundNoun}`;
     case 'maratonista':
       return `${safeCount} ${safeCount === 1 ? 'disco avaliado' : 'discos avaliados'}`;
   }
@@ -396,8 +392,7 @@ export function formatRecommendationByline(
   recommenderScore: number,
 ): string {
   const pct = Math.max(0, Math.min(100, Math.round(matchScore)));
-  const scorePtBr = formatScore(recommenderScore).replace('.', ',');
-  return `${recommenderDisplayName} · ${pct}% de match · deu ${scorePtBr}`;
+  return `${recommenderDisplayName} · ${pct}% de match · deu ${formatScore(recommenderScore)}`;
 }
 
 // =============================================================================

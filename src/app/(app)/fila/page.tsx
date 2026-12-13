@@ -4,10 +4,10 @@ import { redirect } from 'next/navigation';
 import { RecommendationsSection } from '@/components/retention/recommendations-section';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
-import { getCurrentSession } from '@/lib/data/profiles';
 import { getMatchRecommendations } from '@/lib/data/retention';
 import { getViewerListenQueue } from '@/lib/data/reviews';
 import { formatScore } from '@/lib/domain/score';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { QueueRemoveButton } from './queue-remove-button';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default async function FilaPage() {
-  const session = await getCurrentSession();
+  const session = await getSessionIdentity();
   if (!session) {
     redirect('/login?next=/fila');
   }

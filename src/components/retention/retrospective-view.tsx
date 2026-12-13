@@ -334,7 +334,7 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
                         {data.mostActiveMember.reviewCount}
                       </p>
                       <p className="text-[0.75rem] text-encarte">
-                        média {formatAverageScore(data.mostActiveMember.avgScore).replace('.', ',')}
+                        média {formatAverageScore(data.mostActiveMember.avgScore)}
                       </p>
                     </div>
                   }
@@ -431,7 +431,7 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
                       </p>
                     </div>
                     <p className="shrink-0 text-caption font-semibold tabular-nums text-encarte">
-                      média {formatAverageScore(genre.avgScore).replace('.', ',')}
+                      média {formatAverageScore(genre.avgScore)}
                     </p>
                   </li>
                 ))}

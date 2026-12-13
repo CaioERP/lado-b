@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getUnreadNotificationCount } from '@/lib/data/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,17 @@ function BellIcon() {
 }
 
 export default async function AppShellLayout({ children }: { children: ReactNode }) {
-  const session = await getCurrentSession();
+  // Identity is verified locally (no round-trip), so the profile and the unread count can be
+  // fetched concurrently instead of one after the other.
+  const identity = await getSessionIdentity();
+  if (!identity) {
+    redirect('/login');
+  }
+
+  const [session, unreadNotifications] = await Promise.all([
+    getCurrentSession(),
+    getUnreadNotificationCount(identity.supabase, identity.user.id),
+  ]);
   if (!session) {
     redirect('/login');
   }
@@ -40,7 +51,6 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     redirect('/bem-vindo');
   }
 
-  const unreadNotifications = await getUnreadNotificationCount(session.supabase, session.user.id);
   const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
   const bellAriaLabel =
     unreadNotifications > 0

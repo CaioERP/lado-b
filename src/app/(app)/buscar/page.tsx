@@ -8,12 +8,17 @@ import { List, ListRow } from '@/components/ui/list-row';
 import { searchDeezerAlbums } from '@/lib/catalog/deezer';
 import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
-import { getGroupSearchContext, type GroupSearchContext } from '@/lib/data/groups';
-import { getCurrentSession, getFollowingIdSet } from '@/lib/data/profiles';
+import {
+  getGroupExistingDeezerIds,
+  getGroupRow,
+  type GroupSearchContext,
+} from '@/lib/data/groups';
+import { getFollowingIdSet } from '@/lib/data/profiles';
 import { getRoundPickContext, type RoundPickContext } from '@/lib/data/rounds';
 import { formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { GroupAddAlbumButton } from './group-add-album-button';
 import { RoundPickAlbumButton } from './round-pick-album-button';
 
@@ -64,12 +69,11 @@ function buildSearchHref(
 }
 
 export default async function BuscarPage({ searchParams }: BuscarPageProps) {
-  const session = await getCurrentSession();
+  const [session, params] = await Promise.all([getSessionIdentity(), searchParams]);
   if (!session) {
     redirect('/login?next=/buscar');
   }
 
-  const params = await searchParams;
   const rawTab = firstParam(params.tipo).trim().toLowerCase();
   const rawGroupId = firstParam(params.grupo).trim();
   const rawRoundId = firstParam(params.rodada).trim();
@@ -98,37 +102,54 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let peopleError = false;
 
   if (activeTab === 'albuns') {
-    if (query) {
-      const searchRes = await searchDeezerAlbums(query, 15);
+    // Wave 1: run Deezer search, group lookup, and round-pick validation concurrently.
+    const [searchRes, groupRow, loadedRoundPickContext] = await Promise.all([
+      query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
+      candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
+      candidateGroupId && candidateRoundId
+        ? getRoundPickContext(
+            session.supabase,
+            candidateGroupId,
+            candidateRoundId,
+            session.user.id,
+          )
+        : Promise.resolve(null),
+    ]);
+
+    roundPickContext = loadedRoundPickContext;
+
+    if (searchRes) {
       if (!searchRes.ok) {
         albumErrorMessage = searchRes.message;
       } else {
         albumResults = searchRes.data;
         if (albumResults.length > 0) {
           const deezerIds = albumResults.map((album) => album.deezerId);
-          const [matches, ctx] = await Promise.all([
+          // Wave 2: viewer's reviews and which search results are already in the group.
+          const [matches, existingDeezerIds] = await Promise.all([
             getViewerMatchesByDeezerIds(session.supabase, session.user.id, deezerIds),
-            candidateGroupId
-              ? getGroupSearchContext(session.supabase, candidateGroupId, deezerIds)
-              : Promise.resolve(null),
+            groupRow
+              ? getGroupExistingDeezerIds(session.supabase, groupRow.id, deezerIds)
+              : Promise.resolve(new Set<number>()),
           ]);
           albumMatches = matches;
-          groupContext = ctx;
+          if (groupRow) {
+            groupContext = {
+              id: groupRow.id,
+              name: groupRow.name,
+              existingDeezerIds,
+            };
+          }
         }
       }
     }
 
-    if (candidateGroupId && !groupContext) {
-      groupContext = await getGroupSearchContext(session.supabase, candidateGroupId, []);
-    }
-
-    if (candidateGroupId && candidateRoundId) {
-      roundPickContext = await getRoundPickContext(
-        session.supabase,
-        candidateGroupId,
-        candidateRoundId,
-        session.user.id,
-      );
+    if (groupRow && !groupContext) {
+      groupContext = {
+        id: groupRow.id,
+        name: groupRow.name,
+        existingDeezerIds: new Set<number>(),
+      };
     }
   } else if (query) {
     const { data, error } = await session.supabase.rpc('search_profiles', {

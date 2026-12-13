@@ -71,20 +71,21 @@ Um hub para amigos avaliarem álbuns juntos. Cada pessoa tem um perfil público 
 |---|---|
 | Nome | "Lado B" (provisório) |
 | Plataforma | PWA (Next.js) |
-| Idioma | Só pt-BR |
-| Nota | 0–10, passo 0.5 |
+| Idioma | pt-BR (padrão) + inglês |
+| Nota | 0–10, passo 0.5, exibida com ponto (9.5); continua editável depois da revelação |
 | Review | Global: um por usuário por álbum |
-| Visibilidade | Perfis e reviews públicos para usuários **logados** (sem indexação); grupos privados |
+| Nota por faixa | Opcional, 0–10 passo 0.5, independente da nota do disco; escondida pela regra às cegas como a review |
+| Visibilidade | Perfis e reviews públicos, inclusive para visitantes sem conta (indexáveis); reviews de rodadas às cegas abertas nunca aparecem para visitantes; grupos privados |
 | Seguir | Mão única, sem aprovação |
 | Login | Só Google (magic link quando houver domínio próprio) |
-| Catálogo | Só Deezer; gêneros finos via Last.fm (chave grátis) |
+| Catálogo | Deezer; ano original via MusicBrainz; gêneros finos via Last.fm (chave grátis) |
 | Gêneros no onboarding | Não; perfil de gênero vem só dos álbuns avaliados |
 | Match | Distância centrada + shrinkage (70%) + afinidade de gênero (30%) |
 | Comentários/reações | Escopados por grupo |
 | Às cegas | Regra única no banco, vale em todas as leituras |
 | Limites | 20 membros/grupo, 10 grupos/pessoa |
 | Rodadas | Rodízio, 7 dias, 48h para escolher |
-| Ambiente | 100% local (Docker Desktop + Supabase CLI); deploy só no final |
+| Ambiente | App local contra o Supabase da nuvem; deploy na Vercel só no final |
 | Lançamento | Único, com todas as features |
 
 **Premissas que assumi (fácil de mudar):** temporada dos prêmios = trimestre; polêmica exige no mínimo 3 notas; recomendação = nota ≥ 8.5 de alguém com match ≥ 75%.
@@ -236,6 +237,9 @@ Comentários e reações por grupo, notificações in-app (rodada nova, prazo, r
 Prêmios da temporada, recomendações por match, cards compartilháveis (imagem gerada), retrospectivas (semanal/mensal/anual/até agora, pessoal e de grupo), notificação semanal de segunda. *(Web Push movido para o M8 por exigir app em produção e chaves VAPID.)*
 **Pronto quando:** a retrospectiva do seed mostra dados corretos nos quatro períodos.
 
+### M8a — Pré-lançamento (sem deploy)
+Decidido em 13/12: desempenho (sessão local via JWT, consultas paralelas, telas de carregamento), nota com ponto decimal, ano original via MusicBrainz (com backfill), exportar dados e excluir conta, perfis públicos para visitantes, auditoria de acessibilidade (WCAG AA), avaliação opcional por faixa, interface em inglês, e2e dos fluxos críticos.
+
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
@@ -258,8 +262,8 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 
 - Conectar **Spotify / YouTube Music**: "ouvindo agora" e **scrobble** estilo Last.fm
 - Magic link por e-mail (com domínio próprio)
-- Perfis públicos para visitantes sem conta, indexáveis
-- Mais idiomas · app nativo · fontes de catálogo adicionais (MusicBrainz)
+- ~~Perfis públicos~~, ~~inglês~~ e ~~MusicBrainz~~ foram antecipados para o M8a
+- App nativo: descartado (o PWA basta)
 
 ---
 

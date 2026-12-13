@@ -10,11 +10,12 @@ import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
-import { getCurrentSession } from '@/lib/data/profiles';
+import { getGroupRow } from '@/lib/data/groups';
 import { getRoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { canManageGroup } from '@/lib/domain/group';
-import { formatStdDevPtBr } from '@/lib/domain/match';
+import { formatStdDev } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
   formatPickerTurnHeadline,
@@ -43,23 +44,17 @@ function parseRoundNumber(raw: string): number | null {
 }
 
 export async function generateMetadata({ params }: RoundPageProps): Promise<Metadata> {
-  const { id, number } = await params;
+  const [{ id, number }, session] = await Promise.all([params, getSessionIdentity()]);
   const roundNumber = parseRoundNumber(number);
   if (!isUuid(id) || roundNumber === null) {
     return { title: 'Rodada não encontrada' };
   }
 
-  const session = await getCurrentSession();
   if (!session) {
     return { title: `Rodada ${roundNumber}` };
   }
 
-  const { data: group } = await session.supabase
-    .from('groups')
-    .select('name')
-    .eq('id', id)
-    .maybeSingle();
-
+  const group = await getGroupRow(session.supabase, id);
   if (!group) {
     return { title: 'Rodada não encontrada' };
   }
@@ -70,12 +65,11 @@ export async function generateMetadata({ params }: RoundPageProps): Promise<Meta
 }
 
 export default async function RoundPage({ params }: RoundPageProps) {
-  const session = await getCurrentSession();
+  const [session, { id, number }] = await Promise.all([getSessionIdentity(), params]);
   if (!session) {
     redirect('/login');
   }
 
-  const { id, number } = await params;
   const roundNumber = parseRoundNumber(number);
   if (roundNumber === null) {
     notFound();
@@ -100,7 +94,7 @@ export default async function RoundPage({ params }: RoundPageProps) {
         : 'Encerrada';
 
   const stdDevText =
-    comparison && comparison.ratingCount >= 2 ? formatStdDevPtBr(comparison.stdDev) : null;
+    comparison && comparison.ratingCount >= 2 ? formatStdDev(comparison.stdDev) : null;
 
   // Defense-in-depth: only load social threads and polêmica when the viewer can see scores.
   const [socialByReviewId, roundPolemica] =

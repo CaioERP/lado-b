@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMENT_BODY_MAX_LENGTH,
   formatCommentCountLabel,
-  formatPolemicaSpreadPtBr,
+  formatPolemicaSpread,
   getNotificationTimeGroup,
   getReactionDefinition,
   groupNotificationsByTime,
@@ -57,13 +57,13 @@ describe('comment validation and formatting', () => {
     expect(overResult.ok).toBe(false);
   });
 
-  it('formats comment counts and polêmica spread in pt-BR', () => {
+  it('formats comment counts and polêmica spread', () => {
     expect(formatCommentCountLabel(0)).toBe('0 comentários');
     expect(formatCommentCountLabel(1)).toBe('1 comentário');
     expect(formatCommentCountLabel(4)).toBe('4 comentários');
 
-    expect(formatPolemicaSpreadPtBr(3.0, 9.5)).toBe('as notas vão de 3,0 a 9,5');
-    expect(formatPolemicaSpreadPtBr(3.5, 10)).toBe('as notas vão de 3,5 a 10');
+    expect(formatPolemicaSpread(3.0, 9.5)).toBe('as notas vão de 3.0 a 9.5');
+    expect(formatPolemicaSpread(3.5, 10)).toBe('as notas vão de 3.5 a 10');
   });
 });
 

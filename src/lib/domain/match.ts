@@ -1,4 +1,4 @@
-import { formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
+import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
 
 export type MatchConfidence = 'preliminar' | 'confiavel' | 'solido';
 export type HomeFeedTab = 'tudo' | 'grupos' | 'seguindo';
@@ -54,40 +54,31 @@ export function formatMatchAriaLabel(
 }
 
 /**
- * Formats a non-negative decimal in pt-BR with one decimal place and a comma (e.g. "0,8", "1,2").
- */
-export function formatDecimalPtBr(value: number): string {
-  const safe = Number.isFinite(value) ? Math.abs(value) : 0;
-  const rounded = Math.round(safe * 10) / 10;
-  return (rounded === 0 ? 0 : rounded).toFixed(1).replace('.', ',');
-}
-
-/**
  * Formats the mean absolute rating difference in pt-BR prose:
- * "diferença média de 0,8 ponto" (< 2 uses singular "ponto"; >= 2 uses plural "pontos").
+ * "diferença média de 0.8 ponto" (< 2 uses singular "ponto"; >= 2 uses plural "pontos").
  */
-export function formatMeanAbsDiffPtBr(value: number | null): string | null {
+export function formatMeanAbsDiff(value: number | null): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) {
     return null;
   }
 
   const rounded = Math.round(value * 10) / 10;
   const normalized = rounded === 0 ? 0 : rounded;
-  const formatted = normalized.toFixed(1).replace('.', ',');
+  const formatted = formatDecimal(normalized);
   const unit = normalized < 2 ? 'ponto' : 'pontos';
 
   return `diferença média de ${formatted} ${unit}`;
 }
 
 /**
- * Formats the group score standard deviation in pt-BR prose (e.g. "as notas variam ±1,2").
+ * Formats the group score standard deviation in pt-BR prose (e.g. "as notas variam ±1.2").
  */
-export function formatStdDevPtBr(value: number | null): string | null {
+export function formatStdDev(value: number | null): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) {
     return null;
   }
 
-  return `as notas variam ±${formatDecimalPtBr(value)}`;
+  return `as notas variam ±${formatDecimal(value)}`;
 }
 
 export interface DotPlotInputPoint {
@@ -192,17 +183,17 @@ export function computeDotPlotLayout(
       (a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName, 'pt-BR'),
     );
     const parts = sortedByScoreDesc.map((point) => {
-      const scorePtBr = formatScore(point.score).replace('.', ',');
+      const formattedScore = formatScore(point.score);
       const label = point.isViewer ? `${point.displayName} (você)` : point.displayName;
-      return `${label}: ${scorePtBr}`;
+      return `${label}: ${formattedScore}`;
     });
 
     const headerParts: string[] = [];
     if (mean !== null && Number.isFinite(mean)) {
-      headerParts.push(`Média do grupo ${formatDecimalPtBr(mean)}`);
+      headerParts.push(`Média do grupo ${formatDecimal(mean)}`);
     }
     if (stdDev !== null && Number.isFinite(stdDev) && points.length >= 2) {
-      const stdText = formatStdDevPtBr(stdDev);
+      const stdText = formatStdDev(stdDev);
       if (stdText) {
         headerParts.push(stdText);
       }

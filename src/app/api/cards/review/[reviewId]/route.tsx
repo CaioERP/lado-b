@@ -46,7 +46,7 @@ export async function GET(
   ]);
 
   const isOwn = review.userId === user.id;
-  const formattedScore = formatScore(review.score).replace('.', ',');
+  const formattedScore = formatScore(review.score);
   const scoreFontSize = getReviewCardScoreFontSize(formattedScore);
   const titleText = truncateCardText(review.album.title, 64);
   const artistText = truncateCardText(review.album.artist, 52);

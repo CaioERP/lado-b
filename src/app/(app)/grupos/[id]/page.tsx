@@ -11,12 +11,12 @@ import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
-import { getGroupDetail } from '@/lib/data/groups';
+import { getGroupActivity, getGroupDetail, getGroupRow } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
-import { getCurrentSession } from '@/lib/data/profiles';
 import { getGroupSeasonAwards } from '@/lib/data/retention';
-import { getGroupRoundsOverview } from '@/lib/data/rounds';
+import { advanceGroupRounds, getGroupRoundsOverview } from '@/lib/data/rounds';
 import { getGroupPolemica, getGroupReviewsSocial } from '@/lib/data/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import { formatCommonAlbumsCount, formatConfidenceLabel } from '@/lib/domain/match';
 import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
@@ -61,81 +61,99 @@ function parseTab(raw: string): GroupTab {
 }
 
 export async function generateMetadata({ params }: GroupPageProps): Promise<Metadata> {
-  const { id } = await params;
+  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
   if (!isUuid(id)) {
     return { title: 'Grupo não encontrado' };
   }
 
-  const session = await getCurrentSession();
   if (!session) {
     return { title: 'Grupo' };
   }
 
-  const { data } = await session.supabase
-    .from('groups')
-    .select('name')
-    .eq('id', id)
-    .maybeSingle();
-
-  if (!data) {
+  const group = await getGroupRow(session.supabase, id);
+  if (!group) {
     return { title: 'Grupo não encontrado' };
   }
 
-  return { title: data.name };
+  return { title: group.name };
 }
 
 export default async function GroupPage({ params, searchParams }: GroupPageProps) {
-  const session = await getCurrentSession();
+  const [session, { id }, query] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    searchParams,
+  ]);
   if (!session) {
     redirect('/login');
   }
 
-  const [{ id }, query] = await Promise.all([params, searchParams]);
-
-  // Lazy round advancement runs before loading group data so blind rules & round state are current.
-  if (isUuid(id)) {
-    await session.supabase.rpc('advance_group_rounds', { group_id: id });
-  }
-
-  const detail = await getGroupDetail(session.supabase, id, session.user.id);
-
-  if (!detail) {
+  if (!isUuid(id)) {
     notFound();
   }
 
   const activeTab = parseTab(firstParam(query.aba));
   const selectedSeason = parseSeasonKey(query.temporada);
-  const availableSeasons = listAvailableSeasons(detail.group.createdAt);
   const justCreated = firstParam(query.criado) === '1';
+
+  // Wave 1: lazy round advancement (only creates/updates awaiting_pick rounds) runs alongside
+  // group detail (without activity), group polêmica, and tab-specific read queries.
+  const [, detail, groupPolemica, matchRanking, seasonAwards] = await Promise.all([
+    advanceGroupRounds(session.supabase, id),
+    getGroupDetail(session.supabase, id, session.user.id, { includeActivity: false }),
+    getGroupPolemica(session.supabase, id),
+    activeTab === 'match'
+      ? getGroupMatchRanking(session.supabase, id)
+      : Promise.resolve([]),
+    activeTab === 'premios'
+      ? getGroupSeasonAwards(session.supabase, id, selectedSeason)
+      : Promise.resolve([]),
+  ]);
+
+  if (!detail) {
+    notFound();
+  }
+
+  const availableSeasons = listAvailableSeasons(detail.group.createdAt);
   const canManage = canManageGroup(detail.viewerRole);
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
 
-  const [roundsOverview, matchRanking, groupPolemica, activitySocial, seasonAwards] =
-    await Promise.all([
-      getGroupRoundsOverview(
-        session.supabase,
-        detail.group.id,
-        session.user.id,
-        detail.group.roundsEnabled,
-        detail.members.map((m) => m.userId),
-      ),
-      activeTab === 'match'
-        ? getGroupMatchRanking(session.supabase, detail.group.id)
-        : Promise.resolve([]),
-      getGroupPolemica(session.supabase, detail.group.id),
-      activeTab === 'atividade' && detail.activity.length > 0
-        ? getGroupReviewsSocial(
-            session.supabase,
-            detail.group.id,
-            detail.activity.map((item) => item.id),
-            session.user.id,
-          )
-        : Promise.resolve<Record<string, ReviewSocialData>>({}),
-      activeTab === 'premios'
-        ? getGroupSeasonAwards(session.supabase, detail.group.id, selectedSeason)
-        : Promise.resolve([]),
-    ]);
+  const memberIds = detail.members.map((m) => m.userId);
+  const albumIds = detail.albums.map((a) => a.albumId);
+
+  // Wave 2 + 3: rounds overview (already advanced in Wave 1) and, only on `atividade`,
+  // group activity followed by its social threads run concurrently.
+  const [roundsOverview, activityBundle] = await Promise.all([
+    getGroupRoundsOverview(
+      session.supabase,
+      detail.group.id,
+      session.user.id,
+      detail.group.roundsEnabled,
+      memberIds,
+      { skipAdvance: true },
+    ),
+    activeTab === 'atividade'
+      ? (async () => {
+          const activity = await getGroupActivity(session.supabase, albumIds, memberIds);
+          const activitySocial =
+            activity.length > 0
+              ? await getGroupReviewsSocial(
+                  session.supabase,
+                  detail.group.id,
+                  activity.map((item) => item.id),
+                  session.user.id,
+                )
+              : ({} as Record<string, ReviewSocialData>);
+          return { activity, activitySocial };
+        })()
+      : Promise.resolve({
+          activity: detail.activity,
+          activitySocial: {} as Record<string, ReviewSocialData>,
+        }),
+  ]);
+
+  const { activity, activitySocial } = activityBundle;
 
   const viewerPairs = matchRanking.filter(
     (pair) => pair.userA.id === session.user.id || pair.userB.id === session.user.id,
@@ -609,14 +627,14 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
         </section>
       ) : activeTab === 'atividade' ? (
         <section aria-label="Atividade do grupo" className="space-y-3">
-          {detail.activity.length === 0 ? (
+          {activity.length === 0 ? (
             <p className="max-w-[54ch] py-6 text-body text-encarte">
               Nenhuma avaliação nos discos do grupo ainda. Quando os membros avaliarem os discos da
               lista, as notas aparecem aqui.
             </p>
           ) : (
             <List aria-label="Avaliações recentes do grupo">
-              {detail.activity.map((item) => {
+              {activity.map((item) => {
                 const isOwn = item.author.id === session.user.id;
                 return (
                   <li key={item.id} className="space-y-2.5 py-4">

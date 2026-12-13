@@ -1,5 +1,6 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
+import { getSessionIdentity, type SessionUser } from '@/lib/supabase/server';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
 export type ProfileRow = Tables<'profiles'>;
@@ -15,29 +16,21 @@ export interface ProfileSummary {
 
 export interface CurrentSessionContext {
   supabase: SupabaseClient<Database>;
-  user: User;
+  user: SessionUser;
   profile: ProfileRow | null;
 }
 
-export async function getCurrentSession(): Promise<CurrentSessionContext | null> {
-  const supabase = await createClient();
-  if (!supabase) {
+/**
+ * Signed-in user plus their profile row. Memoized per request (layout and page share it); the
+ * identity check is local JWT verification (see getSessionIdentity).
+ */
+export const getCurrentSession = cache(async (): Promise<CurrentSessionContext | null> => {
+  const identity = await getSessionIdentity();
+  if (!identity) {
     return null;
   }
 
-  let user: User | null = null;
-  try {
-    const { data, error } = await supabase.auth.getUser();
-    if (!error) {
-      user = data.user;
-    }
-  } catch {
-    user = null;
-  }
-
-  if (!user) {
-    return null;
-  }
+  const { supabase, user } = identity;
 
   let profile: ProfileRow | null = null;
   try {
@@ -52,7 +45,7 @@ export async function getCurrentSession(): Promise<CurrentSessionContext | null>
   }
 
   return { supabase, user, profile };
-}
+});
 
 export async function getProfileByUsername(
   supabase: SupabaseClient<Database>,
@@ -197,7 +190,7 @@ export async function getFollowingOfProfile(
   return people;
 }
 
-export function resolveFallbackDisplayName(user: User, profile: ProfileRow | null): string {
+export function resolveFallbackDisplayName(user: SessionUser, profile: ProfileRow | null): string {
   const profileName = profile?.display_name?.trim();
   if (profileName) {
     return profileName;

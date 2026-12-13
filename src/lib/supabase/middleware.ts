@@ -101,12 +101,14 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     },
   });
 
-  let user = null;
+  let user: { id: string } | null = null;
 
   try {
-    const { data, error } = await supabase.auth.getUser();
-    if (!error) {
-      user = data.user;
+    // getClaims() verifies the JWT locally against the cached ES256 JWKS (no Auth round-trip,
+    // unlike getUser()) and refreshes the session cookies when the access token is near expiry.
+    const { data, error } = await supabase.auth.getClaims();
+    if (!error && data?.claims?.sub) {
+      user = { id: data.claims.sub };
     }
   } catch {
     // Treat unreachable Supabase as logged out so the app never crashes on network errors.
@@ -129,7 +131,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirectWithCookies(destination, response);
   }
 
-  if (user && (!publicRoute || pathname.startsWith('/convite/'))) {
+  // Onboarding (no @username yet) is enforced by the (app) layout and /bem-vindo itself, so the
+  // profile lookup only runs here for invite links, which live outside the app layout.
+  if (user && pathname.startsWith('/convite/')) {
     try {
       const { data: profile, error } = await supabase
         .from('profiles')

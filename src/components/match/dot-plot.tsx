@@ -1,9 +1,8 @@
 import {
   computeDotPlotLayout,
-  formatDecimalPtBr,
   type DotPlotInputPoint,
 } from '@/lib/domain/match';
-import { formatScore } from '@/lib/domain/score';
+import { formatDecimal, formatScore } from '@/lib/domain/score';
 import { getInitials } from '@/lib/ui/avatar';
 
 export interface DotPlotProps {
@@ -33,7 +32,7 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
         {layout.points.map((point) => (
           <li key={point.id}>
             {point.isViewer ? `${point.displayName} (você)` : point.displayName}: nota{' '}
-            {formatScore(point.score).replace('.', ',')} de 10
+            {formatScore(point.score)} de 10
           </li>
         ))}
       </ul>
@@ -60,7 +59,7 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
               style={{ left: `${layout.meanPercent}%` }}
             >
               <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[0.6875rem] font-semibold tabular-nums text-contraponto">
-                média {formatDecimalPtBr(mean)}
+                média {formatDecimal(mean)}
               </span>
             </div>
           ) : null}
@@ -69,7 +68,7 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
           {layout.points.map((point) => {
             const bottomPx = 10 + point.stackIndex * DOT_STEP_PX;
             const initials = getInitials(point.displayName);
-            const scoreLabel = formatScore(point.score).replace('.', ',');
+            const scoreLabel = formatScore(point.score);
             const tooltip = point.isViewer
               ? `${point.displayName} (você): ${scoreLabel}`
               : `${point.displayName}: ${scoreLabel}`;

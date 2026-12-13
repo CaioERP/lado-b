@@ -4,11 +4,11 @@ import { notFound, redirect } from 'next/navigation';
 import { Avatar } from '@/components/ui/avatar';
 import { List, ListRow } from '@/components/ui/list-row';
 import {
-  getCurrentSession,
   getFollowersOfProfile,
   getFollowingIdSet,
   getProfileByUsername,
 } from '@/lib/data/profiles';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,12 +22,11 @@ export async function generateMetadata({ params }: FollowersPageProps): Promise<
 }
 
 export default async function FollowersPage({ params }: FollowersPageProps) {
-  const session = await getCurrentSession();
+  const [session, { username }] = await Promise.all([getSessionIdentity(), params]);
   if (!session) {
     redirect('/login');
   }
 
-  const { username } = await params;
   const profile = await getProfileByUsername(session.supabase, username);
   if (!profile || !profile.username) {
     notFound();

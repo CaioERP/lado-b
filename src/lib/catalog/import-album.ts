@@ -53,24 +53,16 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     };
   }
 
-  // Fast path: already imported with tracks (or trackless album).
+  // Fast path: already imported with at least one track (or trackless album) in a single query.
   const { data: existingAlbum } = await admin
     .from('albums')
-    .select('id, track_count')
+    .select('id, track_count, tracks!tracks_album_id_fkey(id)')
     .eq('deezer_id', deezerId)
+    .limit(1, { referencedTable: 'tracks' })
     .maybeSingle();
 
   if (existingAlbum) {
-    if (existingAlbum.track_count === 0) {
-      return { ok: true, albumId: existingAlbum.id, imported: false };
-    }
-
-    const { count: existingTrackCount } = await admin
-      .from('tracks')
-      .select('id', { count: 'exact', head: true })
-      .eq('album_id', existingAlbum.id);
-
-    if ((existingTrackCount ?? 0) > 0) {
+    if (existingAlbum.track_count === 0 || (existingAlbum.tracks?.length ?? 0) > 0) {
       return { ok: true, albumId: existingAlbum.id, imported: false };
     }
   }
@@ -85,6 +77,10 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
   }
 
   const bundle = deezerResult.data;
+
+  // Start optional Last.fm genre lookup in parallel with the album upsert so external HTTP I/O
+  // overlaps with database writes.
+  const curatedGenresPromise = fetchLastfmCuratedGenres(bundle.artist, bundle.title);
 
   // Upsert album (safe under concurrency via unique deezer_id).
   const { data: upsertedAlbum, error: albumError } = await admin
@@ -114,111 +110,115 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
 
   const albumId = upsertedAlbum.id;
 
-  // Upsert tracks idempotently.
-  if (bundle.tracks.length > 0) {
-    const trackRows = bundle.tracks.map((track) => ({
-      album_id: albumId,
-      disc_number: track.discNumber,
-      position: track.position,
-      title: track.title,
-      duration_s: track.durationS,
-    }));
+  // Run tracks upsert and genre enrichment/upserts concurrently; both only depend on `albumId`.
+  const tracksPromise =
+    bundle.tracks.length > 0
+      ? admin.from('tracks').upsert(
+          bundle.tracks.map((track) => ({
+            album_id: albumId,
+            disc_number: track.discNumber,
+            position: track.position,
+            title: track.title,
+            duration_s: track.durationS,
+          })),
+          {
+            onConflict: 'album_id,disc_number,position',
+          },
+        )
+      : Promise.resolve({ error: null });
 
-    const { error: tracksError } = await admin.from('tracks').upsert(trackRows, {
-      onConflict: 'album_id,disc_number,position',
-    });
+  const genresPromise = (async () => {
+    const curatedGenres = await curatedGenresPromise;
 
-    if (tracksError) {
-      return {
-        ok: false,
-        reason: 'upstream_error',
-        message: 'Não foi possível importar as faixas deste disco agora. Tente novamente.',
-      };
+    // 1) Broad genres (from Deezer + parent genres required by curated Last.fm tags).
+    const broadMap = new Map<string, { slug: string; name: string; source: 'deezer' | 'curated' }>();
+    for (const genre of bundle.genres) {
+      broadMap.set(genre.slug, { slug: genre.slug, name: genre.name, source: 'deezer' });
     }
-  }
-
-  // Upsert broad Deezer genres + optional curated fine genres from Last.fm.
-  const curatedGenres = await fetchLastfmCuratedGenres(bundle.artist, bundle.title);
-
-  // 1) Broad genres (from Deezer + parent genres required by curated Last.fm tags).
-  const broadMap = new Map<string, { slug: string; name: string; source: 'deezer' | 'curated' }>();
-  for (const genre of bundle.genres) {
-    broadMap.set(genre.slug, { slug: genre.slug, name: genre.name, source: 'deezer' });
-  }
-  for (const fine of curatedGenres) {
-    if (!broadMap.has(fine.parentSlug)) {
-      broadMap.set(fine.parentSlug, {
-        slug: fine.parentSlug,
-        name: fine.parentName,
-        source: 'curated',
-      });
-    }
-  }
-
-  const broadIdBySlug = new Map<string, string>();
-  if (broadMap.size > 0) {
-    const { data: upsertedBroad } = await admin
-      .from('genres')
-      .upsert(
-        Array.from(broadMap.values()).map((g) => ({
-          slug: g.slug,
-          name: g.name,
-          source: g.source,
-        })),
-        { onConflict: 'slug' },
-      )
-      .select('id, slug');
-
-    for (const row of upsertedBroad ?? []) {
-      broadIdBySlug.set(row.slug, row.id);
-    }
-  }
-
-  // 2) Curated fine genres linked to their broad parent.
-  const fineIdBySlug = new Map<string, string>();
-  if (curatedGenres.length > 0) {
-    const fineRows = curatedGenres
-      .filter((fine) => fine.slug !== fine.parentSlug)
-      .map((fine) => ({
-        slug: fine.slug,
-        name: fine.name,
-        parent_id: broadIdBySlug.get(fine.parentSlug) ?? null,
-        source: 'curated',
-      }));
-
-    if (fineRows.length > 0) {
-      const { data: upsertedFine } = await admin
-        .from('genres')
-        .upsert(fineRows, { onConflict: 'slug' })
-        .select('id, slug');
-
-      for (const row of upsertedFine ?? []) {
-        fineIdBySlug.set(row.slug, row.id);
+    for (const fine of curatedGenres) {
+      if (!broadMap.has(fine.parentSlug)) {
+        broadMap.set(fine.parentSlug, {
+          slug: fine.parentSlug,
+          name: fine.parentName,
+          source: 'curated',
+        });
       }
     }
-  }
 
-  // 3) Link album_genres (weight 0.50 for broad Deezer genres, 1.00 for curated fine genres).
-  const albumGenreRows = new Map<string, { album_id: string; genre_id: string; weight: number }>();
+    const broadIdBySlug = new Map<string, string>();
+    if (broadMap.size > 0) {
+      const { data: upsertedBroad } = await admin
+        .from('genres')
+        .upsert(
+          Array.from(broadMap.values()).map((g) => ({
+            slug: g.slug,
+            name: g.name,
+            source: g.source,
+          })),
+          { onConflict: 'slug' },
+        )
+        .select('id, slug');
 
-  for (const genre of bundle.genres) {
-    const genreId = broadIdBySlug.get(genre.slug);
-    if (genreId) {
-      albumGenreRows.set(genreId, { album_id: albumId, genre_id: genreId, weight: 0.5 });
+      for (const row of upsertedBroad ?? []) {
+        broadIdBySlug.set(row.slug, row.id);
+      }
     }
-  }
 
-  for (const fine of curatedGenres) {
-    const genreId = fineIdBySlug.get(fine.slug) ?? broadIdBySlug.get(fine.slug);
-    if (genreId) {
-      albumGenreRows.set(genreId, { album_id: albumId, genre_id: genreId, weight: 1.0 });
+    // 2) Curated fine genres linked to their broad parent.
+    const fineIdBySlug = new Map<string, string>();
+    if (curatedGenres.length > 0) {
+      const fineRows = curatedGenres
+        .filter((fine) => fine.slug !== fine.parentSlug)
+        .map((fine) => ({
+          slug: fine.slug,
+          name: fine.name,
+          parent_id: broadIdBySlug.get(fine.parentSlug) ?? null,
+          source: 'curated',
+        }));
+
+      if (fineRows.length > 0) {
+        const { data: upsertedFine } = await admin
+          .from('genres')
+          .upsert(fineRows, { onConflict: 'slug' })
+          .select('id, slug');
+
+        for (const row of upsertedFine ?? []) {
+          fineIdBySlug.set(row.slug, row.id);
+        }
+      }
     }
-  }
 
-  if (albumGenreRows.size > 0) {
-    await admin.from('album_genres').upsert(Array.from(albumGenreRows.values()), {
-      onConflict: 'album_id,genre_id',
-    });
+    // 3) Link album_genres (weight 0.50 for broad Deezer genres, 1.00 for curated fine genres).
+    const albumGenreRows = new Map<string, { album_id: string; genre_id: string; weight: number }>();
+
+    for (const genre of bundle.genres) {
+      const genreId = broadIdBySlug.get(genre.slug);
+      if (genreId) {
+        albumGenreRows.set(genreId, { album_id: albumId, genre_id: genreId, weight: 0.5 });
+      }
+    }
+
+    for (const fine of curatedGenres) {
+      const genreId = fineIdBySlug.get(fine.slug) ?? broadIdBySlug.get(fine.slug);
+      if (genreId) {
+        albumGenreRows.set(genreId, { album_id: albumId, genre_id: genreId, weight: 1.0 });
+      }
+    }
+
+    if (albumGenreRows.size > 0) {
+      await admin.from('album_genres').upsert(Array.from(albumGenreRows.values()), {
+        onConflict: 'album_id,genre_id',
+      });
+    }
+  })();
+
+  const [tracksResult] = await Promise.all([tracksPromise, genresPromise]);
+  if (tracksResult.error) {
+    return {
+      ok: false,
+      reason: 'upstream_error',
+      message: 'Não foi possível importar as faixas deste disco agora. Tente novamente.',
+    };
   }
 
   return { ok: true, albumId, imported: true };

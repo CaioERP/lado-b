@@ -116,21 +116,21 @@ describe('season awards labels, explanations, and metrics', () => {
     expect(isValidAwardKey('invalido')).toBe(false);
   });
 
-  it('formats award metrics cleanly in pt-BR', () => {
-    expect(formatAwardMetric('mao_aberta', 9.25, 6)).toBe('média 9,3 em 6 discos');
-    expect(formatAwardMetric('ouvido_exigente', 6.4, 5)).toBe('média 6,4 em 5 discos');
-    expect(formatAwardMetric('do_contra', 2.15, 4)).toBe('±2,2 pts da média em 4 discos');
+  it('formats award metrics cleanly', () => {
+    expect(formatAwardMetric('mao_aberta', 9.25, 6)).toBe('média 9.3 em 6 discos');
+    expect(formatAwardMetric('ouvido_exigente', 6.4, 5)).toBe('média 6.4 em 5 discos');
+    expect(formatAwardMetric('do_contra', 2.15, 4)).toBe('±2.2 pts da média em 4 discos');
     expect(formatAwardMetric('mais_pontual', 0.5, 3)).toBe('30 min após abrir (3 rodadas)');
     expect(formatAwardMetric('mais_pontual', 4, 4)).toBe('4h após abrir (4 rodadas)');
-    expect(formatAwardMetric('mais_pontual', 60, 2)).toBe('2,5 dias após abrir (2 rodadas)');
-    expect(formatAwardMetric('profeta', 9.5, 1)).toBe('média 9,5 em 1 rodada');
+    expect(formatAwardMetric('mais_pontual', 60, 2)).toBe('2.5 dias após abrir (2 rodadas)');
+    expect(formatAwardMetric('profeta', 9.5, 1)).toBe('média 9.5 em 1 rodada');
     expect(formatAwardMetric('maratonista', 7, 7)).toBe('7 discos avaliados');
   });
 });
 
 describe('recommendations and shareable card layout helpers', () => {
-  it('formats recommendation bylines in pt-BR', () => {
-    expect(formatRecommendationByline('Nina', 91.4, 9.5)).toBe('Nina · 91% de match · deu 9,5');
+  it('formats recommendation bylines', () => {
+    expect(formatRecommendationByline('Nina', 91.4, 9.5)).toBe('Nina · 91% de match · deu 9.5');
     expect(formatRecommendationByline('Theo', 78.6, 10)).toBe('Theo · 79% de match · deu 10');
   });
 
@@ -146,7 +146,7 @@ describe('recommendations and shareable card layout helpers', () => {
     expect(getCardTitleFontSize('Blonde')).toBeGreaterThan(
       getCardTitleFontSize('Tropicália Ou Panis Et Circensis — Edição Especial de Luxo'),
     );
-    expect(getReviewCardScoreFontSize('10')).toBeGreaterThan(getReviewCardScoreFontSize('9,5'));
+    expect(getReviewCardScoreFontSize('10')).toBeGreaterThan(getReviewCardScoreFontSize('9.5'));
 
     expect(buildCardDownloadFilename('review', 'Tropicália Ou Panis')).toBe(
       'lado-b-review-tropicalia-ou-panis.png',

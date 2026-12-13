@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/data/albums';
+import { getGroupRow } from '@/lib/data/groups';
 import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/data/match';
 import { parseGroupRole, type GroupRole } from '@/lib/domain/group';
 import {
@@ -160,7 +161,8 @@ export async function getRoundProgress(
 }
 
 /**
- * Advances the group's rounds lazily and loads the featured round block + full round history.
+ * Advances the group's rounds lazily (unless already advanced in the current request)
+ * and loads the featured round block + full round history.
  */
 export async function getGroupRoundsOverview(
   supabase: SupabaseClient<Database>,
@@ -168,6 +170,7 @@ export async function getGroupRoundsOverview(
   viewerId: string,
   roundsEnabled: boolean,
   memberIds: readonly string[],
+  options?: { skipAdvance?: boolean },
 ): Promise<GroupRoundsOverview> {
   if (!isUuid(groupId)) {
     return {
@@ -180,7 +183,9 @@ export async function getGroupRoundsOverview(
     };
   }
 
-  await advanceGroupRounds(supabase, groupId);
+  if (!options?.skipAdvance) {
+    await advanceGroupRounds(supabase, groupId);
+  }
 
   const { data: rows, error } = await supabase
     .from('rounds')
@@ -245,7 +250,8 @@ export async function getGroupRoundsOverview(
     };
   });
 
-  // Compute visible averages for closed rounds in a single batched query (reviews RLS applies).
+  // Compute visible averages for closed rounds (reviews RLS applies) and featured open-round
+  // participation progress concurrently — they do not depend on each other.
   const closedAlbumIds = Array.from(
     new Set(
       baseRounds
@@ -253,16 +259,24 @@ export async function getGroupRoundsOverview(
         .map((r) => r.album!.id),
     ),
   );
+  const featuredRound = baseRounds[0] ?? null;
 
-  if (closedAlbumIds.length > 0 && memberIds.length > 0) {
-    const { data: reviewRows } = await supabase
-      .from('reviews')
-      .select('album_id, score')
-      .in('album_id', closedAlbumIds)
-      .in('user_id', [...memberIds]);
+  const [closedReviewsRes, featuredProgress] = await Promise.all([
+    closedAlbumIds.length > 0 && memberIds.length > 0
+      ? supabase
+          .from('reviews')
+          .select('album_id, score')
+          .in('album_id', closedAlbumIds)
+          .in('user_id', [...memberIds])
+      : Promise.resolve({ data: null }),
+    featuredRound && featuredRound.state === 'open'
+      ? getRoundProgress(supabase, featuredRound.id)
+      : Promise.resolve<RoundProgressMember[]>([]),
+  ]);
 
+  if (closedReviewsRes.data) {
     const aggByAlbumId = new Map<string, { sum: number; count: number }>();
-    for (const rev of reviewRows ?? []) {
+    for (const rev of closedReviewsRes.data) {
       const current = aggByAlbumId.get(rev.album_id) ?? { sum: 0, count: 0 };
       current.sum += Number(rev.score);
       current.count += 1;
@@ -280,16 +294,10 @@ export async function getGroupRoundsOverview(
     }
   }
 
-  const featuredRound = baseRounds[0] ?? null;
-  let featuredProgress: RoundProgressMember[] = [];
-  let viewerHasReviewedFeatured = false;
-
-  if (featuredRound && featuredRound.state === 'open') {
-    featuredProgress = await getRoundProgress(supabase, featuredRound.id);
-    viewerHasReviewedFeatured = featuredProgress.some(
-      (member) => member.userId === viewerId && member.hasReviewed,
-    );
-  }
+  const viewerHasReviewedFeatured =
+    featuredRound !== null &&
+    featuredRound.state === 'open' &&
+    featuredProgress.some((member) => member.userId === viewerId && member.hasReviewed);
 
   const openRound = baseRounds.find((r) => r.state === 'open' && r.album !== null) ?? null;
 
@@ -318,22 +326,11 @@ export async function getRoundPageData(
     return null;
   }
 
-  await advanceGroupRounds(supabase, groupId);
-
-  const [groupRes, roundRes, memberRes] = await Promise.all([
-    supabase
-      .from('groups')
-      .select('id, name, rounds_enabled, round_duration_days, picker_timeout_hours')
-      .eq('id', groupId)
-      .maybeSingle(),
-    supabase
-      .from('rounds')
-      .select(
-        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
-      )
-      .eq('group_id', groupId)
-      .eq('number', roundNumber)
-      .maybeSingle(),
+  // `advance_group_rounds` never modifies `groups` or `group_members`, so those reads run in
+  // parallel with lazy advancement; `rounds` waits until advancement settles.
+  const [, group, memberRes] = await Promise.all([
+    advanceGroupRounds(supabase, groupId),
+    getGroupRow(supabase, groupId),
     supabase
       .from('group_members')
       .select('role')
@@ -342,7 +339,20 @@ export async function getRoundPageData(
       .maybeSingle(),
   ]);
 
-  if (groupRes.error || !groupRes.data || roundRes.error || !roundRes.data || !memberRes.data) {
+  if (!group || !memberRes.data) {
+    return null;
+  }
+
+  const roundRes = await supabase
+    .from('rounds')
+    .select(
+      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+    )
+    .eq('group_id', groupId)
+    .eq('number', roundNumber)
+    .maybeSingle();
+
+  if (roundRes.error || !roundRes.data) {
     return null;
   }
 
@@ -356,27 +366,47 @@ export async function getRoundPageData(
     closesAt: row.closes_at,
   });
 
-  const progress = await getRoundProgress(supabase, row.id);
-  const viewerHasReviewed = progress.some(
-    (member) => member.userId === viewerId && member.hasReviewed,
-  );
+  let progress: RoundProgressMember[];
+  let viewerHasReviewed: boolean;
+  let canSeeScores: boolean;
+  let comparison: AlbumGroupComparisonData | null;
 
-  // Defense-in-depth: never even query scores while the round is blind for this viewer.
-  const canSeeScores =
-    row.album !== null && (state === 'closed' || (state === 'open' && viewerHasReviewed));
+  if (state === 'closed' && row.album !== null) {
+    // Closed rounds are always revealed, so progress and comparison can load concurrently.
+    const [loadedProgress, loadedComparison] = await Promise.all([
+      getRoundProgress(supabase, row.id),
+      getAlbumGroupComparison(supabase, row.album.id, groupId),
+    ]);
+    progress = loadedProgress;
+    viewerHasReviewed = progress.some(
+      (member) => member.userId === viewerId && member.hasReviewed,
+    );
+    canSeeScores = true;
+    comparison =
+      loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
+        ? { ...loadedComparison, memberCount: progress.length }
+        : loadedComparison;
+  } else {
+    progress = await getRoundProgress(supabase, row.id);
+    viewerHasReviewed = progress.some(
+      (member) => member.userId === viewerId && member.hasReviewed,
+    );
 
-  const comparison =
-    canSeeScores && row.album
-      ? await getAlbumGroupComparison(supabase, row.album.id, groupId, progress.length)
-      : null;
+    // Defense-in-depth: never even query scores while an open round is blind for this viewer.
+    canSeeScores = row.album !== null && state === 'open' && viewerHasReviewed;
+    comparison =
+      canSeeScores && row.album
+        ? await getAlbumGroupComparison(supabase, row.album.id, groupId, progress.length)
+        : null;
+  }
 
   return {
     group: {
-      id: groupRes.data.id,
-      name: groupRes.data.name,
-      roundsEnabled: groupRes.data.rounds_enabled,
-      roundDurationDays: groupRes.data.round_duration_days,
-      pickerTimeoutHours: groupRes.data.picker_timeout_hours,
+      id: group.id,
+      name: group.name,
+      roundsEnabled: group.rounds_enabled,
+      roundDurationDays: group.round_duration_days,
+      pickerTimeoutHours: group.picker_timeout_hours,
     },
     viewerRole,
     round: {

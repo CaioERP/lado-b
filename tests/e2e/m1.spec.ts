@@ -148,8 +148,12 @@ test.describe.serial('M1 authenticated profile and follow flows (Nina)', () => {
   test('unknown username returns 404 page', async ({ page }) => {
     await devLoginAsNina(page);
 
-    const response = await page.goto('/u/usuario_que_nao_existe_999');
-    expect(response?.status()).toBe(404);
+    // These routes have a loading.tsx, so the response starts streaming (status 200) before the
+    // page calls notFound(); Next 16 then renders the not-found UI with a robots "noindex" tag
+    // (documented in node_modules/next/dist/docs/.../loading.md "Status codes"). Assert that
+    // instead of the HTTP status.
+    await page.goto('/u/usuario_que_nao_existe_999');
     await expect(page.getByRole('heading', { name: 'Perfil não encontrado' })).toBeVisible();
+    await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
   });
 });

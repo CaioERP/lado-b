@@ -77,9 +77,9 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
 
       // SECURITY ASSERTION: hidden scores and review bodies must NOT exist anywhere in the HTML!
       const blindHtml = await page.content();
-      expect(blindHtml).not.toContain('Nota 9,5 de 10');
-      expect(blindHtml).not.toContain('Nota 8,5 de 10');
-      expect(blindHtml).not.toContain('Nota 9,0 de 10');
+      expect(blindHtml).not.toContain('Nota 9.5 de 10');
+      expect(blindHtml).not.toContain('Nota 8.5 de 10');
+      expect(blindHtml).not.toContain('Nota 9.0 de 10');
       expect(blindHtml).not.toContain('Sol em forma de disco');
       expect(blindHtml).not.toContain('Alegria pura e guitarra afiada');
       expect(blindHtml).not.toContain('Energia solar do primeiro ao último acorde');
@@ -91,7 +91,7 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
 
       // Publish Você's rating (8.5)
-      await page.getByRole('button', { name: 'Aumentar nota em 0,5' }).click();
+      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
       await page.getByRole('button', { name: 'Publicar nota' }).click();
       publishedReview = true;
 

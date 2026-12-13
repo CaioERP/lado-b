@@ -7,14 +7,14 @@ import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
-import { getAlbumPageData, isUuid } from '@/lib/data/albums';
+import { getAlbumPageData, getAlbumRow, isUuid } from '@/lib/data/albums';
 import { getViewerGroupsForAlbum } from '@/lib/data/groups';
-import { getAlbumGroupComparison } from '@/lib/data/match';
-import { getCurrentSession } from '@/lib/data/profiles';
+import { buildAlbumGroupComparisonFromReviews } from '@/lib/data/match';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
 import { getGroupReviewsSocial } from '@/lib/data/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { canManageGroup } from '@/lib/domain/group';
-import { formatStdDevPtBr } from '@/lib/domain/match';
+import { formatStdDev } from '@/lib/domain/match';
 import { formatReviewDatePtBr, formatTrackDuration } from '@/lib/domain/review';
 import { REACTION_KINDS } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
@@ -36,22 +36,16 @@ function firstParam(value: string | string[] | undefined): string {
 }
 
 export async function generateMetadata({ params }: AlbumPageProps): Promise<Metadata> {
-  const { id } = await params;
+  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
   if (!isUuid(id)) {
     return { title: 'Disco não encontrado' };
   }
 
-  const session = await getCurrentSession();
   if (!session) {
     return { title: 'Disco' };
   }
 
-  const { data: album } = await session.supabase
-    .from('albums')
-    .select('title, artist')
-    .eq('id', id)
-    .maybeSingle();
-
+  const album = await getAlbumRow(session.supabase, id);
   if (!album) {
     return { title: 'Disco não encontrado' };
   }
@@ -62,12 +56,15 @@ export async function generateMetadata({ params }: AlbumPageProps): Promise<Meta
 }
 
 export default async function AlbumPage({ params, searchParams }: AlbumPageProps) {
-  const session = await getCurrentSession();
+  const [session, { id }, query] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    searchParams,
+  ]);
   if (!session) {
     redirect('/login');
   }
 
-  const [{ id }, query] = await Promise.all([params, searchParams]);
   const [pageData, viewerGroups, openRounds] = await Promise.all([
     getAlbumPageData(session.supabase, id, session.user.id),
     getViewerGroupsForAlbum(session.supabase, session.user.id, id),
@@ -81,13 +78,8 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   const { album, tracks, genres, stats, viewerReview, otherReviews, inQueue, pinnedPosition } =
     pageData;
 
-  const reviewerIdSet = new Set<string>();
-  if (viewerReview) {
-    reviewerIdSet.add(viewerReview.userId);
-  }
-  for (const rev of otherReviews) {
-    reviewerIdSet.add(rev.userId);
-  }
+  const allVisibleReviews = viewerReview ? [viewerReview, ...otherReviews] : otherReviews;
+  const reviewerIdSet = new Set<string>(allVisibleReviews.map((rev) => rev.userId));
 
   // Show group comparison for viewer groups that either contain this album or have members who rated it.
   const comparisonGroups = [...viewerGroups]
@@ -106,12 +98,13 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   const selectedGroup =
     comparisonGroups.find((group) => group.id === requestedGroupId) ?? comparisonGroups[0] ?? null;
 
+  // Derived from the already-loaded RLS-filtered reviews + group membership (avoids an extra RT).
   const groupComparison = selectedGroup
-    ? await getAlbumGroupComparison(
-        session.supabase,
-        album.id,
+    ? buildAlbumGroupComparisonFromReviews(
         selectedGroup.id,
+        selectedGroup.memberIds,
         selectedGroup.memberCount,
+        allVisibleReviews,
       )
     : null;
 
@@ -135,7 +128,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
 
   const groupStdDevText =
     groupComparison && groupComparison.ratingCount >= 2
-      ? formatStdDevPtBr(groupComparison.stdDev)
+      ? formatStdDev(groupComparison.stdDev)
       : null;
 
   const streaming = buildStreamingLinks({

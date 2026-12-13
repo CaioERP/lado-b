@@ -278,12 +278,12 @@ export function ReviewComposer({
               <Button
                 type="button"
                 variant="secondary"
-                aria-label="Diminuir nota em 0,5"
+                aria-label="Diminuir nota em 0.5"
                 disabled={score <= MIN_SCORE}
                 onClick={() => setScore((prev) => stepScore(prev, -1))}
                 className="shrink-0 px-3 tabular-nums"
               >
-                −0,5
+                −0.5
               </Button>
 
               <div className="flex min-h-11 min-w-0 flex-1 items-center">
@@ -308,12 +308,12 @@ export function ReviewComposer({
               <Button
                 type="button"
                 variant="secondary"
-                aria-label="Aumentar nota em 0,5"
+                aria-label="Aumentar nota em 0.5"
                 disabled={score >= MAX_SCORE}
                 onClick={() => setScore((prev) => stepScore(prev, 1))}
                 className="shrink-0 px-3 tabular-nums"
               >
-                +0,5
+                +0.5
               </Button>
             </div>
           </div>

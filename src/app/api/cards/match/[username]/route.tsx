@@ -6,11 +6,10 @@ import { getProfileByUsername } from '@/lib/data/profiles';
 import {
   formatCommonAlbumsCount,
   formatConfidenceLabel,
-  formatDecimalPtBr,
-  formatMeanAbsDiffPtBr,
+  formatMeanAbsDiff,
 } from '@/lib/domain/match';
 import { CARD_HEIGHT, CARD_WIDTH, truncateCardText } from '@/lib/domain/retention';
-import { formatScore } from '@/lib/domain/score';
+import { formatDecimal, formatScore } from '@/lib/domain/score';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +59,7 @@ export async function GET(
   const subtitle = hasFullMatch
     ? `${formatConfidenceLabel(summary.confidence!)} · ${formatCommonAlbumsCount(summary.commonCount)}`
     : `Afinidade de gênero · ${formatCommonAlbumsCount(summary.commonCount)}`;
-  const meanDiffLabel = hasFullMatch ? formatMeanAbsDiffPtBr(summary.meanAbsDiff) : null;
+  const meanDiffLabel = hasFullMatch ? formatMeanAbsDiff(summary.meanAbsDiff) : null;
   const topAgreements = details.agreements.slice(0, 2);
   const topClashes = details.clashes.slice(0, 2);
   const targetName = truncateCardText(target.display_name, 22);
@@ -190,7 +189,7 @@ export async function GET(
                         color: CARD_COLORS.agulha,
                       }}
                     >
-                      {formatScore(item.scoreU).replace('.', ',')}
+                      {formatScore(item.scoreU)}
                     </span>
                     <span
                       style={{
@@ -200,7 +199,7 @@ export async function GET(
                         color: CARD_COLORS.contraponto,
                       }}
                     >
-                      {formatScore(item.scoreV).replace('.', ',')}
+                      {formatScore(item.scoreV)}
                     </span>
                   </div>
                 </div>
@@ -238,7 +237,7 @@ export async function GET(
                       {truncateCardText(item.title, 32)}
                     </span>
                     <span style={{ fontSize: 22, color: CARD_COLORS.atrito }}>
-                      {`diferença de ${formatDecimalPtBr(item.absDiff)} pts`}
+                      {`diferença de ${formatDecimal(item.absDiff)} pts`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '24px' }}>
@@ -250,7 +249,7 @@ export async function GET(
                         color: CARD_COLORS.agulha,
                       }}
                     >
-                      {formatScore(item.scoreU).replace('.', ',')}
+                      {formatScore(item.scoreU)}
                     </span>
                     <span
                       style={{
@@ -260,7 +259,7 @@ export async function GET(
                         color: CARD_COLORS.contraponto,
                       }}
                     >
-                      {formatScore(item.scoreV).replace('.', ',')}
+                      {formatScore(item.scoreV)}
                     </span>
                   </div>
                 </div>

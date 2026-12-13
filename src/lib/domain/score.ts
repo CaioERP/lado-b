@@ -67,6 +67,15 @@ export function parseScoreInput(raw: string | number | null | undefined): number
 }
 
 /**
+ * Formats a non-negative decimal with one decimal place using a point separator (e.g. "0.8", "1.2").
+ */
+export function formatDecimal(value: number): string {
+  const safe = Number.isFinite(value) ? Math.abs(value) : 0;
+  const rounded = Math.round(safe * 10) / 10;
+  return (rounded === 0 ? 0 : rounded).toFixed(1);
+}
+
+/**
  * Formats a numeric score for display: "10" for 10, otherwise one decimal place (e.g. "9.0", "7.5").
  */
 export function formatScore(n: number): string {
@@ -92,15 +101,14 @@ export function formatAverageScore(avg: number | null): string {
 }
 
 /**
- * Builds the pt-BR accessible label for a score (using a decimal comma) or "Sem nota" when null.
+ * Builds the accessible label for a score (e.g. "Nota 9.5 de 10") or "Sem nota" when null.
  */
 export function formatScoreAriaLabel(value: number | null): string {
   if (value === null) {
     return 'Sem nota';
   }
 
-  const formatted = formatScore(value).replace('.', ',');
-  return `Nota ${formatted} de 10`;
+  return `Nota ${formatScore(value)} de 10`;
 }
 
 export interface ScoreCountInput {
@@ -129,7 +137,7 @@ export interface ScoreDistributionSummary {
 }
 
 /**
- * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X e X,5; 10 covers 10).
+ * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X e X.5; 10 covers 10).
  */
 export function buildScoreDistribution(
   rows: readonly ScoreCountInput[],
@@ -150,7 +158,7 @@ export function buildScoreDistribution(
 
   const buckets: ScoreDistributionBucket[] = counts.map((count, bucket) => {
     const label = String(bucket);
-    const rangeLabel = bucket === 10 ? '10' : `${bucket} a ${bucket},5`;
+    const rangeLabel = bucket === 10 ? '10' : `${bucket} a ${formatScore(bucket + SCORE_STEP)}`;
     const heightPercent = maxBucketCount > 0 ? Math.round((count / maxBucketCount) * 100) : 0;
     const sharePercent = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
 

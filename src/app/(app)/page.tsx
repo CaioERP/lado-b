@@ -9,6 +9,7 @@ import { Surface } from '@/components/ui/surface';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getMatchRecommendations } from '@/lib/data/retention';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import {
   decodeFeedCursor,
   parseHomeFeedTab,
@@ -31,7 +32,26 @@ const HOME_TABS: readonly { key: HomeFeedTab; label: string; href: string }[] = 
 const FEED_PAGE_SIZE = 30;
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const session = await getCurrentSession();
+  const [identity, query] = await Promise.all([getSessionIdentity(), searchParams]);
+  if (!identity) {
+    redirect('/login');
+  }
+
+  const activeTab = parseHomeFeedTab(query.aba);
+  const cursor = decodeFeedCursor(query.cursor);
+
+  const [session, feed, recommendations] = await Promise.all([
+    getCurrentSession(),
+    getTabbedHomeFeed(
+      identity.supabase,
+      identity.user.id,
+      activeTab,
+      cursor,
+      FEED_PAGE_SIZE,
+    ),
+    cursor ? Promise.resolve([]) : getMatchRecommendations(identity.supabase, 3),
+  ]);
+
   if (!session) {
     redirect('/login');
   }
@@ -41,24 +61,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     redirect('/bem-vindo');
   }
 
-  const query = await searchParams;
-  const activeTab = parseHomeFeedTab(query.aba);
-  const cursor = decodeFeedCursor(query.cursor);
-
   const greetingName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
   const avatarColor = session.profile?.avatar_color?.trim() || null;
-
-  const [feed, recommendations] = await Promise.all([
-    getTabbedHomeFeed(
-      session.supabase,
-      session.user.id,
-      activeTab,
-      cursor,
-      FEED_PAGE_SIZE,
-    ),
-    cursor ? Promise.resolve([]) : getMatchRecommendations(session.supabase, 3),
-  ]);
 
   const needsOnboarding = feed.viewerReviewCount < ONBOARDING_TARGET_REVIEWS;
   const progressPercent = Math.min(

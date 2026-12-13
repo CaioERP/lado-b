@@ -1,6 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
 import { MatchNumber } from '@/components/match/match-number';
 import { GenreProfile } from '@/components/profile/genre-profile';
 import { ScoreDistribution } from '@/components/profile/score-distribution';
@@ -10,7 +12,6 @@ import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
 import {
-  getCurrentSession,
   getProfileByUsername,
   getProfileFollowCounts,
   isFollowingUser,
@@ -23,9 +24,11 @@ import {
 import {
   formatCommonAlbumsCount,
   formatConfidenceLabel,
-  formatMeanAbsDiffPtBr,
+  formatMeanAbsDiff,
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
+import type { Database } from '@/lib/supabase/database.types';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { FollowButton } from './follow-button';
 import { TopAlbumsSection } from './top-albums-section';
 
@@ -45,14 +48,18 @@ function parseReviewLimit(raw: string | string[] | undefined): number {
   return Math.min(100, parsed);
 }
 
+const getCachedProfileByUsername = cache(
+  (supabase: SupabaseClient<Database>, username: string) =>
+    getProfileByUsername(supabase, username),
+);
+
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
-  const { username } = await params;
-  const session = await getCurrentSession();
+  const [{ username }, session] = await Promise.all([params, getSessionIdentity()]);
   if (!session) {
     return { title: 'Perfil' };
   }
 
-  const profile = await getProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(session.supabase, username);
   if (!profile || !profile.username) {
     return { title: 'Perfil não encontrado' };
   }
@@ -63,13 +70,16 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
 }
 
 export default async function UserProfilePage({ params, searchParams }: ProfilePageProps) {
-  const session = await getCurrentSession();
+  const [session, { username }, queryParams] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    searchParams,
+  ]);
   if (!session) {
     redirect('/login');
   }
 
-  const [{ username }, queryParams] = await Promise.all([params, searchParams]);
-  const profile = await getProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(session.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
@@ -94,7 +104,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
 
   const followersLabel = counts.followersCount === 1 ? 'seguidor' : 'seguidores';
   const scoreTone = isOwnProfile ? 'mine' : 'other';
-  const matchMeanDiffLabel = matchSummary ? formatMeanAbsDiffPtBr(matchSummary.meanAbsDiff) : null;
+  const matchMeanDiffLabel = matchSummary ? formatMeanAbsDiff(matchSummary.meanAbsDiff) : null;
 
   return (
     <div className="space-y-8">

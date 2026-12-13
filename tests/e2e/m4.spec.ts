@@ -24,7 +24,7 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await expect(page).toHaveURL(/\/match\/rafa$/);
     await expect(page.getByRole('heading', { name: 'Você e Rafa' })).toBeVisible();
     await expect(page.getByText(/Match de \d+%/i)).toBeVisible();
-    await expect(page.getByText(/diferença média de \d+,\d pontos?/i)).toBeVisible();
+    await expect(page.getByText(/diferença média de \d+\.\d pontos?/i)).toBeVisible();
 
     // Expandable explanation works
     await page.getByText('Como o match é calculado').click();
@@ -66,7 +66,7 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await expect(page.getByRole('heading', { name: 'Notas no grupo' })).toBeVisible();
     await expect(page.getByTestId('group-dot-plot')).toBeVisible();
     await expect(page.getByText('média do grupo', { exact: true })).toBeVisible();
-    await expect(page.getByText(/^as notas variam ±\d+,\d$/)).toBeVisible();
+    await expect(page.getByText(/^as notas variam ±\d+\.\d$/)).toBeVisible();
     await expect(page.getByRole('list', { name: /Avaliações de Domingo de Disco/i })).toBeVisible();
   });
 

@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     }
 
     const bestCover = await fetchCoverDataUri(retro.bestAlbum?.coverUrl ?? null);
-    const avgDisplay = formatAverageScore(retro.averageScore).replace('.', ',');
+    const avgDisplay = formatAverageScore(retro.averageScore);
     const genres = retro.topGenres.slice(0, 4);
 
     return new ImageResponse(
@@ -199,7 +199,7 @@ export async function GET(request: NextRequest) {
                     color: CARD_COLORS.contraponto,
                   }}
                 >
-                  {formatScore(Math.round(retro.bestAlbum.score * 10) / 10).replace('.', ',')}
+                  {formatAverageScore(retro.bestAlbum.score)}
                 </span>
               </div>
             ) : null}
@@ -308,7 +308,7 @@ export async function GET(request: NextRequest) {
   }
 
   const bestCover = await fetchCoverDataUri(retro.bestAlbum?.coverUrl ?? null);
-  const avgDisplay = formatAverageScore(retro.averageScore).replace('.', ',');
+  const avgDisplay = formatAverageScore(retro.averageScore);
   const displayName = profileRes.data?.display_name ?? 'Você';
   const username = profileRes.data?.username ?? '';
   const genres = retro.topGenres.slice(0, 4);
@@ -456,7 +456,7 @@ export async function GET(request: NextRequest) {
                   color: CARD_COLORS.agulha,
                 }}
               >
-                {formatScore(retro.bestAlbum.score).replace('.', ',')}
+                {formatScore(retro.bestAlbum.score)}
               </span>
             </div>
           ) : null}

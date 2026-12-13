@@ -1,6 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
 import { ShareCardButton } from '@/components/cards/share-card-button';
 import { MatchNumber } from '@/components/match/match-number';
 import { Avatar } from '@/components/ui/avatar';
@@ -21,11 +23,13 @@ import {
 import {
   formatCommonAlbumsCount,
   formatConfidenceLabel,
-  formatDecimalPtBr,
-  formatMeanAbsDiffPtBr,
+  formatMeanAbsDiff,
   MATCH_MIN_COMMON_ALBUMS,
 } from '@/lib/domain/match';
 import { buildCardDownloadFilename } from '@/lib/domain/retention';
+import { formatDecimal } from '@/lib/domain/score';
+import type { Database } from '@/lib/supabase/database.types';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,14 +37,18 @@ interface MatchPageProps {
   params: Promise<{ username: string }>;
 }
 
+const getCachedProfileByUsername = cache(
+  (supabase: SupabaseClient<Database>, username: string) =>
+    getProfileByUsername(supabase, username),
+);
+
 export async function generateMetadata({ params }: MatchPageProps): Promise<Metadata> {
-  const { username } = await params;
-  const session = await getCurrentSession();
-  if (!session) {
+  const [{ username }, identity] = await Promise.all([params, getSessionIdentity()]);
+  if (!identity) {
     return { title: 'Match' };
   }
 
-  const target = await getProfileByUsername(session.supabase, username);
+  const target = await getCachedProfileByUsername(identity.supabase, username);
   if (!target || !target.username) {
     return { title: 'Perfil não encontrado' };
   }
@@ -51,13 +59,20 @@ export async function generateMetadata({ params }: MatchPageProps): Promise<Meta
 }
 
 export default async function MatchPage({ params }: MatchPageProps) {
-  const session = await getCurrentSession();
+  const [identity, { username }] = await Promise.all([getSessionIdentity(), params]);
+  if (!identity) {
+    redirect('/login');
+  }
+
+  // Wave 1: viewer's profile (memoized with layout) and target profile run concurrently.
+  const [session, target] = await Promise.all([
+    getCurrentSession(),
+    getCachedProfileByUsername(identity.supabase, username),
+  ]);
   if (!session) {
     redirect('/login');
   }
 
-  const { username } = await params;
-  const target = await getProfileByUsername(session.supabase, username);
   if (!target || !target.username) {
     notFound();
   }
@@ -70,18 +85,18 @@ export default async function MatchPage({ params }: MatchPageProps) {
   const viewerAvatarUrl = session.profile?.avatar_url?.trim() || null;
   const viewerAvatarColor = session.profile?.avatar_color?.trim() || null;
 
-  const [summary, details] = await Promise.all([
+  // Wave 2: match summary, details, and low-overlap suggestions run concurrently; suggestions
+  // are cheap read-only queries and discarded if the match is already unlocked.
+  const [summary, details, suggestedCandidate] = await Promise.all([
     getMatchSummary(session.supabase, session.user.id, target.id),
     getMatchDetails(session.supabase, session.user.id, target.id),
+    getSuggestedCommonAlbums(session.supabase, session.user.id, target.id, 3),
   ]);
 
   const missingToUnlock = Math.max(0, MATCH_MIN_COMMON_ALBUMS - summary.commonCount);
-  const suggestedAlbums =
-    missingToUnlock > 0
-      ? await getSuggestedCommonAlbums(session.supabase, session.user.id, target.id, 3)
-      : [];
+  const suggestedAlbums = missingToUnlock > 0 ? suggestedCandidate : [];
 
-  const meanDiffLabel = formatMeanAbsDiffPtBr(summary.meanAbsDiff);
+  const meanDiffLabel = formatMeanAbsDiff(summary.meanAbsDiff);
   const hasFullMatch = summary.finalMatch !== null && summary.confidence !== null;
   const hasGenreAffinityOnly = !hasFullMatch && summary.genreAffinityOnly && summary.sGenero !== null;
 
@@ -352,7 +367,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
                   <p className="truncate text-body font-semibold text-papel">{item.title}</p>
                   <p className="truncate text-caption text-encarte">{item.artist}</p>
                   <p className="text-caption tabular-nums text-atrito">
-                    diferença de {formatDecimalPtBr(item.absDiff)}{' '}
+                    diferença de {formatDecimal(item.absDiff)}{' '}
                     {item.absDiff < 2 ? 'ponto' : 'pontos'}
                   </p>
                 </ListRow>

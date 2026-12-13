@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Cover } from '@/components/ui/cover';
 import { formatScore } from '@/lib/domain/score';
-import { formatPolemicaSpreadPtBr, type PolemicaData } from '@/lib/domain/social';
+import { formatPolemicaSpread, type PolemicaData } from '@/lib/domain/social';
 
 interface PolemicaBlockProps {
   polemica: PolemicaData;
@@ -10,9 +10,9 @@ interface PolemicaBlockProps {
 }
 
 export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps) {
-  const spreadText = formatPolemicaSpreadPtBr(polemica.minScore, polemica.maxScore);
-  const minScorePtBr = formatScore(polemica.minScore).replace('.', ',');
-  const maxScorePtBr = formatScore(polemica.maxScore).replace('.', ',');
+  const spreadText = formatPolemicaSpread(polemica.minScore, polemica.maxScore);
+  const minScoreLabel = formatScore(polemica.minScore);
+  const maxScoreLabel = formatScore(polemica.maxScore);
   const heading = variant === 'group' ? 'Polêmica do grupo' : 'Polêmica na rodada';
   const albumHref = `/album/${polemica.albumId}?grupo=${groupId}`;
 
@@ -51,14 +51,14 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
               >
                 {polemica.minRater.displayName}
               </Link>{' '}
-              deu {minScorePtBr} e{' '}
+              deu {minScoreLabel} e{' '}
               <Link
                 href={`/u/${polemica.maxRater.username}`}
                 className="font-semibold text-papel hover:text-agulha"
               >
                 {polemica.maxRater.displayName}
               </Link>{' '}
-              deu {maxScorePtBr}
+              deu {maxScoreLabel}
             </p>
           </div>
         </div>
@@ -74,14 +74,14 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
             >
               {polemica.minRater.displayName}
             </Link>{' '}
-            deu {minScorePtBr} e{' '}
+            deu {minScoreLabel} e{' '}
             <Link
               href={`/u/${polemica.maxRater.username}`}
               className="font-semibold text-papel hover:text-agulha"
             >
               {polemica.maxRater.displayName}
             </Link>{' '}
-            deu {maxScorePtBr}
+            deu {maxScoreLabel}
           </p>
         </div>
       )}

@@ -127,10 +127,8 @@ export function formatCommentCountLabel(count: number): string {
   return safe === 1 ? '1 comentário' : `${safe} comentários`;
 }
 
-export function formatPolemicaSpreadPtBr(minScore: number, maxScore: number): string {
-  const minFormatted = formatScore(minScore).replace('.', ',');
-  const maxFormatted = formatScore(maxScore).replace('.', ',');
-  return `as notas vão de ${minFormatted} a ${maxFormatted}`;
+export function formatPolemicaSpread(minScore: number, maxScore: number): string {
+  return `as notas vão de ${formatScore(minScore)} a ${formatScore(maxScore)}`;
 }
 
 export const NOTIFICATION_KINDS = [

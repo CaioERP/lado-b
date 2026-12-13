@@ -211,25 +211,14 @@ export async function getViewerListenQueue(
   const { data, error } = await supabase
     .from('listen_queue')
     .select(
-      'album_id, added_at, album:albums!listen_queue_album_id_fkey(id, title, artist, year, cover_url), recommender:profiles!listen_queue_recommended_by_fkey(username, display_name)',
+      'album_id, added_at, album:albums!listen_queue_album_id_fkey(id, title, artist, year, cover_url, reviews!reviews_album_id_fkey(score, user_id)), recommender:profiles!listen_queue_recommended_by_fkey(username, display_name)',
     )
     .eq('user_id', viewerId)
+    .eq('album.reviews.user_id', viewerId)
     .order('added_at', { ascending: false });
 
   if (error || !data || data.length === 0) {
     return [];
-  }
-
-  const albumIds = data.map((row) => row.album_id);
-  const { data: reviewRows } = await supabase
-    .from('reviews')
-    .select('album_id, score')
-    .eq('user_id', viewerId)
-    .in('album_id', albumIds);
-
-  const scoreByAlbumId = new Map<string, number>();
-  for (const rev of reviewRows ?? []) {
-    scoreByAlbumId.set(rev.album_id, Number(rev.score));
   }
 
   const items: ListenQueueItem[] = [];
@@ -238,10 +227,14 @@ export async function getViewerListenQueue(
       continue;
     }
 
+    const viewerReview = Array.isArray(row.album.reviews)
+      ? row.album.reviews.find((rev) => rev.user_id === viewerId) ?? null
+      : null;
+
     items.push({
       albumId: row.album_id,
       addedAt: row.added_at,
-      viewerScore: scoreByAlbumId.get(row.album_id) ?? null,
+      viewerScore: viewerReview ? Number(viewerReview.score) : null,
       recommendedBy:
         row.recommender && row.recommender.username
           ? {
@@ -278,34 +271,32 @@ export async function getHomeFeedData(
   const viewerReviewCount = statsRes.data?.review_count ?? 0;
   const followeeIds = (followsRes.data ?? []).map((row) => row.followee_id);
 
-  let followingActivity: ActivityReviewItem[] = [];
+  const [activityRes, ownRes] = await Promise.all([
+    followeeIds.length > 0
+      ? supabase
+          .from('reviews')
+          .select(
+            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
+          )
+          .in('user_id', followeeIds)
+          .order('created_at', { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: null }),
+    viewerReviewCount > 0
+      ? supabase
+          .from('reviews')
+          .select(
+            'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
+          )
+          .eq('user_id', viewerId)
+          .order('created_at', { ascending: false })
+          .limit(10)
+      : Promise.resolve({ data: null }),
+  ]);
 
-  if (followeeIds.length > 0) {
-    const { data: activityRows } = await supabase
-      .from('reviews')
-      .select(
-        'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
-      )
-      .in('user_id', followeeIds)
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    followingActivity = mapActivityRows(activityRows ?? []);
-  }
-
-  let ownRecentReviews: ActivityReviewItem[] = [];
-  if (followingActivity.length === 0 && viewerReviewCount > 0) {
-    const { data: ownRows } = await supabase
-      .from('reviews')
-      .select(
-        'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), review_tags(tag)',
-      )
-      .eq('user_id', viewerId)
-      .order('created_at', { ascending: false })
-      .limit(10);
-
-    ownRecentReviews = mapActivityRows(ownRows ?? []);
-  }
+  const followingActivity = mapActivityRows(activityRes.data ?? []);
+  const ownRecentReviews =
+    followingActivity.length === 0 ? mapActivityRows(ownRes.data ?? []) : [];
 
   return {
     viewerReviewCount,

@@ -222,14 +222,14 @@ test.describe.serial('M6 social: group-scoped reactions/comments, notifications,
     await devLoginAs(page, 'Nina');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // Group page polêmica block (BRAT: 3,5 by Léo to 9,5 by Bia)
+    // Group page polêmica block (BRAT: 3.5 by Léo to 9.5 by Bia)
     await page.goto(domingoHref);
     const groupPolemica = page.getByTestId('group-polemica');
     await expect(groupPolemica).toBeVisible();
     await expect(groupPolemica).toContainText('Polêmica do grupo');
     await expect(groupPolemica).toContainText(/BRAT/i);
-    await expect(groupPolemica).toContainText('3,5');
-    await expect(groupPolemica).toContainText('9,5');
+    await expect(groupPolemica).toContainText('3.5');
+    await expect(groupPolemica).toContainText('9.5');
     await expect(groupPolemica).toContainText('Léo');
     await expect(groupPolemica).toContainText('Bia');
 
@@ -238,8 +238,8 @@ test.describe.serial('M6 social: group-scoped reactions/comments, notifications,
     const roundPolemica = page.getByTestId('round-polemica');
     await expect(roundPolemica).toBeVisible();
     await expect(roundPolemica).toContainText('Polêmica na rodada');
-    await expect(roundPolemica).toContainText('3,5');
-    await expect(roundPolemica).toContainText('9,5');
+    await expect(roundPolemica).toContainText('3.5');
+    await expect(roundPolemica).toContainText('9.5');
     await expect(roundPolemica).toContainText('Léo');
     await expect(roundPolemica).toContainText('Bia');
   });

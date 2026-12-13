@@ -30,7 +30,7 @@ export type DeleteReviewResult =
 function mapReviewDbError(code: string | undefined, message: string): string {
   if (code === '23514') {
     if (message.includes('reviews_score_step_check')) {
-      return 'Escolha uma nota entre 0 e 10, em passos de 0,5.';
+      return 'Escolha uma nota entre 0 e 10, em passos de 0.5.';
     }
     if (message.includes('reviews_body_length_check')) {
       return 'O texto da avaliação pode ter no máximo 5000 caracteres.';
@@ -57,7 +57,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
 
   const score = parseScoreInput(input.score);
   if (score === null) {
-    return { ok: false, error: 'Escolha uma nota entre 0 e 10, em passos de 0,5.' };
+    return { ok: false, error: 'Escolha uma nota entre 0 e 10, em passos de 0.5.' };
   }
 
   const bodyResult = validateReviewBody(input.body);

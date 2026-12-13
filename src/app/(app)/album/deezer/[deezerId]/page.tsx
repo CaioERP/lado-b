@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { importOrGetAlbumByDeezerId, parseDeezerIdParam } from '@/lib/catalog/import-album';
-import { getCurrentSession } from '@/lib/data/profiles';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,12 +10,11 @@ interface ImportDeezerAlbumPageProps {
 }
 
 export default async function ImportDeezerAlbumPage({ params }: ImportDeezerAlbumPageProps) {
-  const session = await getCurrentSession();
+  const [session, { deezerId: rawDeezerId }] = await Promise.all([getSessionIdentity(), params]);
   if (!session) {
     redirect('/login');
   }
 
-  const { deezerId: rawDeezerId } = await params;
   const deezerId = parseDeezerIdParam(rawDeezerId);
 
   if (!deezerId) {
