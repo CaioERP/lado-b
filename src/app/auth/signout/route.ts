@@ -6,7 +6,7 @@ export async function POST(request: NextRequest) {
 
   if (supabase) {
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
     } catch {
       // Proceed to /login even if Supabase is unreachable.
     }

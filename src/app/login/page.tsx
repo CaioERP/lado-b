@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
 import { isDevLoginEnabled } from '@/lib/auth/dev-login';
@@ -59,6 +60,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
           {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
         </Surface>
+
+        <footer className="mt-6 text-center">
+          <Link
+            href="/privacidade"
+            className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
+          >
+            Privacidade e termos
+          </Link>
+        </footer>
       </div>
     </main>
   );

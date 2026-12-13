@@ -6,6 +6,7 @@ import { createResilientFetch, getSupabaseEnv } from './env';
 
 const PUBLIC_EXACT_PATHS = new Set([
   '/login',
+  '/privacidade',
   '/manifest.webmanifest',
   '/favicon.ico',
   '/robots.txt',
@@ -48,6 +49,20 @@ function buildLoginRedirect(request: NextRequest, sourceResponse: NextResponse):
   }
 
   return redirectWithCookies(loginUrl, sourceResponse);
+}
+
+function buildOnboardingRedirect(request: NextRequest, sourceResponse: NextResponse): NextResponse {
+  const onboardingUrl = request.nextUrl.clone();
+  onboardingUrl.pathname = '/bem-vindo';
+  onboardingUrl.search = '';
+
+  const requestedPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  const safeNext = sanitizeNextPath(requestedPath);
+  if (safeNext && safeNext !== '/' && safeNext !== '/bem-vindo') {
+    onboardingUrl.searchParams.set('next', safeNext);
+  }
+
+  return redirectWithCookies(onboardingUrl, sourceResponse);
 }
 
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
@@ -109,6 +124,35 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     destination.pathname = parsed.pathname;
     destination.search = parsed.search;
     return redirectWithCookies(destination, response);
+  }
+
+  if (user && !publicRoute) {
+    try {
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('username')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (!error && profile) {
+        const hasUsername = Boolean(profile.username?.trim());
+
+        if (!hasUsername && pathname !== '/bem-vindo') {
+          return buildOnboardingRedirect(request, response);
+        }
+
+        if (hasUsername && pathname === '/bem-vindo') {
+          const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'));
+          const destination = request.nextUrl.clone();
+          const parsed = new URL(safeNext, request.nextUrl.origin);
+          destination.pathname = parsed.pathname;
+          destination.search = parsed.search;
+          return redirectWithCookies(destination, response);
+        }
+      }
+    } catch {
+      // Let page-level checks handle transient network errors gracefully.
+    }
   }
 
   return response;

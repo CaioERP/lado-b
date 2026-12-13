@@ -16,6 +16,7 @@ describe('sanitizeNextPath', () => {
     expect(sanitizeNextPath('/\\evil.example')).toBe('/');
     expect(sanitizeNextPath('javascript:alert(1)')).toBe('/');
     expect(sanitizeNextPath('/login?next=/')).toBe('/');
+    expect(sanitizeNextPath('/bem-vindo')).toBe('/');
     expect(sanitizeNextPath('/auth/signout')).toBe('/');
   });
 });

@@ -1,0 +1,145 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+
+interface AppNavProps {
+  username: string;
+  variant: 'sidebar' | 'bottom';
+}
+
+interface NavItem {
+  key: 'home' | 'search' | 'profile';
+  label: string;
+  href: string;
+  icon: ReactNode;
+}
+
+function HomeIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M3.25 8.75L10 3.25L16.75 8.75V16.25C16.75 16.5261 16.5261 16.75 16.25 16.75H12.25V12.25H7.75V16.75H3.75C3.47386 16.75 3.25 16.5261 3.25 16.25V8.75Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M13.25 13.25L16.75 16.75"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ProfileIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <circle cx="10" cy="6.75" r="3.25" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M4 16.5C4.8 13.7 7.1 12.25 10 12.25C12.9 12.25 15.2 13.7 16 16.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function isNavItemActive(pathname: string, key: NavItem['key'], username: string): boolean {
+  const normalizedPath = pathname.toLowerCase();
+  const normalizedUser = username.toLowerCase();
+
+  if (key === 'home') {
+    return normalizedPath === '/';
+  }
+
+  if (key === 'search') {
+    return normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
+  }
+
+  return (
+    normalizedPath === '/perfil' ||
+    normalizedPath.startsWith('/perfil/') ||
+    normalizedPath === `/u/${normalizedUser}` ||
+    normalizedPath.startsWith(`/u/${normalizedUser}/`)
+  );
+}
+
+export function AppNav({ username, variant }: AppNavProps) {
+  const pathname = usePathname() ?? '/';
+
+  const items: NavItem[] = [
+    { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
+    { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
+    { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
+  ];
+
+  if (variant === 'sidebar') {
+    return (
+      <nav aria-label="Navegação principal">
+        <ul className="space-y-1">
+          {items.map((item) => {
+            const active = isNavItemActive(pathname, item.key, username);
+            return (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={[
+                    'flex min-h-11 items-center gap-3 rounded-control px-3 text-body transition-colors',
+                    active
+                      ? 'bg-capa font-semibold text-agulha'
+                      : 'text-encarte hover:bg-capa/70 hover:text-papel',
+                  ].join(' ')}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    );
+  }
+
+  return (
+    <nav
+      aria-label="Navegação principal"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-linha bg-vinil/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
+    >
+      <ul className="mx-auto grid max-w-[680px] grid-cols-3">
+        {items.map((item) => {
+          const active = isNavItemActive(pathname, item.key, username);
+          return (
+            <li key={item.key}>
+              <Link
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={[
+                  'flex min-h-14 flex-col items-center justify-center gap-1 px-2 py-2 text-[0.75rem] leading-none transition-colors',
+                  active ? 'font-semibold text-agulha' : 'text-encarte hover:text-papel',
+                ].join(' ')}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

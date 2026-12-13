@@ -1,5 +1,5 @@
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
-const DISALLOWED_REDIRECT_PREFIXES = ['/login', '/auth/callback', '/auth/signout'];
+const DISALLOWED_REDIRECT_PREFIXES = ['/login', '/bem-vindo', '/auth/callback', '/auth/signout'];
 
 /**
  * Ensures post-auth redirect targets are strictly same-origin relative paths.

@@ -3,6 +3,54 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      follows: {
+        Row: {
+          created_at: string;
+          followee_id: string;
+          follower_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          followee_id: string;
+          follower_id: string;
+        };
+        Update: {
+          created_at?: string;
+          followee_id?: string;
+          follower_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'follows_followee_id_fkey';
+            columns: ['followee_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'follows_followee_id_fkey';
+            columns: ['followee_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'follows_follower_id_fkey';
+            columns: ['follower_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'follows_follower_id_fkey';
+            columns: ['follower_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       profiles: {
         Row: {
           avatar_color: string;
@@ -39,10 +87,38 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      profile_follow_counts: {
+        Row: {
+          followers_count: number | null;
+          following_count: number | null;
+          profile_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          followers_count?: never;
+          following_count?: never;
+          profile_id?: string | null;
+        };
+        Update: {
+          followers_count?: never;
+          following_count?: never;
+          profile_id?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
-      [_ in never]: never;
+      search_profiles: {
+        Args: { max_results?: number; search_query: string };
+        Returns: {
+          avatar_color: string;
+          avatar_url: string;
+          bio: string;
+          display_name: string;
+          id: string;
+          username: string;
+        }[];
+      };
     };
     Enums: {
       [_ in never]: never;
