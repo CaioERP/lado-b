@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { RecommendationsSection } from '@/components/retention/recommendations-section';
@@ -18,6 +19,10 @@ import {
 import { formatReviewDatePtBr, ONBOARDING_TARGET_REVIEWS } from '@/lib/domain/review';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Início',
+};
 
 interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -80,7 +85,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     <div className="space-y-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          <Link href={`/u/${username}`} className="shrink-0 rounded-pill">
+          <Link
+            href={`/u/${username}`}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-pill"
+          >
             <Avatar name={greetingName} src={avatarUrl} color={avatarColor} size="md" />
           </Link>
           <div className="min-w-0">
@@ -216,7 +224,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <Link
                         href={`/u/${item.author.username}`}
-                        className="mt-0.5 shrink-0 rounded-pill"
+                        className="-ml-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-pill"
                         aria-label={`Perfil de ${item.author.displayName}`}
                       >
                         <Avatar
@@ -264,7 +272,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                             {item.group ? (
                               <Link
                                 href={`/grupos/${item.group.id}`}
-                                className="mt-0.5 inline-block text-caption font-semibold text-contraponto hover:text-contraponto/80"
+                                className="mt-0.5 inline-flex min-h-7 items-center py-0.5 text-caption font-semibold text-contraponto hover:text-contraponto/80"
                               >
                                 {item.group.name}
                               </Link>

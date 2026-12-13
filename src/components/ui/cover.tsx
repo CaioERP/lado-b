@@ -43,11 +43,13 @@ export function Cover({ src, alt, size = 'md', seed, className = '' }: CoverProp
   }
 
   const tone = getCoverPlaceholderTone(seed ?? alt);
+  const isDecorative = alt.trim() === '';
 
   return (
     <div
-      role="img"
-      aria-label={alt}
+      role={isDecorative ? undefined : 'img'}
+      aria-label={isDecorative ? undefined : alt}
+      aria-hidden={isDecorative || undefined}
       className={frameClass}
       style={{ backgroundColor: tone.background }}
     >

@@ -102,7 +102,9 @@ export function GroupAddAlbumButton({
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="Ex.: Vale ouvir inteiro sem pular faixa"
-              className="w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/60 focus:border-agulha focus:outline-none"
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? `group-add-note-error-${deezerId}` : undefined}
+              className="w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
             />
             <p className="text-right text-caption tabular-nums text-encarte">
               {note.trim().length}/{GROUP_ALBUM_NOTE_MAX_LENGTH}
@@ -110,7 +112,7 @@ export function GroupAddAlbumButton({
           </div>
 
           {error ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id={`group-add-note-error-${deezerId}`} role="alert" className="text-caption text-atrito">
               {error}
             </p>
           ) : null}

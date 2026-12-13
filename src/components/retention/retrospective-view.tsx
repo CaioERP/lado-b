@@ -208,7 +208,7 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
                     leading={
                       <Cover
                         src={data.bestAlbum.coverUrl}
-                        alt={`Capa de ${data.bestAlbum.title}`}
+                        alt=""
                         size="sm"
                         seed={`${data.bestAlbum.artist}-${data.bestAlbum.title}`}
                       />
@@ -240,7 +240,7 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
                     leading={
                       <Cover
                         src={data.worstAlbum.coverUrl}
-                        alt={`Capa de ${data.worstAlbum.title}`}
+                        alt=""
                         size="sm"
                         seed={`${data.worstAlbum.artist}-${data.worstAlbum.title}`}
                       />
@@ -379,7 +379,7 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
                     leading={
                       <Cover
                         src={round.coverUrl}
-                        alt={`Capa de ${round.title}`}
+                        alt=""
                         size="sm"
                         seed={`${round.artist}-${round.title}`}
                       />

@@ -202,16 +202,12 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
             const active = isNavItemActive(pathname, item.key, username);
             const badgeCount = item.badgeCount ?? 0;
             const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
-            const ariaLabel =
-              item.key === 'notifications' && badgeCount > 0
-                ? `Notificações (${badgeCount} ${badgeCount === 1 ? 'não lida' : 'não lidas'})`
-                : undefined;
+            const badgeSuffix = badgeCount === 1 ? 'não lida' : 'não lidas';
 
             return (
               <li key={item.key}>
                 <Link
                   href={item.href}
-                  aria-label={ariaLabel}
                   aria-current={active ? 'page' : undefined}
                   data-testid={
                     item.key === 'notifications' ? 'notifications-bell-desktop' : undefined
@@ -227,11 +223,10 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
                   {item.icon}
                   <span className="flex-1 truncate">{item.label}</span>
                   {badgeCount > 0 ? (
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1.5 text-[0.75rem] font-semibold leading-5 tabular-nums text-vinil"
-                    >
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1.5 text-[0.75rem] font-semibold leading-5 tabular-nums text-vinil">
+                      <span className="sr-only"> (</span>
                       {badgeText}
+                      <span className="sr-only"> {badgeSuffix})</span>
                     </span>
                   ) : null}
                 </Link>

@@ -274,10 +274,11 @@ export function EditProfileForm({
             maxLength={DISPLAY_NAME_MAX_LENGTH}
             required
             aria-invalid={Boolean(state.fieldErrors?.display_name) || undefined}
-            className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/60 focus:border-agulha focus:outline-none"
+            aria-describedby={state.fieldErrors?.display_name ? 'edit-display-name-error' : undefined}
+            className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
           />
           {state.fieldErrors?.display_name ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="edit-display-name-error" role="alert" className="text-caption text-atrito">
               {state.fieldErrors.display_name}
             </p>
           ) : null}
@@ -288,7 +289,7 @@ export function EditProfileForm({
           <label htmlFor="edit-username" className="block text-body font-semibold text-papel">
             @username
           </label>
-          <div className="flex min-h-11 items-center rounded-control border border-linha bg-vinil px-3.5 focus-within:border-agulha">
+          <div className="flex min-h-11 items-center rounded-control border border-borda-controle bg-vinil px-3.5 focus-within:border-agulha has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-agulha">
             <span className="select-none text-body text-encarte" aria-hidden="true">
               @
             </span>
@@ -308,11 +309,12 @@ export function EditProfileForm({
                 Boolean(state.fieldErrors?.username || showUsernameHintError) || undefined
               }
               aria-describedby="edit-username-hint"
-              className="w-full bg-transparent py-2.5 pl-1 text-body text-papel placeholder:text-encarte/60 focus:outline-none"
+              className="w-full bg-transparent py-2.5 pl-1 text-body text-papel placeholder:text-encarte focus:outline-none"
             />
           </div>
           <p
             id="edit-username-hint"
+            aria-live="polite"
             className={[
               'text-caption',
               state.fieldErrors?.username || showUsernameHintError ? 'text-atrito' : 'text-encarte',
@@ -349,10 +351,11 @@ export function EditProfileForm({
             rows={3}
             placeholder="O que você anda ouvindo?"
             aria-invalid={Boolean(state.fieldErrors?.bio || bioTooLong) || undefined}
-            className="w-full resize-y rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/60 focus:border-agulha focus:outline-none"
+            aria-describedby={state.fieldErrors?.bio ? 'edit-bio-error' : undefined}
+            className="w-full resize-y rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
           />
           {state.fieldErrors?.bio ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="edit-bio-error" role="alert" className="text-caption text-atrito">
               {state.fieldErrors.bio}
             </p>
           ) : null}

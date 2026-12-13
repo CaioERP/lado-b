@@ -104,7 +104,7 @@ export function TopAlbumsSection({
               <Link href={albumHref} className="group block space-y-2 rounded-control">
                 <Cover
                   src={item.coverUrl}
-                  alt={`Capa de ${item.title}`}
+                  alt=""
                   size="full"
                   seed={`${item.artist}-${item.title}`}
                 />
@@ -132,7 +132,7 @@ export function TopAlbumsSection({
                   disabled={isPending}
                   onClick={() => handleUnpin(item.albumId)}
                   aria-label={`Remover ${item.title} do Top 4`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-2.5 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-2.5 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito disabled:opacity-50"
                 >
                   {isRemovingThis ? 'Removendo…' : 'Remover'}
                 </button>

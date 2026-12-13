@@ -1,0 +1,339 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+const VIEWPORTS = [
+  { name: 'mobile', width: 375, height: 812 },
+  { name: 'desktop', width: 1280, height: 800 },
+] as const;
+
+interface RouteViolationSummary {
+  route: string;
+  viewport: string;
+  violations: {
+    id: string;
+    impact: string | null | undefined;
+    help: string;
+    nodes: {
+      target: unknown;
+      failureSummary: string | undefined;
+      html: string;
+    }[];
+  }[];
+}
+
+async function devLoginAs(page: Page, userName: 'Nina' | 'Léo'): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+}
+
+async function discoverSeedRoutes(page: Page): Promise<{ groupHref: string; albumHref: string }> {
+  await page.goto('/grupos');
+  const domingoLink = page.getByRole('link', { name: /Domingo de Disco/i }).first();
+  await expect(domingoLink).toBeVisible();
+  const groupHref = await domingoLink.getAttribute('href');
+  expect(groupHref).toMatch(/^\/grupos\/[0-9a-f-]+$/);
+
+  await page.goto(`${groupHref}/rodadas/1`);
+  const albumLink = page.locator('main a[href^="/album/"]').first();
+  await expect(albumLink).toBeVisible();
+  const albumHref = await albumLink.getAttribute('href');
+  expect(albumHref).toMatch(/^\/album\/[0-9a-f-]+$/);
+
+  return { groupHref: groupHref!, albumHref: albumHref! };
+}
+
+async function runAxe(
+  page: Page,
+  route: string,
+  viewportName: string,
+): Promise<RouteViolationSummary | null> {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+
+  if (results.violations.length === 0) {
+    return null;
+  }
+
+  return {
+    route,
+    viewport: viewportName,
+    violations: results.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.map((n) => ({
+        target: n.target,
+        failureSummary: n.failureSummary,
+        html: n.html.slice(0, 220),
+      })),
+    })),
+  };
+}
+
+async function auditRoute(
+  page: Page,
+  route: string,
+  viewportName: string,
+): Promise<{ failure: RouteViolationSummary | null; title: string }> {
+  await page.goto(route, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('h1').first()).toBeVisible();
+
+  // Document-level WCAG checks: lang="pt-BR", non-empty <title>, exactly one visible <h1>,
+  // and no horizontal overflow at mobile/desktop widths (WCAG 1.4.10 Reflow).
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  const title = (await page.title()).trim();
+  expect(title.length, `Missing <title> on ${route}`).toBeGreaterThan(0);
+
+  const visibleH1Count = await page.locator('h1:visible').count();
+  expect(visibleH1Count, `Expected exactly one visible <h1> on ${route} (${viewportName})`).toBe(1);
+
+  const overflowPx = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(
+    overflowPx,
+    `Horizontal overflow (${overflowPx}px) on ${route} (${viewportName})`,
+  ).toBeLessThanOrEqual(1);
+
+  const failure = await runAxe(page, route, viewportName);
+  return { failure, title };
+}
+
+function formatFailures(failures: RouteViolationSummary[]): string {
+  return failures
+    .map((f) => {
+      const details = f.violations
+        .map(
+          (v) =>
+            `  - [${v.impact ?? 'unknown'}] ${v.id} (${v.nodes.length} node(s)): ${v.help}\n` +
+            v.nodes
+              .map(
+                (n) =>
+                  `      target: ${JSON.stringify(n.target)}\n      html: ${n.html}\n      summary: ${n.failureSummary ?? ''}`,
+              )
+              .join('\n'),
+        )
+        .join('\n');
+      return `Route ${f.route} (${f.viewport}):\n${details}`;
+    })
+    .join('\n\n');
+}
+
+test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
+  for (const vp of VIEWPORTS) {
+    test(`logged-out routes pass axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+      });
+      const page = await context.newPage();
+
+      try {
+        const routes = [
+          '/login',
+          '/u/nina',
+          '/u/nina/seguidores',
+          '/privacidade',
+          '/u/usuario_inexistente_a11y',
+        ];
+
+        const failures: RouteViolationSummary[] = [];
+        const titles = new Map<string, string>();
+        for (const route of routes) {
+          const { failure, title } = await auditRoute(page, route, vp.name);
+          titles.set(route, title);
+          if (failure) {
+            failures.push(failure);
+          }
+        }
+
+        // Every logged-out route must have a unique, descriptive title.
+        expect(new Set(titles.values()).size).toBe(routes.length);
+        expect(failures, formatFailures(failures)).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+
+    test(`logged-in routes pass axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
+      browser,
+    }) => {
+      test.setTimeout(240_000);
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+      });
+      const page = await context.newPage();
+
+      try {
+        await devLoginAs(page, 'Nina');
+        const { groupHref, albumHref } = await discoverSeedRoutes(page);
+
+        const routes = [
+          '/',
+          '/buscar',
+          '/buscar?q=Blonde',
+          '/buscar?tipo=pessoas&q=rafa',
+          '/fila',
+          '/notificacoes',
+          '/grupos',
+          groupHref,
+          `${groupHref}?aba=albuns`,
+          `${groupHref}?aba=rodadas`,
+          `${groupHref}?aba=atividade`,
+          `${groupHref}?aba=match`,
+          `${groupHref}?aba=premios`,
+          `${groupHref}?aba=membros`,
+          `${groupHref}/configuracoes`,
+          `${groupHref}/rodadas/1`,
+          `${groupHref}/retrospectiva`,
+          '/retrospectiva',
+          albumHref,
+          '/u/nina',
+          '/u/nina/seguidores',
+          '/match/rafa',
+          '/perfil/editar',
+          '/rota-inexistente-a11y',
+        ];
+
+        const failures: RouteViolationSummary[] = [];
+        const distinctBaseTitles = new Map<string, string>();
+
+        for (const route of routes) {
+          const { failure, title } = await auditRoute(page, route, vp.name);
+          if (!route.includes('?')) {
+            distinctBaseTitles.set(route, title);
+          }
+          if (failure) {
+            failures.push(failure);
+          }
+        }
+
+        // Distinct non-tabbed pages must have unique, descriptive titles.
+        expect(new Set(distinctBaseTitles.values()).size).toBe(distinctBaseTitles.size);
+        expect(failures, formatFailures(failures)).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+
+    test(`open round face-down state passes axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+      });
+      const page = await context.newPage();
+
+      try {
+        // Use Léo (has not rated Round 5 and is never mutated by other E2E specs)
+        await devLoginAs(page, 'Léo');
+        await page.goto('/grupos');
+        const domingoLink = page.getByRole('link', { name: /Domingo de Disco/i }).first();
+        await expect(domingoLink).toBeVisible();
+        const groupHref = await domingoLink.getAttribute('href');
+        expect(groupHref).toMatch(/^\/grupos\/[0-9a-f-]+$/);
+
+        const openRoundRoute = `${groupHref!}/rodadas/5`;
+        const { failure } = await auditRoute(page, openRoundRoute, vp.name);
+        await expect(page.getByTestId('blind-round-cards')).toBeVisible();
+
+        const failures = failure ? [failure] : [];
+        expect(failures, formatFailures(failures)).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test('keyboard navigation, skip link, Sheet Escape focus return, review composer & expanded comments pass WCAG 2.2 AA', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+
+    try {
+      // 1. Visitor shell skip link on /u/nina
+      await page.goto('/u/nina');
+      await page.keyboard.press('Tab');
+      const visitorSkip = page.getByRole('link', { name: 'Pular para o conteúdo principal' });
+      await expect(visitorSkip).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#conteudo-principal')).toBeFocused();
+
+      // 2. Logged-in shell skip link on /
+      await devLoginAs(page, 'Nina');
+      await page.goto('/');
+      await page.keyboard.press('Tab');
+      const appSkip = page.getByRole('link', { name: 'Pular para o conteúdo principal' });
+      await expect(appSkip).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#conteudo-principal')).toBeFocused();
+
+      // 3. Sheet open, axe check, Escape closes and returns focus to trigger
+      await page.goto('/grupos');
+      const createGroupBtn = page.getByRole('button', { name: 'Criar grupo' });
+      await createGroupBtn.focus();
+      await expect(createGroupBtn).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog).toBeVisible();
+      const sheetFailure = await runAxe(page, '/grupos (CreateGroupSheet open)', 'desktop');
+      expect(sheetFailure ? [sheetFailure] : [], formatFailures(sheetFailure ? [sheetFailure] : [])).toEqual([]);
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(createGroupBtn).toBeFocused();
+
+      // 4. Expanded comments panel passes axe (including author links & textarea)
+      const { groupHref, albumHref } = await discoverSeedRoutes(page);
+      await page.goto(`${groupHref}/rodadas/1`);
+      const commentsBtn = page.getByRole('button', { name: /comentário/i }).first();
+      await expect(commentsBtn).toBeVisible();
+      await commentsBtn.click();
+      await expect(page.getByTestId('review-comments-panel').first()).toBeVisible();
+      const commentsFailure = await runAxe(page, `${groupHref}/rodadas/1 (comments open)`, 'desktop');
+      expect(
+        commentsFailure ? [commentsFailure] : [],
+        formatFailures(commentsFailure ? [commentsFailure] : []),
+      ).toEqual([]);
+
+      // 5. Album page: ReviewComposer in edit mode (slider keyboard control + axe) and per-track select focus
+      await page.goto(albumHref);
+      const editBtn = page.getByRole('button', { name: 'Editar avaliação' });
+      const slider = page.getByRole('slider', { name: 'Nota de 0 a 10' });
+      await expect(editBtn.or(slider)).toBeVisible();
+      if (await editBtn.isVisible()) {
+        await editBtn.click();
+      }
+      await expect(slider).toBeVisible();
+      const initialVal = Number(await slider.inputValue());
+      await slider.focus();
+      await expect(slider).toBeFocused();
+      await page.keyboard.press(initialVal >= 10 ? 'ArrowLeft' : 'ArrowRight');
+      const updatedVal = Number(await slider.inputValue());
+      expect(updatedVal).not.toBe(initialVal);
+
+      const composerFailure = await runAxe(page, `${albumHref} (composer edit mode)`, 'desktop');
+      expect(
+        composerFailure ? [composerFailure] : [],
+        formatFailures(composerFailure ? [composerFailure] : []),
+      ).toEqual([]);
+
+      // Verify per-track rating select receives keyboard focus with visible outline
+      const firstTrackSelect = page.locator('section ol li[data-track-id] select').first();
+      await expect(firstTrackSelect).toBeVisible();
+      await firstTrackSelect.focus();
+      await expect(firstTrackSelect).toBeFocused();
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -276,11 +276,9 @@ export default async function RoundPage({ params }: RoundPageProps) {
                         </div>
 
                         {member.hasReviewed ? (
-                          <div
-                            aria-label={`${member.displayName} já avaliou — nota oculta`}
-                            className="flex items-center justify-between gap-3 pt-3"
-                          >
+                          <div className="flex items-center justify-between gap-3 pt-3">
                             <span className="text-caption font-semibold text-papel">
+                              <span className="sr-only">{member.displayName} já avaliou — </span>
                               Nota oculta
                             </span>
                             <span

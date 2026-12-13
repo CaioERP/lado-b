@@ -12,6 +12,8 @@
   --contraponto: #b9a6ff;
   --atrito: #ff8a65;
   --linha: #2a2a26;
+  /* Interactive control boundary (WCAG 1.4.11 non-text contrast >= 3:1 on Vinil 3.60:1 and Capa 3.27:1) */
+  --borda-controle: #6d6b64;
 
   /* Avatar palette (8 colors, shared with profiles migration) */
   --avatar-purple: #b9a6ff;
@@ -39,6 +41,7 @@
   --color-contraponto: var(--contraponto);
   --color-atrito: var(--atrito);
   --color-linha: var(--linha);
+  --color-borda-controle: var(--borda-controle);
 
   --color-avatar-purple: var(--avatar-purple);
   --color-avatar-blue: var(--avatar-blue);
@@ -74,6 +77,11 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 5rem;
+  }
+
   html,
   body {
     background-color: var(--vinil);

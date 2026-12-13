@@ -166,9 +166,13 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
                 autoCorrect="off"
                 spellCheck={false}
                 disabled={isPending}
-                aria-describedby="delete-account-confirm-hint"
+                aria-describedby={
+                  error
+                    ? 'delete-account-confirm-hint delete-account-error'
+                    : 'delete-account-confirm-hint'
+                }
                 aria-invalid={Boolean(error) || undefined}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/50 focus:border-atrito focus:outline-none disabled:opacity-50"
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-atrito disabled:opacity-50"
               />
               <p id="delete-account-confirm-hint" className="text-caption text-encarte">
                 Digite <span className="font-semibold text-papel">@{username}</span> para liberar a
@@ -177,7 +181,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
             </div>
 
             {error ? (
-              <p role="alert" className="text-caption text-atrito">
+              <p id="delete-account-error" role="alert" className="text-caption text-atrito">
                 {error}
               </p>
             ) : null}

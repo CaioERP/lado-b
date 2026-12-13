@@ -1,5 +1,10 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Wordmark } from '@/components/ui/wordmark';
+
+export const metadata: Metadata = {
+  title: 'Página não encontrada',
+};
 
 export default function NotFound() {
   return (

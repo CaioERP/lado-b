@@ -331,7 +331,7 @@ export function ReviewComposer({
                 name="favorite_track_id"
                 value={favoriteTrackId}
                 onChange={(event) => setFavoriteTrackId(event.target.value)}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha focus:outline-none"
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha"
               >
                 <option value="">Nenhuma faixa selecionada</option>
                 {tracks.map((track) => (
@@ -360,7 +360,7 @@ export function ReviewComposer({
                       'inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-3.5 py-2 text-caption transition-colors',
                       active
                         ? 'border-papel bg-papel/15 font-semibold text-papel'
-                        : 'border-linha bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                        : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                     ].join(' ')}
                   >
                     {tag}
@@ -387,7 +387,7 @@ export function ReviewComposer({
               value={body}
               onChange={(event) => setBody(event.target.value)}
               placeholder="O que você achou deste disco? (opcional)"
-              className="w-full resize-y rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/70 focus:border-agulha focus:outline-none"
+              className="w-full resize-y rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
             />
           </div>
 

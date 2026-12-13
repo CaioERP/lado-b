@@ -82,12 +82,14 @@ export function DeleteGroupSection({ groupId, groupName }: DeleteGroupSectionPro
               onChange={(event) => setTypedName(event.target.value)}
               placeholder={groupName}
               autoComplete="off"
-              className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/50 focus:border-atrito focus:outline-none"
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? 'delete-group-error' : undefined}
+              className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-atrito"
             />
           </div>
 
           {error ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="delete-group-error" role="alert" className="text-caption text-atrito">
               {error}
             </p>
           ) : null}

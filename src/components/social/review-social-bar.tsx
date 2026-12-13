@@ -59,6 +59,7 @@ export function ReviewSocialBar({
 }: ReviewSocialBarProps) {
   const panelId = useId();
   const composerId = useId();
+  const errorId = useId();
 
   const [reactions, setReactions] = useState<ReviewReactionSummary[]>(initialSocial.reactions);
   const [comments, setComments] = useState<ReviewCommentItem[]>(initialSocial.comments);
@@ -245,23 +246,25 @@ export function ReviewSocialBar({
                 key={def.kind}
                 type="button"
                 aria-pressed={active}
-                aria-label={
-                  summary.count > 0 ? `${def.label} (${summary.count})` : def.label
-                }
                 disabled={pendingReaction === def.kind}
                 onClick={() => handleToggleReaction(def.kind)}
                 className={[
                   'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
                   active
                     ? 'border-agulha/60 bg-capa font-semibold text-agulha'
-                    : 'border-linha bg-vinil text-encarte hover:border-encarte/60 hover:text-papel',
+                    : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                 ].join(' ')}
               >
                 <span aria-hidden="true" className="text-[1rem] leading-none">
                   {def.emoji}
                 </span>
+                <span className="sr-only">{def.label}</span>
                 {summary.count > 0 ? (
-                  <span className="tabular-nums">{summary.count}</span>
+                  <span className="tabular-nums">
+                    <span className="sr-only"> (</span>
+                    {summary.count}
+                    <span className="sr-only">)</span>
+                  </span>
                 ) : null}
               </button>
             );
@@ -277,7 +280,7 @@ export function ReviewSocialBar({
             'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption font-semibold transition-colors',
             commentsOpen
               ? 'border-contraponto/60 bg-capa text-papel'
-              : 'border-linha bg-vinil text-encarte hover:border-encarte/60 hover:text-papel',
+              : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
           ].join(' ')}
         >
           <CommentIcon />
@@ -286,7 +289,7 @@ export function ReviewSocialBar({
       </div>
 
       {error ? (
-        <p role="alert" className="text-caption font-semibold text-atrito">
+        <p id={errorId} role="alert" className="text-caption font-semibold text-atrito">
           {error}
         </p>
       ) : null}
@@ -317,34 +320,27 @@ export function ReviewSocialBar({
                 return (
                   <li key={comment.id} className="space-y-2 py-3">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Link
-                          href={`/u/${comment.author.username}`}
-                          className="shrink-0 rounded-pill"
-                        >
-                          <Avatar
-                            name={comment.author.displayName}
-                            src={comment.author.avatarUrl}
-                            color={comment.author.avatarColor}
-                            size="sm"
-                            decorative
-                          />
-                        </Link>
+                      <Link
+                        href={`/u/${comment.author.username}`}
+                        className="group flex min-h-11 min-w-0 items-center gap-2.5 rounded-control"
+                      >
+                        <Avatar
+                          name={comment.author.displayName}
+                          src={comment.author.avatarUrl}
+                          color={comment.author.avatarColor}
+                          size="sm"
+                          decorative
+                        />
                         <div className="min-w-0">
-                          <p className="truncate text-caption font-semibold text-papel">
-                            <Link
-                              href={`/u/${comment.author.username}`}
-                              className="hover:text-agulha"
-                            >
-                              {comment.author.displayName}
-                            </Link>
+                          <p className="truncate text-caption font-semibold text-papel group-hover:text-agulha">
+                            {comment.author.displayName}
                           </p>
                           <p className="text-[0.75rem] text-encarte/80">
                             {formatReviewDatePtBr(comment.createdAt)}
                             {comment.editedAt ? ' (editado)' : ''}
                           </p>
                         </div>
-                      </div>
+                      </Link>
 
                       {!isEditing && (isOwn || canDelete) ? (
                         <div className="flex shrink-0 items-center gap-1">
@@ -381,7 +377,9 @@ export function ReviewSocialBar({
                           onChange={(e) => setEditingBody(e.target.value)}
                           maxLength={COMMENT_BODY_MAX_LENGTH}
                           rows={3}
-                          className="w-full rounded-control border border-linha bg-capa px-3 py-2 text-body text-papel placeholder:text-encarte/70"
+                          aria-invalid={Boolean(error) || undefined}
+                          aria-describedby={error ? errorId : undefined}
+                          className="w-full rounded-control border border-borda-controle bg-capa px-3 py-2 text-body text-papel placeholder:text-encarte"
                         />
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-caption tabular-nums text-encarte">
@@ -430,7 +428,9 @@ export function ReviewSocialBar({
               maxLength={COMMENT_BODY_MAX_LENGTH}
               rows={2}
               placeholder="Escreva um comentário..."
-              className="w-full rounded-control border border-linha bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/70"
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? errorId : undefined}
+              className="w-full rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-caption tabular-nums text-encarte">

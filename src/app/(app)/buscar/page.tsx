@@ -266,7 +266,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
           autoCapitalize="none"
           spellCheck={false}
           maxLength={activeTab === 'albuns' ? 80 : 60}
-          className="min-h-11 min-w-0 flex-1 rounded-control border border-linha bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/70 focus:border-agulha focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
         />
         <Button type="submit" variant="secondary">
           Buscar
@@ -334,11 +334,11 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                     >
                       <Link
                         href={href}
-                        className="group flex min-w-0 flex-1 items-center gap-3 rounded-control"
+                        className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
                       >
                         <Cover
                           src={album.coverUrl}
-                          alt={`Capa de ${album.title}`}
+                          alt=""
                           size="sm"
                           seed={`${album.artist}-${album.title}`}
                         />
@@ -388,7 +388,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                     leading={
                       <Cover
                         src={album.coverUrl}
-                        alt={`Capa de ${album.title}`}
+                        alt=""
                         size="sm"
                         seed={`${album.artist}-${album.title}`}
                       />

@@ -311,7 +311,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               >
                 <Cover
                   src={featuredRound.album.coverUrl}
-                  alt={`Capa de ${featuredRound.album.title}`}
+                  alt=""
                   size="md"
                   seed={`${featuredRound.album.artist}-${featuredRound.album.title}`}
                 />
@@ -364,12 +364,15 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                         {member.displayName}
                       </span>
                       <span
-                        aria-label={member.hasReviewed ? 'já avaliou' : 'pendente'}
+                        aria-hidden="true"
                         className={[
                           'h-2 w-2 rounded-pill',
-                          member.hasReviewed ? 'bg-agulha' : 'border border-encarte/50',
+                          member.hasReviewed ? 'bg-agulha' : 'border border-borda-controle',
                         ].join(' ')}
                       />
+                      <span className="sr-only">
+                        {member.hasReviewed ? 'já avaliou' : 'pendente'}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -579,7 +582,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                       round.album ? (
                         <Cover
                           src={round.album.coverUrl}
-                          alt={`Capa de ${round.album.title}`}
+                          alt=""
                           size="sm"
                           seed={`${round.album.artist}-${round.album.title}`}
                         />

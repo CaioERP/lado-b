@@ -114,11 +114,11 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
             >
               <Link
                 href={`/album/${item.albumId}`}
-                className="group flex min-w-0 flex-1 items-center gap-3 rounded-control py-0.5 transition-colors hover:text-agulha"
+                className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-0.5 transition-colors hover:text-agulha"
               >
                 <Cover
                   src={item.albumCoverUrl}
-                  alt={`Capa de ${item.albumTitle}`}
+                  alt=""
                   size="sm"
                   seed={`${item.albumArtist}-${item.albumTitle}`}
                 />

@@ -28,7 +28,7 @@ export function OnboardingForm({ suggestedUsername, nextPath }: OnboardingFormPr
           Seu @username
         </label>
 
-        <div className="flex min-h-11 items-center rounded-control border border-linha bg-vinil px-3.5 focus-within:border-agulha">
+        <div className="flex min-h-11 items-center rounded-control border border-borda-controle bg-vinil px-3.5 focus-within:border-agulha has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-agulha">
           <span className="select-none text-body text-encarte" aria-hidden="true">
             @
           </span>
@@ -45,8 +45,10 @@ export function OnboardingForm({ suggestedUsername, nextPath }: OnboardingFormPr
             spellCheck={false}
             required
             aria-invalid={Boolean(state.error || showInlineHint) || undefined}
-            aria-describedby="onboarding-username-hint"
-            className="w-full bg-transparent py-2.5 pl-1 text-body text-papel placeholder:text-encarte/60 focus:outline-none"
+            aria-describedby={
+              state.error ? 'onboarding-username-hint onboarding-username-error' : 'onboarding-username-hint'
+            }
+            className="w-full bg-transparent py-2.5 pl-1 text-body text-papel placeholder:text-encarte focus:outline-none"
             placeholder="seu_nome"
           />
         </div>
@@ -64,6 +66,7 @@ export function OnboardingForm({ suggestedUsername, nextPath }: OnboardingFormPr
 
       {state.error ? (
         <div
+          id="onboarding-username-error"
           role="alert"
           className="rounded-control border border-atrito/40 bg-vinil px-4 py-3 text-caption text-atrito"
         >

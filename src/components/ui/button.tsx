@@ -10,7 +10,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary: 'bg-agulha text-vinil hover:bg-agulha/90 active:bg-agulha/80 border border-transparent',
-  secondary: 'bg-capa text-papel hover:bg-linha active:bg-linha/80 border border-linha',
+  secondary:
+    'bg-capa text-papel hover:bg-linha active:bg-linha/80 border border-borda-controle',
   ghost: 'bg-transparent text-papel hover:bg-capa active:bg-linha/60 border border-transparent',
   danger: 'bg-atrito text-vinil hover:bg-atrito/90 active:bg-atrito/80 border border-transparent',
 };
@@ -23,7 +24,7 @@ function LoadingSpinner() {
       height="16"
       viewBox="0 0 16 16"
       fill="none"
-      className="shrink-0 animate-spin"
+      className="shrink-0 motion-safe:animate-spin"
     >
       <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.28" strokeWidth="2" />
       <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

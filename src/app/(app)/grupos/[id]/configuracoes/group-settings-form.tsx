@@ -78,7 +78,9 @@ export function GroupSettingsForm({
               onChange={(event) => setName(event.target.value)}
               maxLength={GROUP_NAME_MAX_LENGTH}
               required
-              className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha focus:outline-none"
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? 'group-name-error' : undefined}
+              className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha"
             />
           </div>
 
@@ -89,7 +91,7 @@ export function GroupSettingsForm({
           ) : null}
 
           {error ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="group-name-error" role="alert" className="text-caption text-atrito">
               {error}
             </p>
           ) : null}

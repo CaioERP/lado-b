@@ -47,7 +47,7 @@ export function GroupAwardsSection({
                   'inline-flex min-h-11 items-center rounded-pill border px-3.5 py-2 text-caption font-semibold tabular-nums transition-colors',
                   isActive
                     ? 'border-agulha bg-capa text-agulha'
-                    : 'border-linha bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                    : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                 ].join(' ')}
               >
                 {season.shortLabel}

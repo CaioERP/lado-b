@@ -247,7 +247,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
                   leading={
                     <Cover
                       src={album.coverUrl}
-                      alt={`Capa de ${album.title}`}
+                      alt=""
                       size="sm"
                       seed={`${album.artist}-${album.title}`}
                     />
@@ -295,7 +295,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
                   leading={
                     <Cover
                       src={item.coverUrl}
-                      alt={`Capa de ${item.title}`}
+                      alt=""
                       size="sm"
                       seed={`${item.artist}-${item.title}`}
                     />
@@ -344,7 +344,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
                   leading={
                     <Cover
                       src={item.coverUrl}
-                      alt={`Capa de ${item.title}`}
+                      alt=""
                       size="sm"
                       seed={`${item.artist}-${item.title}`}
                     />

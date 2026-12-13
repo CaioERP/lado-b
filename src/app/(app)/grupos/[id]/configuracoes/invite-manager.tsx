@@ -194,7 +194,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                 id="invite-expiry-days"
                 value={expiryDays}
                 onChange={(event) => setExpiryDays(Number(event.target.value) as InviteExpiryDays)}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2 text-body text-papel focus:border-agulha focus:outline-none"
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-body text-papel focus:border-agulha"
               >
                 {INVITE_EXPIRY_DAYS_OPTIONS.map((days) => (
                   <option key={days} value={days}>
@@ -218,7 +218,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                 max={INVITE_MAX_USES_MAX}
                 value={maxUses}
                 onChange={(event) => setMaxUses(Number(event.target.value))}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2 text-body tabular-nums text-papel focus:border-agulha focus:outline-none"
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-body tabular-nums text-papel focus:border-agulha"
               />
             </div>
           </div>

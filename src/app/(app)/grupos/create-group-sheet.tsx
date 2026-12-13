@@ -95,12 +95,15 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
               autoComplete="off"
               required
               aria-invalid={Boolean(error || showInlineError) || undefined}
-              aria-describedby="new-group-name-hint"
-              className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/60 focus:border-agulha focus:outline-none"
+              aria-describedby={
+                error ? 'new-group-name-hint new-group-name-error' : 'new-group-name-hint'
+              }
+              className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
             />
             <div className="flex items-center justify-between gap-2 text-caption">
               <p
                 id="new-group-name-hint"
+                aria-live="polite"
                 className={showInlineError ? 'text-atrito' : 'text-encarte'}
               >
                 {showInlineError ? validation.error : 'Até 40 caracteres.'}
@@ -112,7 +115,7 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
           </div>
 
           {error ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="new-group-name-error" role="alert" className="text-caption text-atrito">
               {error}
             </p>
           ) : null}

@@ -60,11 +60,11 @@ export default async function FilaPage() {
               <li key={item.albumId} className="flex min-h-11 items-center gap-3 py-3">
                 <Link
                   href={`/album/${item.album.id}`}
-                  className="group flex min-w-0 flex-1 items-center gap-3 rounded-control py-1 transition-colors hover:text-agulha"
+                  className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 transition-colors hover:text-agulha"
                 >
                   <Cover
                     src={item.album.coverUrl}
-                    alt={`Capa de ${item.album.title}`}
+                    alt=""
                     size="sm"
                     seed={`${item.album.artist}-${item.album.title}`}
                   />

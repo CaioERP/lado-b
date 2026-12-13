@@ -117,7 +117,9 @@ export function ProfileSettingsSection({
           <div
             className={[
               'relative flex min-h-11 items-start gap-3 rounded-control border bg-vinil p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-agulha',
-              topAlbumsMode === 'auto' ? 'border-agulha/70' : 'border-linha hover:border-encarte/50',
+              topAlbumsMode === 'auto'
+                ? 'border-agulha/70'
+                : 'border-borda-controle hover:border-encarte',
               modePending ? 'opacity-70' : '',
             ].join(' ')}
           >
@@ -151,7 +153,7 @@ export function ProfileSettingsSection({
               'relative flex min-h-11 items-start gap-3 rounded-control border bg-vinil p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-agulha',
               topAlbumsMode === 'manual'
                 ? 'border-agulha/70'
-                : 'border-linha hover:border-encarte/50',
+                : 'border-borda-controle hover:border-encarte',
               modePending ? 'opacity-70' : '',
             ].join(' ')}
           >
@@ -242,7 +244,7 @@ export function ProfileSettingsSection({
               aria-hidden="true"
               className={[
                 'pointer-events-none inline-flex h-7 w-12 items-center rounded-pill border transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-agulha peer-disabled:opacity-50',
-                isPublic ? 'border-agulha bg-agulha' : 'border-linha bg-vinil',
+                isPublic ? 'border-agulha bg-agulha' : 'border-borda-controle bg-vinil',
               ].join(' ')}
             >
               <span

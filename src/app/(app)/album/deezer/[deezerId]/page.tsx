@@ -1,9 +1,14 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { importOrGetAlbumByDeezerId, parseDeezerIdParam } from '@/lib/catalog/import-album';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Abrindo disco',
+};
 
 interface ImportDeezerAlbumPageProps {
   params: Promise<{ deezerId: string }>;

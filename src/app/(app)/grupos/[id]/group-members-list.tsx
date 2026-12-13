@@ -233,7 +233,7 @@ export function GroupMembersList({
                           nextRole: member.role === 'admin' ? 'member' : 'admin',
                         });
                       }}
-                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-linha bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-borda-controle bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                     >
                       {member.role === 'admin' ? 'Remover admin' : 'Tornar admin'}
                     </button>
@@ -246,7 +246,7 @@ export function GroupMembersList({
                         setError(null);
                         setDialog({ kind: 'transfer', member });
                       }}
-                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-linha bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-borda-controle bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                     >
                       Transferir dono
                     </button>

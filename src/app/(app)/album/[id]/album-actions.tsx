@@ -281,7 +281,9 @@ export function AlbumActions({
                   value={groupNote}
                   onChange={(event) => setGroupNote(event.target.value)}
                   placeholder="Ex.: Ouçam a faixa 4 no fone"
-                  className="w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte/60 focus:border-agulha focus:outline-none"
+                  aria-invalid={Boolean(groupError) || undefined}
+                  aria-describedby={groupError ? 'album-group-note-error' : undefined}
+                  className="w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
                 />
                 <p className="text-right text-caption tabular-nums text-encarte">
                   {groupNote.trim().length}/{GROUP_ALBUM_NOTE_MAX_LENGTH}
@@ -296,7 +298,7 @@ export function AlbumActions({
             ) : null}
 
             {groupError ? (
-              <p role="alert" className="text-caption text-atrito">
+              <p id="album-group-note-error" role="alert" className="text-caption text-atrito">
                 {groupError}
               </p>
             ) : null}

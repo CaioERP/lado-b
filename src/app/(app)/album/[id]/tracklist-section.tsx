@@ -206,9 +206,12 @@ export function TracklistSection({
                           {formattedAvg !== null && ratingCount > 0 ? (
                             <span
                               data-testid={`track-average-${track.id}`}
-                              aria-label={`Média ${formattedAvg} de 10 em ${ratingCount} ${ratingCount === 1 ? 'avaliação' : 'avaliações'}`}
                               className="inline-flex items-baseline gap-1 px-1.5 text-caption tabular-nums"
                             >
+                              <span className="sr-only">
+                                Média {formattedAvg} de 10 em {ratingCount}{' '}
+                                {ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                              </span>
                               <span
                                 aria-hidden="true"
                                 className="display-condensed text-body font-bold text-papel"
@@ -232,7 +235,7 @@ export function TracklistSection({
                                   'min-h-11 min-w-[4.75rem] cursor-pointer rounded-control border px-2.5 py-2 text-caption tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha disabled:cursor-not-allowed disabled:opacity-60',
                                   viewerScore !== null
                                     ? 'display-condensed border-agulha/60 bg-capa text-body font-bold text-agulha'
-                                    : 'border-linha bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                                    : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                                 ].join(' ')}
                               >
                                 <option value="">Sem nota</option>
@@ -253,7 +256,7 @@ export function TracklistSection({
                                   onClick={() => handleRemove(track)}
                                   aria-label={`Remover nota de ${track.title}`}
                                   title={`Remover nota de ${track.title}`}
-                                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border border-linha bg-vinil px-2 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-2 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <span aria-hidden="true">×</span>
                                 </button>

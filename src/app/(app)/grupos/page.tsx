@@ -67,10 +67,7 @@ export default async function GruposPage() {
                   key={group.id}
                   href={`/grupos/${group.id}`}
                   trailing={
-                    <div
-                      className="flex items-center -space-x-2"
-                      aria-label={formatMemberCount(group.memberCount)}
-                    >
+                    <div className="flex items-center -space-x-2" aria-hidden="true">
                       {visibleAvatars.map((member) => (
                         <Avatar
                           key={member.id}

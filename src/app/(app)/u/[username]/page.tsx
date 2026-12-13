@@ -180,7 +180,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   return (
     <div className="space-y-8">
       <header className="space-y-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <Avatar
               name={profile.display_name}
@@ -401,7 +401,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
                   leading={
                     <Cover
                       src={review.album.coverUrl}
-                      alt={`Capa de ${review.album.title}`}
+                      alt=""
                       size="sm"
                       seed={`${review.album.artist}-${review.album.title}`}
                     />

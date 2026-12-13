@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Wordmark } from '@/components/ui/wordmark';
+import { SkipLink } from './skip-link';
 import { VisitorLoginLink } from './visitor-login-link';
 
 interface VisitorShellProps {
@@ -11,6 +12,8 @@ interface VisitorShellProps {
 export function VisitorShell({ initialPath, children }: VisitorShellProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-vinil text-papel">
+      <SkipLink />
+
       <header className="sticky top-0 z-20 border-b border-linha bg-vinil/95 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-[680px] items-center justify-between gap-4 px-5 py-3">
           <Link
@@ -30,7 +33,11 @@ export function VisitorShell({ initialPath, children }: VisitorShellProps) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[680px] flex-1 px-5 pb-16 pt-6 sm:py-10">
+      <main
+        id="conteudo-principal"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[680px] flex-1 px-5 pb-16 pt-6 focus:outline-none sm:py-10"
+      >
         {children}
       </main>
 

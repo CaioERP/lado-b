@@ -12,7 +12,7 @@ export function Wordmark({ size = 'lg' }: WordmarkProps) {
         isLarge ? 'text-headline' : 'text-sub',
       ].join(' ')}
     >
-      <span>Lado</span>
+      <span>Lado</span>{' '}
       <span
         className={[
           'inline-flex items-center justify-center rounded-cover bg-agulha text-vinil leading-none',

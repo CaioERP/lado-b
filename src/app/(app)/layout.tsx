@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AppNav } from '@/components/app/app-nav';
+import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -71,10 +72,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
   }
 
   const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
-  const bellAriaLabel =
-    unreadNotifications > 0
-      ? `Notificações (${unreadNotifications} ${unreadNotifications === 1 ? 'não lida' : 'não lidas'})`
-      : 'Notificações';
+  const unreadSuffix = unreadNotifications === 1 ? 'não lida' : 'não lidas';
 
   const displayName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
@@ -82,6 +80,8 @@ export default async function AppShellLayout({ children }: { children: ReactNode
 
   return (
     <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1040px] lg:grid-cols-[200px_minmax(0,680px)] lg:gap-10 lg:px-6">
+      <SkipLink />
+
       {/* Mobile top header */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-linha bg-vinil/95 px-5 py-3 backdrop-blur-sm lg:hidden">
         <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
@@ -90,18 +90,17 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         <div className="flex items-center gap-2">
           <Link
             href="/notificacoes"
-            aria-label={bellAriaLabel}
             data-testid="notifications-bell-mobile"
             data-unread-count={unreadNotifications}
             className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-papel transition-colors hover:bg-capa"
           >
             <BellIcon />
+            <span className="sr-only">Notificações</span>
             {unreadNotifications > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute right-1 top-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1 text-[0.6875rem] font-semibold leading-4 tabular-nums text-vinil"
-              >
+              <span className="absolute right-1 top-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1 text-[0.6875rem] font-semibold leading-4 tabular-nums text-vinil">
+                <span className="sr-only"> (</span>
                 {unreadBadgeLabel}
+                <span className="sr-only"> {unreadSuffix})</span>
               </span>
             ) : null}
           </Link>
@@ -155,7 +154,11 @@ export default async function AppShellLayout({ children }: { children: ReactNode
       </aside>
 
       {/* Main content column (max 680px) */}
-      <main className="mx-auto w-full max-w-[680px] px-5 pb-24 pt-6 lg:mx-0 lg:px-0 lg:py-10">
+      <main
+        id="conteudo-principal"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[680px] px-5 pb-24 pt-6 focus:outline-none lg:mx-0 lg:px-0 lg:py-10"
+      >
         {children}
       </main>
 

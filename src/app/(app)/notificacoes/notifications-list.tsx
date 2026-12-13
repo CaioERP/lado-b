@@ -243,10 +243,13 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
                       </div>
 
                       {unread ? (
-                        <span
-                          aria-label="Não lida"
-                          className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-agulha"
-                        />
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-agulha"
+                          />
+                          <span className="sr-only">Não lida</span>
+                        </>
                       ) : null}
                     </Link>
                   </li>

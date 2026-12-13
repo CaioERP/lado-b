@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { getGroupSettingsData } from '@/lib/data/groups';
+import { isUuid } from '@/lib/data/albums';
+import { getGroupRow, getGroupSettingsData } from '@/lib/data/groups';
 import { canDeleteGroup, canManageGroup } from '@/lib/domain/group';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { DeleteGroupSection } from './delete-group-section';
@@ -11,12 +12,22 @@ import { RoundsSettingsSection } from './rounds-settings-section';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Configurações do grupo',
-};
-
 interface GroupSettingsPageProps {
   params: Promise<{ id: string }>;
+}
+
+export async function generateMetadata({ params }: GroupSettingsPageProps): Promise<Metadata> {
+  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
+  if (!isUuid(id) || !session) {
+    return { title: 'Configurações do grupo' };
+  }
+
+  const group = await getGroupRow(session.supabase, id);
+  if (!group) {
+    return { title: 'Grupo não encontrado' };
+  }
+
+  return { title: `Configurações — ${group.name}` };
 }
 
 export default async function GroupSettingsPage({ params }: GroupSettingsPageProps) {

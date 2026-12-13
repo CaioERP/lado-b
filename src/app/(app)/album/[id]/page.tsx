@@ -296,7 +296,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                         'inline-flex min-h-11 items-center rounded-pill border px-3.5 py-2 text-caption font-semibold transition-colors',
                         isActive
                           ? 'border-contraponto bg-capa text-contraponto'
-                          : 'border-linha bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                          : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                       ].join(' ')}
                     >
                       {group.name}

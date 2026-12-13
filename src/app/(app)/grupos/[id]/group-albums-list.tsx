@@ -109,11 +109,11 @@ export function GroupAlbumsList({
               <div className="flex items-start gap-3">
                 <Link
                   href={`/album/${album.albumId}`}
-                  className="group flex min-w-0 flex-1 items-start gap-3 rounded-control"
+                  className="group flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-control"
                 >
                   <Cover
                     src={album.coverUrl}
-                    alt={`Capa de ${album.title}`}
+                    alt=""
                     size="md"
                     seed={`${album.artist}-${album.title}`}
                   />

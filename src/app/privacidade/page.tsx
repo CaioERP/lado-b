@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SkipLink } from '@/components/app/skip-link';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
 import { getServerUser } from '@/lib/supabase/server';
@@ -16,6 +17,8 @@ export default async function PrivacidadePage() {
 
   return (
     <div className="min-h-dvh bg-vinil text-papel">
+      <SkipLink />
+
       <header className="border-b border-linha">
         <div className="mx-auto flex max-w-[680px] items-center justify-between px-5 py-4">
           <Link href={backHref} className="inline-flex min-h-11 items-center" aria-label="Lado B">
@@ -30,7 +33,11 @@ export default async function PrivacidadePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[680px] space-y-8 px-5 py-8 sm:py-10">
+      <main
+        id="conteudo-principal"
+        tabIndex={-1}
+        className="mx-auto max-w-[680px] space-y-8 px-5 py-8 focus:outline-none sm:py-10"
+      >
         <Surface as="section" padding="sm" aria-label="Aviso de rascunho">
           <p className="text-caption font-semibold text-papel">Rascunho para revisão</p>
           <p className="mt-1 max-w-[68ch] text-caption text-encarte">

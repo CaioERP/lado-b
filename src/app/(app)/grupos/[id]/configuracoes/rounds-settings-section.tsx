@@ -218,9 +218,13 @@ export function RoundsSettingsSection({
                 max={ROUND_DURATION_MAX_DAYS}
                 value={roundDurationDays}
                 onChange={(event) => setRoundDurationDays(Number(event.target.value))}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha focus:outline-none"
+                aria-invalid={Boolean(configError) || undefined}
+                aria-describedby={
+                  configError ? 'round-duration-hint rounds-config-error' : 'round-duration-hint'
+                }
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha"
               />
-              <p className="text-caption text-encarte">
+              <p id="round-duration-hint" className="text-caption text-encarte">
                 De {ROUND_DURATION_MIN_DAYS} a {ROUND_DURATION_MAX_DAYS} dias (padrão: 7).
               </p>
             </div>
@@ -240,9 +244,13 @@ export function RoundsSettingsSection({
                 max={PICKER_TIMEOUT_MAX_HOURS}
                 value={pickerTimeoutHours}
                 onChange={(event) => setPickerTimeoutHours(Number(event.target.value))}
-                className="min-h-11 w-full rounded-control border border-linha bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha focus:outline-none"
+                aria-invalid={Boolean(configError) || undefined}
+                aria-describedby={
+                  configError ? 'picker-timeout-hint rounds-config-error' : 'picker-timeout-hint'
+                }
+                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha"
               />
-              <p className="text-caption text-encarte">
+              <p id="picker-timeout-hint" className="text-caption text-encarte">
                 De {PICKER_TIMEOUT_MIN_HOURS} a {PICKER_TIMEOUT_MAX_HOURS} horas (padrão: 48).
               </p>
             </div>
@@ -255,7 +263,7 @@ export function RoundsSettingsSection({
           ) : null}
 
           {configError ? (
-            <p role="alert" className="text-caption text-atrito">
+            <p id="rounds-config-error" role="alert" className="text-caption text-atrito">
               {configError}
             </p>
           ) : null}
