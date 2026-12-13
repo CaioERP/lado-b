@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { DEV_SEED_USERS, type DevSeedUser } from '@/lib/auth/dev-login';
 
 interface DevLoginPanelProps {
@@ -31,7 +32,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       };
 
       if (!response.ok || !payload.ok) {
-        setErrorMessage(payload.error ?? 'Falha ao entrar com usuário de teste.');
+        setErrorMessage(payload.error ?? 'Não foi possível entrar com esse usuário de teste.');
         setPendingEmail(null);
         return;
       }
@@ -39,31 +40,25 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       router.replace(payload.redirectTo ?? '/');
       router.refresh();
     } catch {
-      setErrorMessage('Não foi possível conectar ao servidor.');
+      setErrorMessage('Não foi possível conectar ao servidor. Tente novamente.');
       setPendingEmail(null);
     }
   }
 
   return (
-    <section aria-labelledby="dev-login-heading" className="mt-6 border-t border-divider pt-6">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="dev-login-heading" className="label-mono text-text-subtle">
-          Entrar como (dev)
+    <section aria-labelledby="dev-login-heading" className="mt-6 border-t border-linha pt-6">
+      <div className="mb-3">
+        <h2 id="dev-login-heading" className="text-body font-semibold text-papel">
+          Entrar como usuário de teste
         </h2>
-        <span className="rounded-pill bg-pill-lime px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] text-accent uppercase">
-          dev
-        </span>
+        <p className="mt-1 text-caption text-encarte">
+          Atalho disponível apenas em desenvolvimento para alternar entre contas.
+        </p>
       </div>
 
-      <p className="mb-3 text-xs leading-relaxed text-text-muted">
-        Atalho exclusivo de desenvolvimento para testar fluxos com vários usuários sem precisar de
-        seis contas Google.
-      </p>
-
-      <ul className="grid grid-cols-2 gap-2">
+      <ul className="divide-y divide-linha">
         {DEV_SEED_USERS.map((user) => {
           const isPending = pendingEmail === user.email;
-          const initial = user.displayName.charAt(0).toUpperCase();
 
           return (
             <li key={user.email}>
@@ -71,22 +66,14 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
                 type="button"
                 disabled={pendingEmail !== null}
                 onClick={() => handleDevSignIn(user)}
-                className="flex min-h-11 w-full items-center gap-2.5 rounded-button border border-border bg-surface-2 px-3 py-2 text-left transition-colors hover:bg-segment-selected disabled:cursor-not-allowed disabled:opacity-50"
+                className="-mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-control px-2 py-2 text-left transition-colors hover:bg-linha/50 active:bg-linha disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-pill font-display text-xs font-bold text-on-accent"
-                  style={{ backgroundColor: user.avatarColor }}
-                >
-                  {initial}
-                </span>
+                <Avatar name={user.displayName} color={user.avatarColor} size="sm" decorative />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-text">
+                  <span className="block truncate text-body font-semibold text-papel">
                     {isPending ? 'Entrando…' : user.displayName}
                   </span>
-                  <span className="block truncate font-mono text-[10px] text-text-subtle">
-                    @{user.username}
-                  </span>
+                  <span className="block truncate text-caption text-encarte">@{user.username}</span>
                 </span>
               </button>
             </li>
@@ -95,7 +82,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       </ul>
 
       {errorMessage ? (
-        <p role="alert" className="mt-3 text-center text-xs text-danger">
+        <p role="alert" className="mt-3 text-caption text-atrito">
           {errorMessage}
         </p>
       ) : null}

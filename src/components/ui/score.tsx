@@ -1,0 +1,46 @@
+import { formatScore, formatScoreAriaLabel, SCORE_EMPTY_SYMBOL } from '@/lib/domain/score';
+
+export type ScoreSize = 'sm' | 'md' | 'lg' | 'xl';
+export type ScoreTone = 'mine' | 'other' | 'conflict';
+
+export interface ScoreProps {
+  value: number | null;
+  size?: ScoreSize;
+  tone?: ScoreTone;
+  className?: string;
+}
+
+const sizeClasses: Record<ScoreSize, string> = {
+  sm: 'text-sub',
+  md: 'text-headline',
+  lg: 'text-score-lg',
+  xl: 'text-score-xl',
+};
+
+const toneClasses: Record<ScoreTone, string> = {
+  mine: 'text-agulha',
+  other: 'text-papel',
+  conflict: 'text-atrito',
+};
+
+export function Score({ value, size = 'md', tone = 'other', className = '' }: ScoreProps) {
+  const displayValue = value === null ? SCORE_EMPTY_SYMBOL : formatScore(value);
+  const ariaLabel = formatScoreAriaLabel(value);
+  const colorClass = value === null ? 'text-encarte' : toneClasses[tone];
+
+  return (
+    <span
+      className={[
+        'display-condensed inline-block align-baseline',
+        sizeClasses[size],
+        colorClass,
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <span className="sr-only">{ariaLabel}</span>
+      <span aria-hidden="true">{displayValue}</span>
+    </span>
+  );
+}

@@ -56,7 +56,7 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
     const env = getSupabaseEnv();
     if (!env) {
       setErrorMessage(
-        'Supabase não está configurado. Copie .env.example para .env.local e preencha as credenciais do projeto.',
+        'O Supabase não está configurado neste ambiente. Preencha as variáveis locais e tente novamente.',
       );
       return;
     }
@@ -100,7 +100,7 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
         setLoading(false);
       }
     } catch {
-      setErrorMessage('Não foi possível conectar ao servidor de autenticação.');
+      setErrorMessage('Não foi possível conectar ao servidor de autenticação. Tente novamente.');
       setLoading(false);
     }
   }
@@ -111,16 +111,16 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
         type="button"
         variant="primary"
         fullWidth
-        disabled={loading}
+        loading={loading}
         onClick={handleGoogleLogin}
-        className="min-h-12 text-base"
+        className="min-h-12"
       >
-        <GoogleIcon />
+        {!loading ? <GoogleIcon /> : null}
         <span>{loading ? 'Redirecionando…' : 'Entrar com Google'}</span>
       </Button>
 
       {errorMessage ? (
-        <p role="alert" className="text-center text-sm text-danger">
+        <p role="alert" className="text-caption text-atrito">
           {errorMessage}
         </p>
       ) : null}

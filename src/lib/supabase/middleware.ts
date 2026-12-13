@@ -18,6 +18,13 @@ function isPublicPath(pathname: string): boolean {
     return true;
   }
 
+  if (
+    process.env.NODE_ENV === 'development' &&
+    (pathname === '/dev' || pathname.startsWith('/dev/'))
+  ) {
+    return true;
+  }
+
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 

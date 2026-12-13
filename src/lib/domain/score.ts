@@ -1,6 +1,7 @@
 export const MIN_SCORE = 0;
 export const MAX_SCORE = 10;
 export const SCORE_STEP = 0.5;
+export const SCORE_EMPTY_SYMBOL = '–';
 
 /**
  * Returns true if `n` is a valid album score: 0 to 10 inclusive, in steps of 0.5.
@@ -29,4 +30,16 @@ export function formatScore(n: number): string {
   const fixed = normalized.toFixed(1);
 
   return fixed === '10.0' ? '10' : fixed;
+}
+
+/**
+ * Builds the pt-BR accessible label for a score (using a decimal comma) or "Sem nota" when null.
+ */
+export function formatScoreAriaLabel(value: number | null): string {
+  if (value === null) {
+    return 'Sem nota';
+  }
+
+  const formatted = formatScore(value).replace('.', ',');
+  return `Nota ${formatted} de 10`;
 }

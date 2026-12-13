@@ -8,15 +8,15 @@ export function Wordmark({ size = 'lg' }: WordmarkProps) {
   return (
     <span
       className={[
-        'inline-flex items-center gap-1.5 font-display font-bold tracking-tight text-text select-none',
-        isLarge ? 'text-3xl' : 'text-xl',
+        'display-condensed inline-flex items-center gap-1.5 text-papel select-none',
+        isLarge ? 'text-headline' : 'text-sub',
       ].join(' ')}
     >
       <span>Lado</span>
       <span
         className={[
-          'inline-flex items-center justify-center rounded-lg bg-accent font-display font-bold text-on-accent leading-none',
-          isLarge ? 'h-9 w-9 text-2xl' : 'h-7 w-7 text-base',
+          'inline-flex items-center justify-center rounded-cover bg-agulha text-vinil leading-none',
+          isLarge ? 'h-8 w-8 text-title' : 'h-6 w-6 text-body',
         ].join(' ')}
       >
         B

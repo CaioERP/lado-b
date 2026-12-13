@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
 import { isDevLoginEnabled } from '@/lib/auth/dev-login';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
@@ -14,10 +15,10 @@ interface LoginPageProps {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  missing_code: 'Código de autenticação ausente. Tente entrar novamente.',
+  missing_code: 'Faltou o código de autenticação. Tente entrar novamente.',
   auth_callback: 'Não foi possível concluir o login com Google. Tente novamente.',
-  provider_disabled: 'O login com Google ainda não foi ativado neste projeto.',
-  supabase_unconfigured: 'Supabase ainda não foi configurado no .env.local.',
+  provider_disabled: 'O login com Google ainda não está ativado neste projeto.',
+  supabase_unconfigured: 'Configure o Supabase no ambiente local antes de entrar.',
 };
 
 function firstParam(value: string | string[] | undefined): string | undefined {
@@ -32,29 +33,32 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const showDevLogin = isDevLoginEnabled();
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-bg px-4 py-10">
-      <div className="w-full max-w-sm rounded-card border border-border bg-surface p-6 sm:p-8">
-        <header className="mb-8 text-center">
-          <div className="mb-4 flex justify-center">
-            <Wordmark size="lg" />
-          </div>
-          <p className="text-sm leading-relaxed text-text-muted">
-            Avalie álbuns com amigos, compare notas e descubra quem tem mais match com seu gosto.
+    <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+      <div className="mx-auto w-full max-w-[440px]">
+        <header className="mb-8">
+          <Wordmark size="lg" />
+          <h1 className="display-condensed mt-6 text-headline text-papel">
+            Notas de discos entre amigos
+          </h1>
+          <p className="mt-2 max-w-[42ch] text-body text-encarte">
+            Dê sua nota rápido, revele como o grupo votou e descubra quem ouve como você.
           </p>
         </header>
 
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="mb-4 rounded-button border border-danger/30 bg-surface-2 px-3.5 py-2.5 text-center text-sm text-danger"
-          >
-            {errorMessage}
-          </div>
-        ) : null}
+        <Surface as="section" padding="lg">
+          {errorMessage ? (
+            <div
+              role="alert"
+              className="mb-4 rounded-control border border-atrito/40 bg-vinil px-4 py-3 text-caption text-atrito"
+            >
+              {errorMessage}
+            </div>
+          ) : null}
 
-        <GoogleLoginButton nextPath={nextPath} />
+          <GoogleLoginButton nextPath={nextPath} />
 
-        {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
+          {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
+        </Surface>
       </div>
     </main>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatScore, isValidScore } from './score';
+import { formatScore, formatScoreAriaLabel, isValidScore } from './score';
 
 describe('isValidScore', () => {
   it('accepts boundary and half-step scores from 0 to 10', () => {
@@ -36,5 +36,23 @@ describe('formatScore', () => {
   it('throws on non-finite values', () => {
     expect(() => formatScore(Number.NaN)).toThrow(RangeError);
     expect(() => formatScore(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+});
+
+describe('formatScoreAriaLabel', () => {
+  it('returns "Sem nota" for null', () => {
+    expect(formatScoreAriaLabel(null)).toBe('Sem nota');
+  });
+
+  it('uses pt-BR decimal comma for numeric scores', () => {
+    expect(formatScoreAriaLabel(9.5)).toBe('Nota 9,5 de 10');
+    expect(formatScoreAriaLabel(9)).toBe('Nota 9,0 de 10');
+    expect(formatScoreAriaLabel(10)).toBe('Nota 10 de 10');
+    expect(formatScoreAriaLabel(0)).toBe('Nota 0,0 de 10');
+    expect(formatScoreAriaLabel(-0)).toBe('Nota 0,0 de 10');
+  });
+
+  it('throws on non-finite values', () => {
+    expect(() => formatScoreAriaLabel(Number.NaN)).toThrow(RangeError);
   });
 });

@@ -1,26 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { Archivo } from 'next/font/google';
 import type { ReactNode } from 'react';
 import './globals.css';
 
-const inter = Inter({
+const archivo = Archivo({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-inter',
-  display: 'swap',
-});
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['500', '700'],
-  variable: '--font-space-grotesk',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['500', '700'],
-  variable: '--font-jetbrains-mono',
+  weight: 'variable',
+  axes: ['wdth'],
+  variable: '--font-archivo',
   display: 'swap',
 });
 
@@ -30,7 +17,7 @@ export const metadata: Metadata = {
     template: '%s · Lado B',
   },
   description:
-    'Avalie álbuns com seus amigos, compare notas e descubra quem tem o mesmo gosto musical.',
+    'Avalie discos com seus amigos, compare notas e descubra quem tem o mesmo gosto musical.',
   applicationName: 'Lado B',
   appleWebApp: {
     capable: true,
@@ -52,11 +39,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="pt-BR"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
-    >
-      <body className="min-h-dvh bg-bg text-text antialiased selection:bg-accent selection:text-on-accent">
+    <html lang="pt-BR" className={archivo.variable}>
+      <body className="min-h-dvh bg-vinil text-papel antialiased selection:bg-agulha selection:text-vinil">
         {children}
       </body>
     </html>
