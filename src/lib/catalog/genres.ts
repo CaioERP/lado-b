@@ -23,7 +23,6 @@ export const CURATED_GENRES: readonly CuratedGenreDefinition[] = [
   { slug: 'choro', name: 'Choro', parentSlug: 'mpb-brasil', parentName: 'Música brasileira', aliases: ['choro', 'chorinho'] },
   { slug: 'funk-carioca', name: 'Funk carioca', parentSlug: 'mpb-brasil', parentName: 'Música brasileira', aliases: ['funk carioca', 'baile funk', 'brazilian funk', 'funk brasileiro'] },
   { slug: 'manguebeat', name: 'Manguebeat', parentSlug: 'mpb-brasil', parentName: 'Música brasileira', aliases: ['manguebeat', 'mangue beat'] },
-  { slug: 'clube-da-esquina', name: 'Clube da Esquina', parentSlug: 'mpb-brasil', parentName: 'Música brasileira', aliases: ['clube da esquina'] },
 
   // Rock & Alternative
   { slug: 'indie-rock', name: 'Indie rock', parentSlug: 'rock', parentName: 'Rock', aliases: ['indie rock', 'indie'] },

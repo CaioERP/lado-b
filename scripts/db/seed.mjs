@@ -49,10 +49,7 @@ const SEED_ALBUMS = [
  * and S_genero reflect realistic musical taste alongside Deezer's broad genres (weight 0.5).
  */
 const SEED_CURATED_GENRES = {
-  'clube-da-esquina': [
-    { slug: 'mpb', name: 'MPB' },
-    { slug: 'clube-da-esquina', name: 'Clube da Esquina' },
-  ],
+  'clube-da-esquina': [{ slug: 'mpb', name: 'MPB' }],
   'acabou-chorare': [
     { slug: 'mpb', name: 'MPB' },
     { slug: 'samba', name: 'Samba' },
