@@ -125,6 +125,7 @@ export interface ViewerGroupAlbumOption {
   id: string;
   name: string;
   memberCount: number;
+  memberIds: string[];
   hasAlbum: boolean;
 }
 
@@ -480,6 +481,7 @@ export async function getViewerGroupsForAlbum(
       id: row.id,
       name: row.name,
       memberCount: members.length,
+      memberIds: members.map((m) => m.user_id),
       hasAlbum,
     });
   }

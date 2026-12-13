@@ -1,0 +1,130 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function devLoginAsNina(page: Page): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Nina/i }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+}
+
+test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed', () => {
+  test('Nina sees match on Rafa profile, opens /match/rafa with agree/clash and genre lists, and sees own genre profile', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+
+    // Open Rafa's profile and verify compact match block
+    await page.goto('/u/rafa');
+    await expect(page.getByRole('heading', { name: 'Rafa' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Match com você' })).toBeVisible();
+    await expect(page.getByText(/Match de \d+%/i)).toBeVisible();
+
+    // Navigate to /match/rafa
+    await page.getByRole('link', { name: 'Ver comparação' }).click();
+    await expect(page).toHaveURL(/\/match\/rafa$/);
+    await expect(page.getByRole('heading', { name: 'Você e Rafa' })).toBeVisible();
+    await expect(page.getByText(/Match de \d+%/i)).toBeVisible();
+    await expect(page.getByText(/diferença média de \d+,\d pontos?/i)).toBeVisible();
+
+    // Expandable explanation works
+    await page.getByText('Como o match é calculado').click();
+    await expect(page.getByText(/70% da proximidade das notas/i)).toBeVisible();
+
+    // Agree & clash lists are populated
+    const agreeList = page.getByRole('list', { name: 'Onde vocês concordam' });
+    await expect(agreeList).toBeVisible();
+    await expect(agreeList.getByRole('link', { name: /Clube Da Esquina/i })).toBeVisible();
+
+    const clashList = page.getByRole('list', { name: 'Onde vocês brigam' });
+    await expect(clashList).toBeVisible();
+    await expect(clashList.getByRole('link', { name: /BRAT/i })).toBeVisible();
+
+    // Common genres section
+    await expect(page.getByRole('heading', { name: 'Gêneros em comum' })).toBeVisible();
+
+    // Own profile shows "Gosto por gênero" below stats
+    await page.goto('/u/nina');
+    await expect(page.getByRole('heading', { name: 'Gosto por gênero' })).toBeVisible();
+    await expect(page.getByRole('list', { name: /Gêneros favoritos de Nina/i })).toBeVisible();
+  });
+
+  test('album page shows group comparison with dot plot, mean, and std dev', async ({ page }) => {
+    await devLoginAsNina(page);
+
+    // Open Domingo de Disco and click Clube Da Esquina (rated by all 6 members)
+    await page.goto('/grupos');
+    await page.getByRole('link', { name: /Domingo de Disco/i }).first().click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
+
+    await page
+      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('link', { name: /Clube Da Esquina/i })
+      .first()
+      .click();
+
+    await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { name: 'Notas no grupo' })).toBeVisible();
+    await expect(page.getByTestId('group-dot-plot')).toBeVisible();
+    await expect(page.getByText('média do grupo', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^as notas variam ±\d+,\d$/)).toBeVisible();
+    await expect(page.getByRole('list', { name: /Avaliações de Domingo de Disco/i })).toBeVisible();
+  });
+
+  test('group Match tab lists ranked member pairs with viewer pairs highlighted', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+
+    await page.goto('/grupos');
+    await page.getByRole('link', { name: /Domingo de Disco/i }).first().click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
+
+    await page.getByRole('link', { name: 'Match', exact: true }).click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=match$/);
+
+    const rankingList = page.getByRole('list', { name: 'Ranking de matches do grupo' });
+    await expect(rankingList).toBeVisible();
+    await expect(rankingList.getByRole('listitem')).toHaveCount(15);
+
+    // Quick viewer matches strip links directly to /match/rafa
+    const viewerMatches = page.getByRole('list', { name: 'Seus matches no grupo' });
+    await expect(viewerMatches).toBeVisible();
+    await expect(viewerMatches.getByRole('link', { name: /Rafa/i })).toHaveAttribute(
+      'href',
+      '/match/rafa',
+    );
+  });
+
+  test('home tabs Tudo, Grupos, and Seguindo switch by URL and render feed rows', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+
+    const filterNav = page.getByRole('navigation', { name: 'Filtro do início' });
+    await expect(filterNav.getByRole('link', { name: 'Tudo' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('list', { name: 'Avaliações — Tudo' })).toBeVisible();
+
+    // Switch to Grupos tab
+    await filterNav.getByRole('link', { name: 'Grupos' }).click();
+    await expect(page).toHaveURL(/\/\?aba=grupos$/);
+    await expect(filterNav.getByRole('link', { name: 'Grupos' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const gruposList = page.getByRole('list', { name: 'Avaliações — Grupos' });
+    await expect(gruposList).toBeVisible();
+    await expect(gruposList.getByRole('link', { name: 'Domingo de Disco' }).first()).toBeVisible();
+
+    // Switch to Seguindo tab
+    await filterNav.getByRole('link', { name: 'Seguindo' }).click();
+    await expect(page).toHaveURL(/\/\?aba=seguindo$/);
+    await expect(filterNav.getByRole('link', { name: 'Seguindo' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('list', { name: 'Avaliações — Seguindo' })).toBeVisible();
+  });
+});

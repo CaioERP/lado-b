@@ -874,11 +874,111 @@ export type Database = {
           group_id: string;
         }[];
       };
+      album_group_comparison: {
+        Args: { target_album_id: string; target_group_id: string };
+        Returns: {
+          avatar_color: string;
+          avatar_url: string;
+          body: string;
+          created_at: string;
+          display_name: string;
+          favorite_track_title: string;
+          group_mean: number;
+          group_stddev: number;
+          member_count: number;
+          rating_count: number;
+          review_id: string;
+          score: number;
+          tags: string[];
+          user_id: string;
+          username: string;
+        }[];
+      };
       create_group: { Args: { name: string }; Returns: string };
+      genre_profile: {
+        Args: { target_user_id: string };
+        Returns: {
+          affinity: number;
+          album_count: number;
+          avg_score: number;
+          genre_id: string;
+          name: string;
+          slug: string;
+          source: string;
+        }[];
+      };
+      group_match_ranking: {
+        Args: { target_group_id: string };
+        Returns: {
+          common_count: number;
+          confidence: string;
+          final_match: number;
+          mean_abs_diff: number;
+          user_a_avatar_color: string;
+          user_a_avatar_url: string;
+          user_a_display_name: string;
+          user_a_id: string;
+          user_a_username: string;
+          user_b_avatar_color: string;
+          user_b_avatar_url: string;
+          user_b_display_name: string;
+          user_b_id: string;
+          user_b_username: string;
+        }[];
+      };
+      home_feed: {
+        Args: {
+          cursor_created_at?: string;
+          cursor_id?: string;
+          feed_tab?: string;
+          page_limit?: number;
+        };
+        Returns: {
+          album_artist: string;
+          album_cover_url: string;
+          album_id: string;
+          album_title: string;
+          album_year: number;
+          author_avatar_color: string;
+          author_avatar_url: string;
+          author_display_name: string;
+          author_id: string;
+          author_username: string;
+          body: string;
+          created_at: string;
+          group_id: string;
+          group_name: string;
+          review_id: string;
+          score: number;
+          tags: string[];
+        }[];
+      };
       is_group_admin: { Args: { group_id: string }; Returns: boolean };
       is_group_member: { Args: { group_id: string }; Returns: boolean };
       is_group_owner: { Args: { group_id: string }; Returns: boolean };
       leave_group: { Args: { group_id: string }; Returns: boolean };
+      match_between: {
+        Args: { u: string; v: string };
+        Returns: {
+          common_count: number;
+          confidence: string;
+          final_match: number;
+          genre_affinity_only: boolean;
+          mean_abs_diff: number;
+          s: number;
+          s_genero: number;
+          s_notas: number;
+        }[];
+      };
+      match_details: {
+        Args: { u: string; v: string };
+        Returns: {
+          agreements: Json;
+          clashes: Json;
+          common_genres: Json;
+          divergent_genres: Json;
+        }[];
+      };
       preview_invite: {
         Args: { token: string };
         Returns: {
@@ -912,6 +1012,7 @@ export type Database = {
         Args: { group_id: string; role: string; user_id: string };
         Returns: undefined;
       };
+      smoothed_mean: { Args: { target_user_id: string }; Returns: number };
       transfer_ownership: { Args: { group_id: string; new_owner_id: string }; Returns: undefined };
     };
     Enums: {

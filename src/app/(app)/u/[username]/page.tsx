@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { MatchNumber } from '@/components/match/match-number';
+import { GenreProfile } from '@/components/profile/genre-profile';
 import { ScoreDistribution } from '@/components/profile/score-distribution';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
+import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
 import {
   getCurrentSession,
   getProfileByUsername,
@@ -17,6 +20,11 @@ import {
   getProfileReviewStats,
   getProfileTopAlbums,
 } from '@/lib/data/reviews';
+import {
+  formatCommonAlbumsCount,
+  formatConfidenceLabel,
+  formatMeanAbsDiffPtBr,
+} from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import { FollowButton } from './follow-button';
 import { TopAlbumsSection } from './top-albums-section';
@@ -69,18 +77,24 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const isOwnProfile = profile.id === session.user.id;
   const reviewLimit = parseReviewLimit(queryParams.limite);
 
-  const [counts, following, reviewStats, topAlbums, reviewsPage] = await Promise.all([
-    getProfileFollowCounts(session.supabase, profile.id),
-    isOwnProfile
-      ? Promise.resolve(false)
-      : isFollowingUser(session.supabase, session.user.id, profile.id),
-    getProfileReviewStats(session.supabase, profile.id),
-    getProfileTopAlbums(session.supabase, profile.id),
-    getProfileReviews(session.supabase, profile.id, reviewLimit),
-  ]);
+  const [counts, following, reviewStats, topAlbums, reviewsPage, matchSummary, genreProfile] =
+    await Promise.all([
+      getProfileFollowCounts(session.supabase, profile.id),
+      isOwnProfile
+        ? Promise.resolve(false)
+        : isFollowingUser(session.supabase, session.user.id, profile.id),
+      getProfileReviewStats(session.supabase, profile.id),
+      getProfileTopAlbums(session.supabase, profile.id),
+      getProfileReviews(session.supabase, profile.id, reviewLimit),
+      isOwnProfile
+        ? Promise.resolve(null)
+        : getMatchSummary(session.supabase, session.user.id, profile.id),
+      isOwnProfile ? getUserGenreProfile(session.supabase, profile.id) : Promise.resolve([]),
+    ]);
 
   const followersLabel = counts.followersCount === 1 ? 'seguidor' : 'seguidores';
   const scoreTone = isOwnProfile ? 'mine' : 'other';
+  const matchMeanDiffLabel = matchSummary ? formatMeanAbsDiffPtBr(matchSummary.meanAbsDiff) : null;
 
   return (
     <div className="space-y-8">
@@ -147,6 +161,57 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
         </div>
       </header>
 
+      {/* Compact match block on someone else's profile */}
+      {!isOwnProfile && matchSummary ? (
+        <section
+          aria-labelledby="profile-match-heading"
+          className="flex flex-wrap items-center justify-between gap-4 border-t border-linha pt-6"
+        >
+          <div className="flex min-w-0 items-baseline gap-4">
+            <MatchNumber
+              value={
+                matchSummary.finalMatch !== null
+                  ? matchSummary.finalMatch
+                  : matchSummary.genreAffinityOnly
+                    ? matchSummary.sGenero
+                    : null
+              }
+              size="lg"
+              mode={matchSummary.finalMatch !== null ? 'match' : 'genre'}
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="profile-match-heading" className="text-body font-semibold text-papel">
+                  {matchSummary.finalMatch !== null
+                    ? 'Match com você'
+                    : matchSummary.genreAffinityOnly
+                      ? 'Afinidade de gênero'
+                      : 'Match com você'}
+                </h2>
+                {matchSummary.confidence ? (
+                  <span className="rounded-pill border border-contraponto/40 px-2 py-0.5 text-[0.75rem] font-semibold text-contraponto">
+                    {formatConfidenceLabel(matchSummary.confidence)}
+                  </span>
+                ) : null}
+              </div>
+
+              <p className="text-caption tabular-nums text-encarte">
+                {matchSummary.finalMatch !== null && matchMeanDiffLabel
+                  ? `${formatCommonAlbumsCount(matchSummary.commonCount)} — ${matchMeanDiffLabel}`
+                  : formatCommonAlbumsCount(matchSummary.commonCount)}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href={`/match/${profile.username}`}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+          >
+            Ver comparação
+          </Link>
+        </section>
+      ) : null}
+
       {reviewStats.reviewCount === 0 ? (
         <section className="space-y-4 border-t border-linha pt-6">
           <h2 className="text-sub font-semibold text-papel">Ainda sem avaliações</h2>
@@ -205,6 +270,11 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
               ownerLabel={profile.display_name}
             />
           </section>
+
+          {/* Genre taste profile on own profile */}
+          {isOwnProfile ? (
+            <GenreProfile genres={genreProfile} ownerLabel={profile.display_name} />
+          ) : null}
 
           {/* Top 4 */}
           <TopAlbumsSection albums={topAlbums} isOwnProfile={isOwnProfile} />

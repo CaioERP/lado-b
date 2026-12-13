@@ -1,7 +1,7 @@
 import { formatScore, formatScoreAriaLabel, SCORE_EMPTY_SYMBOL } from '@/lib/domain/score';
 
 export type ScoreSize = 'sm' | 'md' | 'lg' | 'xl';
-export type ScoreTone = 'mine' | 'other' | 'conflict';
+export type ScoreTone = 'mine' | 'other' | 'contraponto' | 'conflict';
 
 export interface ScoreProps {
   value: number | null;
@@ -20,6 +20,7 @@ const sizeClasses: Record<ScoreSize, string> = {
 const toneClasses: Record<ScoreTone, string> = {
   mine: 'text-agulha',
   other: 'text-papel',
+  contraponto: 'text-contraponto',
   conflict: 'text-atrito',
 };
 

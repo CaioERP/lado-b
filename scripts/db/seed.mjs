@@ -45,6 +45,70 @@ const SEED_ALBUMS = [
 ];
 
 /**
+ * Curated fine genres (weight 1.0) attached idempotently to each seed album so genre profiles
+ * and S_genero reflect realistic musical taste alongside Deezer's broad genres (weight 0.5).
+ */
+const SEED_CURATED_GENRES = {
+  'clube-da-esquina': [
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'clube-da-esquina', name: 'Clube da Esquina' },
+  ],
+  'acabou-chorare': [
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'samba', name: 'Samba' },
+    { slug: 'psychedelic-rock', name: 'Rock psicodélico' },
+  ],
+  tropicalia: [
+    { slug: 'tropicalia', name: 'Tropicália' },
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'psychedelic-rock', name: 'Rock psicodélico' },
+  ],
+  construcao: [
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'samba', name: 'Samba' },
+  ],
+  sobrevivendo: [
+    { slug: 'conscious-hip-hop', name: 'Rap consciente' },
+    { slug: 'boom-bap', name: 'Boom bap' },
+  ],
+  'tabua-de-esmeralda': [
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'samba', name: 'Samba' },
+    { slug: 'funk', name: 'Funk' },
+  ],
+  transa: [
+    { slug: 'mpb', name: 'MPB' },
+    { slug: 'tropicalia', name: 'Tropicália' },
+  ],
+  blonde: [
+    { slug: 'alternative-rnb', name: 'R&B alternativo' },
+    { slug: 'neo-soul', name: 'Neo-soul' },
+  ],
+  brat: [
+    { slug: 'hyperpop', name: 'Hyperpop' },
+    { slug: 'electropop', name: 'Electropop' },
+  ],
+  'in-rainbows': [
+    { slug: 'alternative-rock', name: 'Rock alternativo' },
+    { slug: 'art-pop', name: 'Art pop' },
+  ],
+  'kind-of-blue': [{ slug: 'modal-jazz', name: 'Modal jazz' }],
+  tpab: [
+    { slug: 'conscious-hip-hop', name: 'Rap consciente' },
+    { slug: 'jazz-fusion', name: 'Jazz fusion' },
+  ],
+  discovery: [
+    { slug: 'house', name: 'House' },
+    { slug: 'electropop', name: 'Electropop' },
+  ],
+  dummy: [{ slug: 'trip-hop', name: 'Trip-hop' }],
+  rumours: [
+    { slug: 'folk', name: 'Folk' },
+    { slug: 'alternative-rock', name: 'Rock alternativo' },
+  ],
+};
+
+/**
  * Seed follows between @ladob.dev accounts.
  * Note: Nina intentionally does NOT follow Rafa initially so M1 e2e follow/unfollow starts clean.
  */
@@ -70,12 +134,12 @@ const SEED_FOLLOWS = [
 ];
 
 /**
- * Varied reviews across the 6 seed users (agreements, strong disagreements, tags, bodies, fav track position).
- * `voce` starts with 2 reviews so the "avalie 3" onboarding progress is immediately visible.
- * `nina` leaves several seeded albums (e.g. Discovery, Rumours, Dummy, Transa) unreviewed for E2E tests.
+ * Varied reviews across the 6 seed users so every pair in "Domingo de Disco" shares >= 5
+ * reviewed albums with a realistic spread of matches (Nina–Rafa very high, Bia–Léo low).
+ * `nina` leaves Discovery, Rumours, Dummy, and Transa unreviewed for E2E tests.
  */
 const SEED_REVIEWS = [
-  // Você (2 reviews -> onboarding "2 de 3 discos avaliados")
+  // Você (6 reviews — shares >= 5 albums with every member of Domingo de Disco)
   {
     username: 'voce',
     albumKey: 'clube-da-esquina',
@@ -92,12 +156,44 @@ const SEED_REVIEWS = [
     tags: ['Viciante', 'Produção impecável'],
     body: 'Começa no talo e segura o ritmo do começo ao fim.',
   },
+  {
+    username: 'voce',
+    albumKey: 'in-rainbows',
+    score: 9.0,
+    favoriteTrackPosition: 4,
+    tags: ['Produção impecável', 'Pra ouvir de fone'],
+    body: 'Disco enxuto, quente e impossível de pular faixa.',
+  },
+  {
+    username: 'voce',
+    albumKey: 'blonde',
+    score: 8.5,
+    favoriteTrackPosition: 9,
+    tags: ['Pra ouvir de fone', 'Cresceu em mim'],
+    body: 'Cada audição de madrugada abre um detalhe diferente.',
+  },
+  {
+    username: 'voce',
+    albumKey: 'sobrevivendo',
+    score: 8.5,
+    favoriteTrackPosition: 6,
+    tags: ['Clássico', 'Letra forte'],
+    body: 'Peso histórico e narrativa que não envelhecem.',
+  },
+  {
+    username: 'voce',
+    albumKey: 'brat',
+    score: 7.0,
+    favoriteTrackPosition: 1,
+    tags: ['Viciante'],
+    body: 'Funciona muito bem no volume alto, mesmo quando exagera na distorção.',
+  },
 
-  // Nina (4 reviews)
+  // Nina (8 reviews — leaves Discovery, Rumours, Dummy, Transa unreviewed for E2E)
   {
     username: 'nina',
     albumKey: 'blonde',
-    score: 9.5,
+    score: 9.0,
     favoriteTrackPosition: 9,
     tags: ['Pra ouvir de fone', 'Letra forte'],
     body: 'Disco de madrugada. A virada no meio de Nights nunca perde a graça.',
@@ -113,7 +209,7 @@ const SEED_REVIEWS = [
   {
     username: 'nina',
     albumKey: 'brat',
-    score: 8.5,
+    score: 7.5,
     favoriteTrackPosition: 1,
     tags: ['Viciante', 'Produção impecável'],
     body: 'Caótico do jeito certo e cheio de refrão grudento.',
@@ -121,13 +217,45 @@ const SEED_REVIEWS = [
   {
     username: 'nina',
     albumKey: 'in-rainbows',
-    score: 9.0,
+    score: 9.5,
     favoriteTrackPosition: 4,
     tags: ['Pra ouvir de fone', 'Cresceu em mim'],
     body: 'Weird Fishes sozinha já vale o disco inteiro.',
   },
+  {
+    username: 'nina',
+    albumKey: 'acabou-chorare',
+    score: 9.5,
+    favoriteTrackPosition: 2,
+    tags: ['Clássico', 'Viciante'],
+    body: 'Sol em forma de disco. Guitarra e samba num casamento irrepetível.',
+  },
+  {
+    username: 'nina',
+    albumKey: 'tpab',
+    score: 9.0,
+    favoriteTrackPosition: 3,
+    tags: ['Letra forte', 'Produção impecável'],
+    body: 'Arranjos de jazz e discurso afiado do início ao fim.',
+  },
+  {
+    username: 'nina',
+    albumKey: 'sobrevivendo',
+    score: 9.0,
+    favoriteTrackPosition: 6,
+    tags: ['Clássico', 'Letra forte'],
+    body: 'Crônica urbana impecável, cada batida pesa.',
+  },
+  {
+    username: 'nina',
+    albumKey: 'kind-of-blue',
+    score: 8.5,
+    favoriteTrackPosition: 1,
+    tags: ['Clássico', 'Pra ouvir de fone'],
+    body: 'Clima noturno perfeito, parece simples até você prestar atenção.',
+  },
 
-  // Rafa (8 reviews -> rich distribution + full Top 4)
+  // Rafa (10 reviews — very high match with Nina, rich distribution + full Top 4)
   {
     username: 'rafa',
     albumKey: 'clube-da-esquina',
@@ -163,10 +291,26 @@ const SEED_REVIEWS = [
   {
     username: 'rafa',
     albumKey: 'blonde',
-    score: 8.5,
+    score: 9.0,
     favoriteTrackPosition: 3,
     tags: ['Cresceu em mim', 'Pra ouvir de fone'],
     body: 'Demorei pra entrar no clima, mas quando clicou virou favorito.',
+  },
+  {
+    username: 'rafa',
+    albumKey: 'sobrevivendo',
+    score: 9.0,
+    favoriteTrackPosition: 3,
+    tags: ['Clássico', 'Letra forte'],
+    body: 'Obrigatório pra entender o rap brasileiro.',
+  },
+  {
+    username: 'rafa',
+    albumKey: 'kind-of-blue',
+    score: 8.5,
+    favoriteTrackPosition: 1,
+    tags: ['Clássico'],
+    body: 'Referência eterna de jazz modal, nunca cansa.',
   },
   {
     username: 'rafa',
@@ -193,7 +337,7 @@ const SEED_REVIEWS = [
     body: 'Tem boas ideias de pista, mas cansa rápido fora do rolê.',
   },
 
-  // Bia (6 reviews)
+  // Bia (8 reviews — loves pop/electronic/R&B, low match with Léo)
   {
     username: 'bia',
     albumKey: 'brat',
@@ -213,7 +357,7 @@ const SEED_REVIEWS = [
   {
     username: 'bia',
     albumKey: 'blonde',
-    score: 9.0,
+    score: 9.5,
     favoriteTrackPosition: 7,
     tags: ['Letra forte', 'Pra ouvir de fone'],
     body: 'Self Control ainda me desmonta toda vez.',
@@ -221,7 +365,7 @@ const SEED_REVIEWS = [
   {
     username: 'bia',
     albumKey: 'acabou-chorare',
-    score: 9.0,
+    score: 8.5,
     favoriteTrackPosition: 1,
     tags: ['Clássico', 'Viciante'],
     body: 'Energia solar do primeiro ao último acorde.',
@@ -229,21 +373,37 @@ const SEED_REVIEWS = [
   {
     username: 'bia',
     albumKey: 'sobrevivendo',
-    score: 8.5,
+    score: 5.5,
     favoriteTrackPosition: 3,
-    tags: ['Letra forte', 'Clássico'],
-    body: 'Um soco no estômago necessário até hoje.',
+    tags: ['Letra forte'],
+    body: 'Respeito a importância, mas quase nunca volto pra ouvir inteiro.',
+  },
+  {
+    username: 'bia',
+    albumKey: 'clube-da-esquina',
+    score: 5.5,
+    favoriteTrackPosition: 1,
+    tags: ['Superestimado'],
+    body: 'Lindo em trechos, mas longo demais pro meu ritmo.',
+  },
+  {
+    username: 'bia',
+    albumKey: 'in-rainbows',
+    score: 5.0,
+    favoriteTrackPosition: 4,
+    tags: ['Superestimado'],
+    body: 'Bem produzido, só não bate comigo como bate com o resto do grupo.',
   },
   {
     username: 'bia',
     albumKey: 'kind-of-blue',
-    score: 7.0,
+    score: 4.5,
     favoriteTrackPosition: 1,
     tags: ['Pra ouvir de fone'],
-    body: 'Elegante demais pra dias chuvosos, mas não é o que mais escuto.',
+    body: 'Elegante demais pra dias chuvosos, mas me dá sono rápido.',
   },
 
-  // Léo (6 reviews -> contrarian takes)
+  // Léo (8 reviews — contrarian: loves rap/rock/classic/jazz, clashes sharply with Bia)
   {
     username: 'leo',
     albumKey: 'sobrevivendo',
@@ -263,18 +423,18 @@ const SEED_REVIEWS = [
   {
     username: 'leo',
     albumKey: 'clube-da-esquina',
-    score: 9.0,
+    score: 9.5,
     favoriteTrackPosition: 3,
     tags: ['Clássico'],
     body: 'Longuíssimo, mas quase tudo acerta em cheio.',
   },
   {
     username: 'leo',
-    albumKey: 'blonde',
-    score: 6.5,
+    albumKey: 'kind-of-blue',
+    score: 9.0,
     favoriteTrackPosition: 1,
-    tags: ['Superestimado'],
-    body: 'Tem momentos lindos, mas muito interlúdio que quebra o ritmo.',
+    tags: ['Clássico', 'Pra ouvir de fone'],
+    body: 'Cada solo respira no tempo certo.',
   },
   {
     username: 'leo',
@@ -286,14 +446,30 @@ const SEED_REVIEWS = [
   },
   {
     username: 'leo',
+    albumKey: 'blonde',
+    score: 5.0,
+    favoriteTrackPosition: 1,
+    tags: ['Superestimado'],
+    body: 'Tem momentos lindos, mas muito interlúdio que quebra o ritmo.',
+  },
+  {
+    username: 'leo',
+    albumKey: 'discovery',
+    score: 4.5,
+    favoriteTrackPosition: 4,
+    tags: ['Superestimado'],
+    body: 'Repetitivo demais fora da pista.',
+  },
+  {
+    username: 'leo',
     albumKey: 'brat',
-    score: 4.0,
+    score: 3.5,
     favoriteTrackPosition: 3,
     tags: ['Superestimado'],
     body: 'Barulhento demais e repetitivo. Não entendi o hype.',
   },
 
-  // Theo (6 reviews -> jazz, MPB psicodélica, trip-hop)
+  // Theo (11 reviews — jazz, MPB psicodélica, trip-hop + Domingo de Disco overlap)
   {
     username: 'theo',
     albumKey: 'kind-of-blue',
@@ -328,6 +504,14 @@ const SEED_REVIEWS = [
   },
   {
     username: 'theo',
+    albumKey: 'clube-da-esquina',
+    score: 9.5,
+    favoriteTrackPosition: 2,
+    tags: ['Clássico', 'Pra ouvir de fone'],
+    body: 'Harmonia que ninguém no mundo repetiu com essa naturalidade.',
+  },
+  {
+    username: 'theo',
     albumKey: 'dummy',
     score: 9.0,
     favoriteTrackPosition: 2,
@@ -344,11 +528,43 @@ const SEED_REVIEWS = [
   },
   {
     username: 'theo',
+    albumKey: 'in-rainbows',
+    score: 9.0,
+    favoriteTrackPosition: 4,
+    tags: ['Produção impecável'],
+    body: 'Texturas de guitarra e bateria impecáveis.',
+  },
+  {
+    username: 'theo',
+    albumKey: 'sobrevivendo',
+    score: 8.5,
+    favoriteTrackPosition: 6,
+    tags: ['Clássico', 'Letra forte'],
+    body: 'Produção minimalista que deixa cada verso cortar fundo.',
+  },
+  {
+    username: 'theo',
     albumKey: 'tropicalia',
     score: 8.5,
     favoriteTrackPosition: 2,
     tags: ['Clássico'],
     body: 'Manifesto musical que ainda soa ousado.',
+  },
+  {
+    username: 'theo',
+    albumKey: 'blonde',
+    score: 8.0,
+    favoriteTrackPosition: 9,
+    tags: ['Pra ouvir de fone'],
+    body: 'Minimalismo corajoso, excelente de ouvir tarde da noite.',
+  },
+  {
+    username: 'theo',
+    albumKey: 'brat',
+    score: 5.0,
+    favoriteTrackPosition: 1,
+    tags: ['Superestimado'],
+    body: 'Energia boa, mas a estética saturada não conversa muito comigo.',
   },
 ];
 
@@ -653,6 +869,63 @@ for (const entry of SEED_ALBUMS) {
     await new Promise((resolve) => setTimeout(resolve, 180));
   } else {
     existingAlbumsCount += 1;
+  }
+}
+
+// 2b. Seed curated fine genres (weight 1.0) for seeded albums (idempotent)
+const curatedGenreDefs = new Map();
+for (const genres of Object.values(SEED_CURATED_GENRES)) {
+  for (const genre of genres) {
+    curatedGenreDefs.set(genre.slug, genre);
+  }
+}
+
+const { data: upsertedCuratedGenres, error: curatedGenresError } = await supabase
+  .from('genres')
+  .upsert(
+    Array.from(curatedGenreDefs.values()).map((g) => ({
+      slug: g.slug,
+      name: g.name,
+      source: 'curated',
+    })),
+    { onConflict: 'slug' },
+  )
+  .select('id, slug');
+
+if (curatedGenresError) {
+  console.error(`Failed to seed curated genres: ${curatedGenresError.message}`);
+  process.exit(1);
+}
+
+const curatedGenreIdBySlug = new Map((upsertedCuratedGenres ?? []).map((g) => [g.slug, g.id]));
+const curatedAlbumGenreRows = [];
+
+for (const [albumKey, genres] of Object.entries(SEED_CURATED_GENRES)) {
+  const albumEntry = albumByKey.get(albumKey);
+  if (!albumEntry) {
+    continue;
+  }
+
+  for (const genre of genres) {
+    const genreId = curatedGenreIdBySlug.get(genre.slug);
+    if (genreId) {
+      curatedAlbumGenreRows.push({
+        album_id: albumEntry.albumId,
+        genre_id: genreId,
+        weight: 1.0,
+      });
+    }
+  }
+}
+
+if (curatedAlbumGenreRows.length > 0) {
+  const { error: albumGenresError } = await supabase
+    .from('album_genres')
+    .upsert(curatedAlbumGenreRows, { onConflict: 'album_id,genre_id' });
+
+  if (albumGenresError) {
+    console.error(`Failed to seed curated album genres: ${albumGenresError.message}`);
+    process.exit(1);
   }
 }
 

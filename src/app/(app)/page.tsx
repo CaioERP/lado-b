@@ -2,16 +2,33 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
-import { List, ListRow } from '@/components/ui/list-row';
+import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
+import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
-import { getHomeFeedData } from '@/lib/data/reviews';
+import {
+  decodeFeedCursor,
+  parseHomeFeedTab,
+  type HomeFeedTab,
+} from '@/lib/domain/match';
 import { formatReviewDatePtBr, ONBOARDING_TARGET_REVIEWS } from '@/lib/domain/review';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+interface HomePageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const HOME_TABS: readonly { key: HomeFeedTab; label: string; href: string }[] = [
+  { key: 'tudo', label: 'Tudo', href: '/' },
+  { key: 'grupos', label: 'Grupos', href: '/?aba=grupos' },
+  { key: 'seguindo', label: 'Seguindo', href: '/?aba=seguindo' },
+];
+
+const FEED_PAGE_SIZE = 30;
+
+export default async function HomePage({ searchParams }: HomePageProps) {
   const session = await getCurrentSession();
   if (!session) {
     redirect('/login');
@@ -22,28 +39,65 @@ export default async function HomePage() {
     redirect('/bem-vindo');
   }
 
+  const query = await searchParams;
+  const activeTab = parseHomeFeedTab(query.aba);
+  const cursor = decodeFeedCursor(query.cursor);
+
   const greetingName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
   const avatarColor = session.profile?.avatar_color?.trim() || null;
 
-  const feed = await getHomeFeedData(session.supabase, session.user.id);
+  const feed = await getTabbedHomeFeed(
+    session.supabase,
+    session.user.id,
+    activeTab,
+    cursor,
+    FEED_PAGE_SIZE,
+  );
+
   const needsOnboarding = feed.viewerReviewCount < ONBOARDING_TARGET_REVIEWS;
   const progressPercent = Math.min(
     100,
     Math.round((feed.viewerReviewCount / ONBOARDING_TARGET_REVIEWS) * 100),
   );
 
+  const activeTabLabel =
+    HOME_TABS.find((tab) => tab.key === activeTab)?.label ?? 'Tudo';
+
+  const baseTabHref = activeTab === 'tudo' ? '/' : `/?aba=${activeTab}`;
+
   return (
     <div className="space-y-8">
-      <section className="flex items-center gap-3.5">
-        <Link href={`/u/${username}`} className="shrink-0 rounded-pill">
-          <Avatar name={greetingName} src={avatarUrl} color={avatarColor} size="md" />
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="display-condensed text-headline text-papel">Oi, {greetingName}</h1>
-          <p className="mt-0.5 truncate text-caption text-encarte">@{username}</p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Link href={`/u/${username}`} className="shrink-0 rounded-pill">
+            <Avatar name={greetingName} src={avatarUrl} color={avatarColor} size="md" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="display-condensed truncate text-headline text-papel">
+              Oi, {greetingName}
+            </h1>
+            <p className="mt-0.5 truncate text-caption text-encarte">@{username}</p>
+          </div>
         </div>
-      </section>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {!needsOnboarding ? (
+            <Link
+              href="/buscar"
+              className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-3.5 py-2 text-caption font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
+            >
+              Avaliar disco
+            </Link>
+          ) : null}
+          <Link
+            href="/buscar?tipo=pessoas"
+            className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-3.5 py-2 text-caption font-semibold leading-none text-papel transition-colors hover:bg-linha"
+          >
+            Encontre amigos
+          </Link>
+        </div>
+      </header>
 
       {needsOnboarding ? (
         <Surface as="section" aria-labelledby="onboarding-rate3-heading" className="space-y-4">
@@ -52,7 +106,7 @@ export default async function HomePage() {
               Avalie 3 discos para começar
             </h2>
             <p className="max-w-[58ch] text-body text-encarte">
-              Suas primeiras notas preenchem seu perfil e preparam suas comparações com os amigos.
+              Suas primeiras notas preenchem seu perfil e destravam suas comparações com os amigos.
             </p>
           </div>
 
@@ -82,114 +136,177 @@ export default async function HomePage() {
             >
               Buscar discos
             </Link>
-            <Link
-              href="/buscar?tipo=pessoas"
-              className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
-            >
-              Encontre amigos
-            </Link>
           </div>
         </Surface>
-      ) : (
-        <section
-          aria-labelledby="home-activity-heading"
-          className="space-y-4 border-t border-linha pt-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="home-activity-heading" className="text-sub font-semibold text-papel">
-              Atividade de quem você segue
-            </h2>
-            <div className="flex flex-wrap items-center gap-2">
+      ) : null}
+
+      <section aria-labelledby="home-feed-heading" className="space-y-4">
+        <h2 id="home-feed-heading" className="sr-only">
+          Feed de avaliações — {activeTabLabel}
+        </h2>
+
+        <nav aria-label="Filtro do início" className="flex items-center gap-2 border-b border-linha">
+          {HOME_TABS.map((tab) => {
+            const isActive = tab.key === activeTab;
+            return (
               <Link
-                href="/buscar"
-                className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-3.5 py-2 text-caption font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
+                key={tab.key}
+                href={tab.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={[
+                  'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+                  isActive
+                    ? 'border-agulha text-papel'
+                    : 'border-transparent text-encarte hover:text-papel',
+                ].join(' ')}
               >
-                Avaliar disco
+                {tab.label}
               </Link>
-              <Link
-                href="/buscar?tipo=pessoas"
-                className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-3.5 py-2 text-caption font-semibold leading-none text-papel transition-colors hover:bg-linha"
-              >
-                Encontre amigos
-              </Link>
+            );
+          })}
+        </nav>
+
+        {feed.items.length === 0 ? (
+          <div className="space-y-4 py-6">
+            <p className="max-w-[58ch] text-body text-encarte">
+              {activeTab === 'grupos'
+                ? 'Nenhuma avaliação nos discos dos seus grupos ainda. Adicione um disco a um grupo para começar a comparar notas.'
+                : activeTab === 'seguindo'
+                  ? 'Quem você segue ainda não publicou avaliações recentes. Encontre amigos para acompanhar as notas deles.'
+                  : 'Nenhuma avaliação de amigos ou grupos por aqui ainda. Siga amigos ou entre em um grupo para ver notas novas.'}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {activeTab === 'grupos' ? (
+                <Link
+                  href="/grupos"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Ver meus grupos
+                </Link>
+              ) : (
+                <Link
+                  href="/buscar?tipo=pessoas"
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Buscar pessoas
+                </Link>
+              )}
             </div>
           </div>
+        ) : (
+          <>
+            <List aria-label={`Avaliações — ${activeTabLabel}`}>
+              {feed.items.map((item) => (
+                <li key={item.reviewId} className="space-y-2.5 py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <Link
+                        href={`/u/${item.author.username}`}
+                        className="mt-0.5 shrink-0 rounded-pill"
+                        aria-label={`Perfil de ${item.author.displayName}`}
+                      >
+                        <Avatar
+                          name={item.author.displayName}
+                          src={item.author.avatarUrl}
+                          color={item.author.avatarColor}
+                          size="sm"
+                          decorative
+                        />
+                      </Link>
 
-          {feed.followingActivity.length > 0 ? (
-            <List aria-label="Atividade de quem você segue">
-              {feed.followingActivity.map((item) => (
-                <ListRow
-                  key={item.id}
-                  href={`/album/${item.album.id}`}
-                  leading={
-                    <Cover
-                      src={item.album.coverUrl}
-                      alt={`Capa de ${item.album.title}`}
-                      size="sm"
-                      seed={`${item.album.artist}-${item.album.title}`}
-                    />
-                  }
-                  trailing={<Score value={item.score} size="md" tone="other" />}
-                >
-                  <p className="truncate text-caption text-encarte">
-                    <span className="font-semibold text-papel">{item.author.displayName}</span>{' '}
-                    avaliou
-                  </p>
-                  <p className="truncate text-body font-semibold text-papel">{item.album.title}</p>
-                  <p className="truncate text-caption text-encarte">{item.album.artist}</p>
-                  <p className="text-caption text-encarte/80">
-                    {formatReviewDatePtBr(item.createdAt)}
-                  </p>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-body text-papel">
+                          <Link
+                            href={`/u/${item.author.username}`}
+                            className="font-semibold hover:text-agulha"
+                          >
+                            {item.author.displayName}
+                          </Link>{' '}
+                          <span className="text-encarte">avaliou</span>{' '}
+                          <Link
+                            href={`/album/${item.album.id}`}
+                            className="font-semibold hover:text-agulha"
+                          >
+                            {item.album.title}
+                          </Link>
+                        </p>
+
+                        <div className="flex items-center gap-2.5">
+                          <Link href={`/album/${item.album.id}`} className="shrink-0">
+                            <Cover
+                              src={item.album.coverUrl}
+                              alt={`Capa de ${item.album.title}`}
+                              size="sm"
+                              seed={`${item.album.artist}-${item.album.title}`}
+                            />
+                          </Link>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-caption text-encarte">
+                              {item.album.artist}
+                            </p>
+                            <p className="text-caption tabular-nums text-encarte/80">
+                              {formatReviewDatePtBr(item.createdAt)}
+                            </p>
+                            {item.group ? (
+                              <Link
+                                href={`/grupos/${item.group.id}`}
+                                className="mt-0.5 inline-block text-caption font-semibold text-contraponto hover:text-contraponto/80"
+                              >
+                                {item.group.name}
+                              </Link>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Score value={item.score} size="md" tone="other" className="shrink-0" />
+                  </div>
+
+                  {item.tags.length > 0 ? (
+                    <ul aria-label="Tags da avaliação" className="flex flex-wrap gap-1.5 pl-10">
+                      {item.tags.map((tag) => (
+                        <li
+                          key={tag}
+                          className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
+                        >
+                          {tag}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+
                   {item.body ? (
-                    <p className="mt-1 line-clamp-2 max-w-[58ch] text-caption text-papel/85">
+                    <p className="line-clamp-2 max-w-[60ch] pl-10 text-caption text-papel/85">
                       {item.body}
                     </p>
                   ) : null}
-                </ListRow>
+                </li>
               ))}
             </List>
-          ) : (
-            <div className="space-y-6">
-              <p className="max-w-[60ch] text-body text-encarte">
-                {feed.followingCount > 0
-                  ? 'Quem você segue ainda não publicou avaliações recentes.'
-                  : 'Siga seus amigos para ver as avaliações deles aparecerem aqui.'}
-              </p>
 
-              {feed.ownRecentReviews.length > 0 ? (
-                <div className="space-y-3 border-t border-linha pt-5">
-                  <h3 className="text-body font-semibold text-papel">Suas últimas avaliações</h3>
-                  <List aria-label="Suas últimas avaliações">
-                    {feed.ownRecentReviews.map((item) => (
-                      <ListRow
-                        key={item.id}
-                        href={`/album/${item.album.id}`}
-                        leading={
-                          <Cover
-                            src={item.album.coverUrl}
-                            alt={`Capa de ${item.album.title}`}
-                            size="sm"
-                            seed={`${item.album.artist}-${item.album.title}`}
-                          />
-                        }
-                        trailing={<Score value={item.score} size="md" tone="mine" />}
-                      >
-                        <p className="truncate text-body font-semibold text-papel">
-                          {item.album.title}
-                        </p>
-                        <p className="truncate text-caption text-encarte">{item.album.artist}</p>
-                        <p className="text-caption text-encarte/80">
-                          {formatReviewDatePtBr(item.createdAt)}
-                        </p>
-                      </ListRow>
-                    ))}
-                  </List>
-                </div>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {cursor ? (
+                <Link
+                  href={baseTabHref}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Mais recentes
+                </Link>
+              ) : null}
+
+              {feed.hasMore && feed.nextCursor ? (
+                <Link
+                  href={`/?aba=${activeTab}&cursor=${encodeURIComponent(feed.nextCursor)}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Ver mais
+                </Link>
               ) : null}
             </div>
-          )}
-        </section>
-      )}
+          </>
+        )}
+      </section>
     </div>
   );
 }

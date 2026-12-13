@@ -1,14 +1,17 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { MatchNumber } from '@/components/match/match-number';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupDetail } from '@/lib/data/groups';
+import { getGroupMatchRanking } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
+import { formatCommonAlbumsCount, formatConfidenceLabel } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import { GroupAlbumsList } from './group-albums-list';
 import { GroupMembersList } from './group-members-list';
@@ -20,7 +23,7 @@ interface GroupPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type GroupTab = 'albuns' | 'atividade' | 'membros';
+type GroupTab = 'albuns' | 'atividade' | 'match' | 'membros';
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
@@ -31,7 +34,7 @@ function firstParam(value: string | string[] | undefined): string {
 
 function parseTab(raw: string): GroupTab {
   const normalized = raw.trim().toLowerCase();
-  if (normalized === 'atividade' || normalized === 'membros') {
+  if (normalized === 'atividade' || normalized === 'match' || normalized === 'membros') {
     return normalized;
   }
   return 'albuns';
@@ -79,6 +82,11 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const canManage = canManageGroup(detail.viewerRole);
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
+  const matchRanking =
+    activeTab === 'match' ? await getGroupMatchRanking(session.supabase, detail.group.id) : [];
+  const viewerPairs = matchRanking.filter(
+    (pair) => pair.userA.id === session.user.id || pair.userB.id === session.user.id,
+  );
 
   return (
     <div className="space-y-6">
@@ -154,12 +162,12 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
         </header>
       </div>
 
-      <nav aria-label="Seções do grupo" className="flex items-center gap-2 border-b border-linha">
+      <nav aria-label="Seções do grupo" className="flex flex-wrap items-center gap-1 border-b border-linha sm:gap-2">
         <Link
           href={`/grupos/${detail.group.id}`}
           aria-current={activeTab === 'albuns' ? 'page' : undefined}
           className={[
-            'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
             activeTab === 'albuns'
               ? 'border-agulha text-papel'
               : 'border-transparent text-encarte hover:text-papel',
@@ -171,7 +179,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           href={`/grupos/${detail.group.id}?aba=atividade`}
           aria-current={activeTab === 'atividade' ? 'page' : undefined}
           className={[
-            'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
             activeTab === 'atividade'
               ? 'border-agulha text-papel'
               : 'border-transparent text-encarte hover:text-papel',
@@ -180,10 +188,22 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           Atividade
         </Link>
         <Link
+          href={`/grupos/${detail.group.id}?aba=match`}
+          aria-current={activeTab === 'match' ? 'page' : undefined}
+          className={[
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
+            activeTab === 'match'
+              ? 'border-agulha text-papel'
+              : 'border-transparent text-encarte hover:text-papel',
+          ].join(' ')}
+        >
+          Match
+        </Link>
+        <Link
           href={`/grupos/${detail.group.id}?aba=membros`}
           aria-current={activeTab === 'membros' ? 'page' : undefined}
           className={[
-            'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
             activeTab === 'membros'
               ? 'border-agulha text-papel'
               : 'border-transparent text-encarte hover:text-papel',
@@ -287,6 +307,134 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                 );
               })}
             </List>
+          )}
+        </section>
+      ) : activeTab === 'match' ? (
+        <section aria-label="Ranking de matches do grupo" className="space-y-6">
+          {matchRanking.length === 0 ? (
+            <p className="max-w-[56ch] py-6 text-body text-encarte">
+              Nenhuma dupla do grupo tem 3 discos avaliados em comum ainda. Avaliem os discos da
+              lista para destravar o ranking de matches.
+            </p>
+          ) : (
+            <>
+              {viewerPairs.length > 0 ? (
+                <div className="space-y-2.5">
+                  <h2 className="text-caption font-semibold text-papel">Seus matches no grupo</h2>
+                  <ul
+                    aria-label="Seus matches no grupo"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {viewerPairs.map((pair) => {
+                      const other =
+                        pair.userA.id === session.user.id ? pair.userB : pair.userA;
+                      return (
+                        <li key={`${pair.userA.id}-${pair.userB.id}`}>
+                          <Link
+                            href={`/match/${other.username}`}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-linha bg-capa px-3 py-1.5 transition-colors hover:border-agulha"
+                          >
+                            <Avatar
+                              name={other.displayName}
+                              src={other.avatarUrl}
+                              color={other.avatarColor}
+                              size="sm"
+                              decorative
+                            />
+                            <span className="text-caption font-semibold text-papel">
+                              {other.displayName}
+                            </span>
+                            <MatchNumber value={pair.finalMatch} size="sm" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                <h2 className="text-caption font-semibold text-encarte">
+                  Ranking de todas as duplas
+                </h2>
+
+                <ol
+                  aria-label="Ranking de matches do grupo"
+                  className="divide-y divide-linha"
+                >
+                  {matchRanking.map((pair, index) => {
+                    const includesViewer =
+                      pair.userA.id === session.user.id || pair.userB.id === session.user.id;
+                    const firstPerson =
+                      pair.userB.id === session.user.id ? pair.userB : pair.userA;
+                    const secondPerson =
+                      pair.userB.id === session.user.id ? pair.userA : pair.userB;
+
+                    const rowInner = (
+                      <>
+                        <span className="w-6 shrink-0 text-right text-caption font-semibold tabular-nums text-encarte">
+                          {index + 1}
+                        </span>
+
+                        <div className="flex shrink-0 items-center -space-x-2" aria-hidden="true">
+                          <Avatar
+                            name={firstPerson.displayName}
+                            src={firstPerson.avatarUrl}
+                            color={firstPerson.avatarColor}
+                            size="sm"
+                            decorative
+                            className="ring-2 ring-vinil"
+                          />
+                          <Avatar
+                            name={secondPerson.displayName}
+                            src={secondPerson.avatarUrl}
+                            color={secondPerson.avatarColor}
+                            size="sm"
+                            decorative
+                            className="ring-2 ring-vinil"
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-body font-semibold text-papel">
+                            {firstPerson.displayName} e {secondPerson.displayName}
+                            {includesViewer ? (
+                              <span className="ml-2 inline-flex rounded-pill border border-agulha/40 px-2 py-0.5 align-middle text-[0.6875rem] font-semibold text-agulha">
+                                Você
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-caption tabular-nums text-encarte">
+                            {formatConfidenceLabel(pair.confidence)} —{' '}
+                            {formatCommonAlbumsCount(pair.commonCount)}
+                          </p>
+                        </div>
+
+                        <MatchNumber value={pair.finalMatch} size="md" className="shrink-0" />
+                      </>
+                    );
+
+                    return (
+                      <li
+                        key={`${pair.userA.id}-${pair.userB.id}`}
+                        className={includesViewer ? 'border-l-2 border-agulha pl-2.5' : undefined}
+                      >
+                        {includesViewer ? (
+                          <Link
+                            href={`/match/${secondPerson.username}`}
+                            className="group -mx-2 flex min-h-14 items-center gap-3 rounded-control px-2 py-3 transition-colors hover:bg-capa/70 active:bg-capa"
+                          >
+                            {rowInner}
+                          </Link>
+                        ) : (
+                          <div className="flex min-h-14 items-center gap-3 py-3">{rowInner}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </>
           )}
         </section>
       ) : (
