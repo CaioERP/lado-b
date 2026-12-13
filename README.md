@@ -36,7 +36,7 @@ O app roda localmente (`pnpm dev`) conectado diretamente ao projeto Supabase na 
    | `SUPABASE_SERVICE_ROLE_KEY`      | **Project Settings → API Keys**: chave secreta (**Secret key**, prefixo `sb_secret_…`) — usada apenas nos scripts de seed/unseed no servidor        |
    | `SUPABASE_DB_URL`                | Botão **Connect** no topo do painel → **Session pooler** (porta `5432`). Use sempre o Session pooler (funciona em redes IPv4; o host direto é IPv6) |
    | `NEXT_PUBLIC_ENABLE_DEV_LOGIN`   | Defina como `true` para habilitar o login rápido de desenvolvimento na tela `/login`                                                                |
-   | `DEV_SEED_PASSWORD` _(opcional)_ | Senha descartável usada apenas pelos 6 usuários fictícios do seed e pelo endpoint `/api/auth/dev-login` (só no servidor)                            |
+   | `DEV_SEED_PASSWORD` _(obrigatória)_ | Senha **aleatória** (mín. 12 caracteres) dos 6 usuários fictícios do seed, usada pelo endpoint `/api/auth/dev-login` (só no servidor). Sem padrão no código: os usuários existem no Supabase real. |
 
    > **Segurança:** nunca commite `.env.local`, nem exponha `SUPABASE_SERVICE_ROLE_KEY` ou `SUPABASE_DB_URL` no cliente.
 

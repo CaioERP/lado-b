@@ -95,9 +95,9 @@ Um hub para amigos avaliarem álbuns juntos. Cada pessoa tem um perfil público 
 
 **Desenvolvimento (local)**
 - Next.js (App Router) + TypeScript strict + Tailwind CSS, gerenciado com **pnpm** (Node 24 já instalado)
-- **Docker Desktop** + **Supabase CLI** (`supabase start`): Postgres, Auth, Storage locais
-- Migrations versionadas em `supabase/migrations`, seed com usuários e álbuns fictícios
-- Google OAuth com client de desenvolvimento (redirect `localhost`)
+- ~~Docker Desktop + Supabase CLI local~~ → **revisado em 13/12/2026: o app roda local (`pnpm dev`) contra o projeto Supabase na nuvem** (Free tier). Motivo: Docker/WSL não disponíveis na máquina, e um Postgres local mudaria a arquitetura (sem Supabase Auth/Storage). Assim o dev fica idêntico à produção.
+- Migrations versionadas em `supabase/migrations`, aplicadas com `supabase db push` (não precisa de Docker); seed com usuários e álbuns fictícios criados pela API admin. **Antes de convidar os amigos (M8), o seed é removido**, ou a produção vira um segundo projeto Free limpo.
+- Google OAuth configurado no Supabase (redirect `localhost:3000` nas URLs permitidas); login de dev com os usuários do seed só quando `NODE_ENV=development`
 - Testes: Vitest (lógica), testes SQL de RLS, Playwright (e2e)
 - Git local desde o M0 (GitHub/CI quando formos subir)
 
@@ -248,7 +248,7 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 - **Edições duplicadas no Deezer** → aviso na busca e álbuns cacheados por `deezer_id`.
 - **Escopo grande sem feedback real** (lançamento único) → design completo antes, testes por marco, seed realista.
 - **OAuth em PWA no iOS** → testar login no iPhone com PWA instalado assim que o deploy existir (M8), usando um túnel local antes se possível.
-- **Docker no Windows** (WSL2, consumo de memória) → se ficar pesado, alternativa é um projeto Supabase de dev na nuvem.
+- **Desenvolver contra o Supabase da nuvem** (dados de teste no mesmo projeto, dependência de internet) → seed identificável (`@ladob.dev`) e removido no M8; testes de RLS rodam numa transação com rollback; se o Free tier apertar, separar um projeto de dev.
 - **Mudança nas APIs** (Deezer, Last.fm) → camada `catalog` isolada.
 - **Pausa do Supabase** e **Vercel não comercial** → cron de ping; reavaliar se virar produto.
 
