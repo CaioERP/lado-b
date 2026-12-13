@@ -238,7 +238,7 @@ Prêmios da temporada, recomendações por match, cards compartilháveis (imagem
 **Pronto quando:** a retrospectiva do seed mostra dados corretos nos quatro períodos.
 
 ### M8a — Pré-lançamento (sem deploy)
-Decidido em 13/12: desempenho (sessão local via JWT, consultas paralelas, telas de carregamento), nota com ponto decimal, ano original via MusicBrainz (com backfill), exportar dados e excluir conta, perfis públicos para visitantes, auditoria de acessibilidade (WCAG AA), avaliação opcional por faixa, interface em inglês, e2e dos fluxos críticos.
+Decidido em 13/12: desempenho (sessão local via JWT, consultas paralelas, telas de carregamento), nota com ponto decimal, ano original via MusicBrainz (com backfill), exportar dados e excluir conta, perfis públicos para visitantes, auditoria de acessibilidade (WCAG AA), avaliação opcional por faixa, perfil reorganizado (Top 4 em destaque, gêneros e avaliações antigas recolhidos), **Descobrir** (recomendações de discos fora do mainstream: grafo de artistas relacionados do Deezer + amigos com match alto, com desconto por fama e controle "Conhecido ↔ Lado B"; ver `docs/specs/descobrir.md`), interface em inglês, e2e dos fluxos críticos.
 
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.

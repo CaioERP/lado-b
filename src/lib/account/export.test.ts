@@ -206,6 +206,14 @@ describe('buildAccountExportPayload', () => {
           },
         },
       ],
+      discoveryFeedback: [
+        {
+          deezer_album_id: 555111,
+          deezer_artist_id: 999,
+          kind: 'known',
+          created_at: '2026-12-10T09:00:00.000Z',
+        },
+      ],
     });
 
     expect(payload.schema_version).toBe(ACCOUNT_EXPORT_SCHEMA_VERSION);
@@ -243,5 +251,13 @@ describe('buildAccountExportPayload', () => {
     expect(payload.reactions[0]?.kind).toBe('fogo');
     expect(payload.round_picks[0]?.round_number).toBe(1);
     expect(payload.round_picks[0]?.album?.title).toBe('Clube da Esquina');
+    expect(payload.discovery_feedback).toEqual([
+      {
+        deezer_album_id: 555111,
+        deezer_artist_id: 999,
+        kind: 'known',
+        created_at: '2026-12-10T09:00:00.000Z',
+      },
+    ]);
   });
 });

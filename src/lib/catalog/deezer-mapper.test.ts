@@ -6,6 +6,10 @@ import searchFixture from '../../../tests/fixtures/deezer-search-album.json';
 import {
   extractDeezerError,
   mapDeezerAlbumBundle,
+  mapDeezerAlbumSummary,
+  mapDeezerArtistAlbums,
+  mapDeezerGenres,
+  mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
   parseReleaseYear,
 } from './deezer-types';
@@ -42,6 +46,7 @@ describe('Deezer response mappers (saved JSON fixtures)', () => {
     expect(bundle?.deezerId).toBe(104485932);
     expect(bundle?.title).toBe('Clube Da Esquina');
     expect(bundle?.artist).toBe('Milton Nascimento');
+    expect(bundle?.artistDeezerId).toBe(15917);
     expect(bundle?.year).toBe(1972);
     expect(bundle?.trackCount).toBe(3);
 
@@ -73,5 +78,98 @@ describe('Deezer response mappers (saved JSON fixtures)', () => {
     expect(parseReleaseYear('0000-00-00')).toBeNull();
     expect(parseReleaseYear('')).toBeNull();
     expect(parseReleaseYear(null)).toBeNull();
+  });
+
+  it('maps discovery endpoints (related artists, artist albums, genres, album summary)', () => {
+    const related = mapDeezerRelatedArtists({
+      data: [
+        {
+          id: 42,
+          name: 'Lô Borges',
+          nb_fan: 120000,
+          picture_medium: 'http://cdn-images.dzcdn.net/artist/42/250x250.jpg',
+        },
+        { id: 42, name: 'Duplicate', nb_fan: 10 },
+        { id: 0, name: 'Invalid', nb_fan: 10 },
+      ],
+    });
+    expect(related).toEqual([
+      {
+        id: 42,
+        name: 'Lô Borges',
+        nbFan: 120000,
+        pictureUrl: 'https://cdn-images.dzcdn.net/artist/42/250x250.jpg',
+      },
+    ]);
+
+    const albums = mapDeezerArtistAlbums({
+      data: [
+        {
+          id: 901,
+          title: 'A Via-Láctea',
+          cover_big: 'http://cdn-images.dzcdn.net/cover/901/500x500.jpg',
+          genre_id: 75,
+          fans: 18500,
+          release_date: '1979-01-01',
+          record_type: 'album',
+        },
+        {
+          id: 902,
+          title: 'Single Avulso',
+          genre_id: -1,
+          fans: 300,
+          release_date: '2020-05-10',
+          record_type: 'single',
+        },
+      ],
+    });
+    expect(albums).toEqual([
+      {
+        id: 901,
+        title: 'A Via-Láctea',
+        coverUrl: 'https://cdn-images.dzcdn.net/cover/901/500x500.jpg',
+        genreId: 75,
+        fans: 18500,
+        year: 1979,
+        recordType: 'album',
+      },
+      {
+        id: 902,
+        title: 'Single Avulso',
+        coverUrl: null,
+        genreId: null,
+        fans: 300,
+        year: 2020,
+        recordType: 'single',
+      },
+    ]);
+
+    const genres = mapDeezerGenres({
+      data: [
+        { id: 0, name: 'Todos' },
+        { id: 75, name: 'Música Brasileira' },
+        { id: 152, name: 'Rock & Pop' },
+      ],
+    });
+    expect(genres).toEqual([
+      { id: 75, name: 'Música Brasileira', slug: 'musica-brasileira' },
+      { id: 152, name: 'Rock & Pop', slug: 'rock-e-pop' },
+    ]);
+
+    const summary = mapDeezerAlbumSummary({
+      ...albumFixture,
+      fans: 88210,
+      genre_id: 75,
+    });
+    expect(summary).toEqual({
+      deezerId: 104485932,
+      artistDeezerId: 15917,
+      artistName: 'Milton Nascimento',
+      fans: 88210,
+      genreId: 75,
+      genreSlug: 'musica-brasileira',
+      coverUrl: 'https://cdn-images.dzcdn.net/images/cover/clube/1000x1000.jpg',
+      year: 1972,
+    });
   });
 });

@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { HomeDiscoverySection } from '@/components/discovery/home-discovery-section';
 import { RecommendationsSection } from '@/components/retention/recommendations-section';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
+import { getHomeDiscoveryPreview } from '@/lib/data/discovery';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getMatchRecommendations } from '@/lib/data/retention';
@@ -45,7 +47,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const activeTab = parseHomeFeedTab(query.aba);
   const cursor = decodeFeedCursor(query.cursor);
 
-  const [session, feed, recommendations] = await Promise.all([
+  const [session, feed, recommendations, discoveryPreview] = await Promise.all([
     getCurrentSession(),
     getTabbedHomeFeed(
       identity.supabase,
@@ -55,6 +57,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       FEED_PAGE_SIZE,
     ),
     cursor ? Promise.resolve([]) : getMatchRecommendations(identity.supabase, 3),
+    cursor
+      ? Promise.resolve({ hasSnapshot: false, items: [] })
+      : getHomeDiscoveryPreview(identity.supabase, identity.user.id),
   ]);
 
   if (!session) {
@@ -160,6 +165,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
       {!needsOnboarding && !cursor && recommendations.length > 0 ? (
         <RecommendationsSection items={recommendations} variant="home" />
+      ) : null}
+
+      {!needsOnboarding && !cursor ? (
+        <HomeDiscoverySection preview={discoveryPreview} />
       ) : null}
 
       <section aria-labelledby="home-feed-heading" className="space-y-4">

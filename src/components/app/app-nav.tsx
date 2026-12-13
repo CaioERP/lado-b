@@ -11,7 +11,7 @@ interface AppNavProps {
 }
 
 interface NavItem {
-  key: 'home' | 'groups' | 'search' | 'queue' | 'retro' | 'notifications' | 'profile';
+  key: 'home' | 'groups' | 'search' | 'discover' | 'queue' | 'retro' | 'notifications' | 'profile';
   label: string;
   href: string;
   icon: ReactNode;
@@ -61,6 +61,20 @@ function SearchIcon() {
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function DiscoverIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M12.75 7.25L11.2 11.2L7.25 12.75L8.8 8.8L12.75 7.25Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -131,7 +145,12 @@ function ProfileIcon() {
   );
 }
 
-function isNavItemActive(pathname: string, key: NavItem['key'], username: string): boolean {
+function isNavItemActive(
+  pathname: string,
+  key: NavItem['key'],
+  username: string,
+  variant: AppNavProps['variant'],
+): boolean {
   const normalizedPath = pathname.toLowerCase();
   const normalizedUser = username.toLowerCase();
 
@@ -143,8 +162,18 @@ function isNavItemActive(pathname: string, key: NavItem['key'], username: string
     return normalizedPath === '/grupos' || normalizedPath.startsWith('/grupos/');
   }
 
+  if (key === 'discover') {
+    return normalizedPath === '/descobrir' || normalizedPath.startsWith('/descobrir/');
+  }
+
   if (key === 'search') {
-    return normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
+    const isSearch = normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
+    if (variant === 'bottom') {
+      return (
+        isSearch || normalizedPath === '/descobrir' || normalizedPath.startsWith('/descobrir/')
+      );
+    }
+    return isSearch;
   }
 
   if (key === 'queue') {
@@ -182,6 +211,7 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
     { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
     { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
+    { key: 'discover', label: 'Descobrir', href: '/descobrir', icon: <DiscoverIcon /> },
     { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
     { key: 'retro', label: 'Retrospectiva', href: '/retrospectiva', icon: <RetroIcon /> },
     {
@@ -199,7 +229,7 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
       <nav aria-label="Navegação principal">
         <ul className="space-y-1">
           {sidebarItems.map((item) => {
-            const active = isNavItemActive(pathname, item.key, username);
+            const active = isNavItemActive(pathname, item.key, username, 'sidebar');
             const badgeCount = item.badgeCount ?? 0;
             const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
             const badgeSuffix = badgeCount === 1 ? 'não lida' : 'não lidas';
@@ -245,7 +275,7 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
     >
       <ul className="mx-auto grid max-w-[680px] grid-cols-5">
         {bottomItems.map((item) => {
-          const active = isNavItemActive(pathname, item.key, username);
+          const active = isNavItemActive(pathname, item.key, username, 'bottom');
           return (
             <li key={item.key}>
               <Link

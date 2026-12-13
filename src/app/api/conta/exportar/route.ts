@@ -36,6 +36,7 @@ export async function GET() {
     commentsRes,
     reactionsRes,
     roundPicksRes,
+    discoveryFeedbackRes,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -106,6 +107,11 @@ export async function GET() {
       )
       .eq('picker_id', user.id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('discovery_feedback')
+      .select('deezer_album_id, deezer_artist_id, kind, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
   ]);
 
   const queryErrors = [
@@ -120,6 +126,7 @@ export async function GET() {
     commentsRes.error,
     reactionsRes.error,
     roundPicksRes.error,
+    discoveryFeedbackRes.error,
   ].filter(Boolean);
 
   if (queryErrors.length > 0) {
@@ -144,6 +151,7 @@ export async function GET() {
     comments: commentsRes.data ?? [],
     reactions: reactionsRes.data ?? [],
     roundPicks: roundPicksRes.data ?? [],
+    discoveryFeedback: discoveryFeedbackRes.data ?? [],
   });
 
   const filename = buildExportFilename(profileRes.data?.username, now);

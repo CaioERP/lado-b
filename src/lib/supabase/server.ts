@@ -34,6 +34,33 @@ export async function createClient(): Promise<SupabaseClient<Database> | null> {
   });
 }
 
+/**
+ * Builds a Supabase RLS client from a pre-read cookie snapshot so post-response `after()`
+ * callbacks in Server Components never touch Next.js's `cookies()` API after render ends.
+ */
+export function createClientFromCookieSnapshot(
+  cookieSnapshot: ReadonlyArray<{ name: string; value: string }>,
+): SupabaseClient<Database> | null {
+  const env = getSupabaseEnv();
+  if (!env) {
+    return null;
+  }
+
+  return createServerClient<Database>(env.url, env.anonKey, {
+    global: {
+      fetch: createResilientFetch(),
+    },
+    cookies: {
+      getAll() {
+        return [...cookieSnapshot];
+      },
+      setAll() {
+        // Post-response background tasks cannot mutate response cookies.
+      },
+    },
+  });
+}
+
 /** Identity of the signed-in user, taken from the verified access token's claims. */
 export type SessionUser = Pick<User, 'id' | 'email' | 'user_metadata'>;
 

@@ -1,0 +1,78 @@
+import Link from 'next/link';
+import { Cover } from '@/components/ui/cover';
+import { List, ListRow } from '@/components/ui/list-row';
+import type { HomeDiscoveryPreview } from '@/lib/data/discovery';
+import { formatFriendDiscoveryReason } from '@/lib/domain/discovery';
+import { formatScore } from '@/lib/domain/score';
+
+interface HomeDiscoverySectionProps {
+  preview: HomeDiscoveryPreview;
+}
+
+export function HomeDiscoverySection({ preview }: HomeDiscoverySectionProps) {
+  if (!preview.hasSnapshot || preview.items.length === 0) {
+    return (
+      <div>
+        <Link
+          href="/descobrir"
+          className="inline-flex min-h-11 items-center text-caption font-semibold text-encarte underline decoration-linha underline-offset-4 transition-colors hover:text-agulha hover:decoration-agulha"
+        >
+          Descobrir discos novos
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <section aria-labelledby="home-discovery-heading" className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="home-discovery-heading" className="text-sub font-semibold text-papel">
+          Para descobrir
+        </h2>
+        <Link
+          href="/descobrir"
+          className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
+        >
+          Ver mais
+        </Link>
+      </div>
+
+      <List aria-label="Para descobrir">
+        {preview.items.map((item) => {
+          const c = item.candidate;
+          return (
+            <ListRow
+              key={c.deezerAlbumId}
+              href={`/album/deezer/${c.deezerAlbumId}`}
+              leading={
+                <Cover
+                  src={c.coverUrl}
+                  alt=""
+                  size="sm"
+                  seed={`${c.artistName}-${c.title}`}
+                />
+              }
+            >
+              <p className="truncate text-body font-semibold text-papel">{c.title}</p>
+              <p className="truncate text-caption text-encarte">{c.artistName}</p>
+              {c.source === 'graph' ? (
+                <p className="mt-0.5 truncate text-caption text-papel/85">
+                  Porque você deu{' '}
+                  <span className="font-semibold tabular-nums">
+                    {formatScore(c.reason.seedScore)}
+                  </span>{' '}
+                  pro <em className="italic">{c.reason.seedAlbumTitle}</em>
+                  {c.reason.viaArtistName ? `, via ${c.reason.viaArtistName}` : ''}
+                </p>
+              ) : (
+                <p className="mt-0.5 truncate text-caption font-semibold tabular-nums text-contraponto">
+                  {formatFriendDiscoveryReason(c.reason)}
+                </p>
+              )}
+            </ListRow>
+          );
+        })}
+      </List>
+    </section>
+  );
+}

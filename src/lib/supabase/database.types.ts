@@ -49,6 +49,7 @@ export type Database = {
           artist: string;
           cover_url: string | null;
           created_at: string;
+          deezer_artist_id: number | null;
           deezer_id: number;
           deezer_url: string | null;
           id: string;
@@ -64,6 +65,7 @@ export type Database = {
           artist: string;
           cover_url?: string | null;
           created_at?: string;
+          deezer_artist_id?: number | null;
           deezer_id: number;
           deezer_url?: string | null;
           id?: string;
@@ -78,6 +80,7 @@ export type Database = {
           artist?: string;
           cover_url?: string | null;
           created_at?: string;
+          deezer_artist_id?: number | null;
           deezer_id?: number;
           deezer_url?: string | null;
           id?: string;
@@ -152,6 +155,97 @@ export type Database = {
             foreignKeyName: 'comments_user_id_fkey';
             columns: ['user_id'];
             isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      discovery_feedback: {
+        Row: {
+          created_at: string;
+          deezer_album_id: number;
+          deezer_artist_id: number | null;
+          kind: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deezer_album_id: number;
+          deezer_artist_id?: number | null;
+          kind: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          deezer_album_id?: number;
+          deezer_artist_id?: number | null;
+          kind?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'discovery_feedback_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'discovery_feedback_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'discovery_feedback_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      discovery_snapshots: {
+        Row: {
+          candidates: NonNullable<Json>;
+          computed_at: string;
+          review_count: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          candidates: NonNullable<Json>;
+          computed_at?: string;
+          review_count: number;
+          user_id: string;
+        };
+        Update: {
+          candidates?: NonNullable<Json>;
+          computed_at?: string;
+          review_count?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'discovery_snapshots_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: true;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'discovery_snapshots_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: true;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'discovery_snapshots_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: true;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },

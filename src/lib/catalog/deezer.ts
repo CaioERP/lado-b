@@ -3,14 +3,23 @@ import 'server-only';
 import {
   extractDeezerError,
   mapDeezerAlbumBundle,
+  mapDeezerAlbumSummary,
+  mapDeezerArtistAlbums,
+  mapDeezerGenres,
+  mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
   type DeezerAlbumBundle,
   type DeezerAlbumSearchItem,
+  type DeezerAlbumSummary,
+  type DeezerArtistAlbum,
+  type DeezerGenreEntry,
+  type DeezerRelatedArtist,
 } from './deezer-types';
 
 const DEEZER_API_BASE = 'https://api.deezer.com';
 const DEEZER_TIMEOUT_MS = 8000;
 const DEEZER_SEARCH_CACHE_SECONDS = 300;
+const DEEZER_DISCOVERY_CACHE_SECONDS = 604800; // 7 days
 const DEEZER_QUOTA_ERROR_CODE = 4;
 const DEEZER_NOT_FOUND_ERROR_CODE = 800;
 
@@ -51,7 +60,8 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'rate_limited',
-        message: 'O catálogo do Deezer recebeu muitas buscas agora. Tente de novo em alguns segundos.',
+        message:
+          'O catálogo do Deezer recebeu muitas buscas agora. Tente de novo em alguns segundos.',
       };
     }
 
@@ -59,7 +69,8 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'upstream_error',
-        message: 'Não foi possível consultar o catálogo do Deezer agora. Tente novamente em instantes.',
+        message:
+          'Não foi possível consultar o catálogo do Deezer agora. Tente novamente em instantes.',
       };
     }
 
@@ -103,7 +114,8 @@ async function fetchDeezerJson(
     return {
       ok: false,
       reason: 'upstream_error',
-      message: 'Não foi possível conectar ao catálogo do Deezer agora. Tente novamente em instantes.',
+      message:
+        'Não foi possível conectar ao catálogo do Deezer agora. Tente novamente em instantes.',
     };
   }
 }
@@ -162,10 +174,7 @@ export async function fetchDeezerAlbumWithTracks(
     return albumResult;
   }
 
-  const bundle = mapDeezerAlbumBundle(
-    albumResult.data,
-    tracksResult.ok ? tracksResult.data : null,
-  );
+  const bundle = mapDeezerAlbumBundle(albumResult.data, tracksResult.ok ? tracksResult.data : null);
 
   if (!bundle) {
     return {
@@ -176,4 +185,147 @@ export async function fetchDeezerAlbumWithTracks(
   }
 
   return { ok: true, data: bundle };
+}
+
+/**
+ * Fetches related artists for an artist ID (`/artist/{id}/related?limit=20`),
+ * cached for 7 days via Next's fetch cache.
+ */
+export async function fetchDeezerRelatedArtists(
+  artistId: number,
+  limit = 20,
+): Promise<DeezerResult<DeezerRelatedArtist[]>> {
+  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      message: 'Identificador de artista inválido.',
+    };
+  }
+
+  const boundedLimit = Math.min(50, Math.max(1, Math.trunc(limit)));
+  const response = await fetchDeezerJson(`/artist/${artistId}/related?limit=${boundedLimit}`, {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  return {
+    ok: true,
+    data: mapDeezerRelatedArtists(response.data),
+  };
+}
+
+/**
+ * Fetches albums for an artist ID (`/artist/{id}/albums?limit=50`),
+ * cached for 7 days via Next's fetch cache.
+ */
+export async function fetchDeezerArtistAlbums(
+  artistId: number,
+  limit = 50,
+): Promise<DeezerResult<DeezerArtistAlbum[]>> {
+  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      message: 'Identificador de artista inválido.',
+    };
+  }
+
+  const boundedLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+  const response = await fetchDeezerJson(`/artist/${artistId}/albums?limit=${boundedLimit}`, {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  return {
+    ok: true,
+    data: mapDeezerArtistAlbums(response.data),
+  };
+}
+
+/**
+ * Fetches an artist's Deezer fan count (`/artist/{id}` → `nb_fan`), cached for 7 days.
+ * Used to price friend recommendations, whose popularity isn't in the related-artists payload.
+ */
+export async function fetchDeezerArtistFans(artistId: number): Promise<DeezerResult<number>> {
+  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      message: 'Identificador de artista inválido.',
+    };
+  }
+
+  const response = await fetchDeezerJson(`/artist/${artistId}`, {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+  if (!response.ok) {
+    return response;
+  }
+
+  const payload = response.data as { nb_fan?: unknown };
+  const fans = typeof payload.nb_fan === 'number' ? payload.nb_fan : Number(payload.nb_fan);
+  if (!Number.isFinite(fans) || fans < 0) {
+    return { ok: false, reason: 'upstream_error', message: 'Resposta inesperada do Deezer.' };
+  }
+  return { ok: true, data: Math.round(fans) };
+}
+
+/**
+ * Fetches the Deezer top-level genre dictionary (`/genre`), cached for 7 days.
+ */
+export async function fetchDeezerGenres(): Promise<DeezerResult<DeezerGenreEntry[]>> {
+  const response = await fetchDeezerJson('/genre', {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  return {
+    ok: true,
+    data: mapDeezerGenres(response.data),
+  };
+}
+
+/**
+ * Fetches lightweight album metadata (`/album/{id}`), cached for 7 days,
+ * used to resolve missing `deezer_artist_id` and friend-candidate popularity.
+ */
+export async function fetchDeezerAlbumSummary(
+  deezerId: number,
+): Promise<DeezerResult<DeezerAlbumSummary>> {
+  if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      message: 'Identificador de álbum inválido.',
+    };
+  }
+
+  const response = await fetchDeezerJson(`/album/${deezerId}`, {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  const summary = mapDeezerAlbumSummary(response.data);
+  if (!summary) {
+    return {
+      ok: false,
+      reason: 'not_found',
+      message: 'Álbum não encontrado no Deezer.',
+    };
+  }
+
+  return { ok: true, data: summary };
 }

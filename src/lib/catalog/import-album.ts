@@ -138,6 +138,7 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     .upsert(
       {
         deezer_id: bundle.deezerId,
+        deezer_artist_id: bundle.artistDeezerId,
         title: bundle.title,
         artist: bundle.artist,
         year: bundle.year,

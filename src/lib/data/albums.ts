@@ -120,7 +120,7 @@ export const getAlbumRow = cache(
     const { data, error } = await supabase
       .from('albums')
       .select(
-        'id, deezer_id, title, artist, year, original_year, musicbrainz_release_group_id, musicbrainz_checked_at, cover_url, track_count, deezer_url, created_at',
+        'id, deezer_id, deezer_artist_id, title, artist, year, original_year, musicbrainz_release_group_id, musicbrainz_checked_at, cover_url, track_count, deezer_url, created_at',
       )
       .eq('id', albumId)
       .maybeSingle();

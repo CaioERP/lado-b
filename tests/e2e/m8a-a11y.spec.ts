@@ -1,5 +1,103 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { createClient } from '@supabase/supabase-js';
+import type { DiscoveryPoolCandidate } from '../../src/lib/domain/discovery';
+import type { Database, Json } from '../../src/lib/supabase/database.types';
+
+const envFilePath = path.resolve(process.cwd(), '.env.local');
+if (process.env.SUPABASE_SERVICE_ROLE_KEY === undefined && fs.existsSync(envFilePath)) {
+  process.loadEnvFile(envFilePath);
+}
+
+async function ensureSyntheticNinaSnapshot(): Promise<() => Promise<void>> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) {
+    return async () => {};
+  }
+
+  const admin = createClient<Database>(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: nina } = await admin
+    .from('profiles')
+    .select('id')
+    .eq('username', 'nina')
+    .maybeSingle();
+
+  if (!nina) {
+    return async () => {};
+  }
+
+  const [existingSnapRes, reviewsRes, queueRes, albumsRes] = await Promise.all([
+    admin
+      .from('discovery_snapshots')
+      .select('candidates, review_count, computed_at')
+      .eq('user_id', nina.id)
+      .maybeSingle(),
+    admin.from('reviews').select('album_id').eq('user_id', nina.id),
+    admin.from('listen_queue').select('album_id').eq('user_id', nina.id),
+    admin
+      .from('albums')
+      .select('id, deezer_id, title, artist, year, original_year, cover_url')
+      .order('created_at', { ascending: true })
+      .limit(40),
+  ]);
+
+  if (existingSnapRes.data) {
+    // Keep Nina's existing snapshot untouched.
+    return async () => {};
+  }
+
+  const reviewCount = (reviewsRes.data ?? []).length;
+  const usedIds = new Set<string>([
+    ...(reviewsRes.data ?? []).map((r) => r.album_id),
+    ...(queueRes.data ?? []).map((q) => q.album_id),
+  ]);
+  const picks = (albumsRes.data ?? [])
+    .filter((a) => !usedIds.has(a.id) && a.deezer_id > 0)
+    .slice(0, 4);
+
+  const syntheticPool: DiscoveryPoolCandidate[] = picks.map((album, idx) => ({
+    source: 'graph',
+    deezerAlbumId: album.deezer_id,
+    title: album.title,
+    artistName: `Artista Sintético ${idx + 1}`,
+    deezerArtistId: 990001 + idx,
+    coverUrl: album.cover_url,
+    year: album.original_year ?? album.year,
+    deezerGenreId: 100 + idx,
+    genreSlug: 'mpb',
+    albumFans: 2500,
+    artistFans: idx === 3 ? 4200 : 45_000 + idx * 10_000,
+    relevance: 1 - idx * 0.12,
+    hop: idx === 3 ? 2 : 1,
+    seedArtistId: 880001 + idx,
+    reason: {
+      seedAlbumTitle: 'Clube Da Esquina',
+      seedScore: 10,
+      viaArtistName: idx === 3 ? 'Lô Borges' : null,
+    },
+  }));
+
+  await admin.from('discovery_snapshots').upsert(
+    {
+      user_id: nina.id,
+      candidates: syntheticPool as unknown as Json[],
+      review_count: reviewCount,
+      computed_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' },
+  );
+
+  return async () => {
+    await admin.from('discovery_snapshots').delete().eq('user_id', nina.id);
+  };
+}
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -80,6 +178,9 @@ async function auditRoute(
 ): Promise<{ failure: RouteViolationSummary | null; title: string }> {
   await page.goto(route, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('h1').first()).toBeVisible();
+  if (route === '/descobrir') {
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  }
 
   // Document-level WCAG checks: lang="pt-BR", non-empty <title>, exactly one visible <h1>,
   // and no horizontal overflow at mobile/desktop widths (WCAG 1.4.10 Reflow).
@@ -123,6 +224,82 @@ function formatFailures(failures: RouteViolationSummary[]): string {
 }
 
 test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
+  test.describe.serial('logged-in routes with synthetic discovery snapshot', () => {
+    let cleanupSnapshot: () => Promise<void> = async () => {};
+
+    test.beforeAll(async () => {
+      cleanupSnapshot = await ensureSyntheticNinaSnapshot();
+    });
+
+    test.afterAll(async () => {
+      await cleanupSnapshot();
+    });
+
+    for (const vp of VIEWPORTS) {
+      test(`logged-in routes pass axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
+        browser,
+      }) => {
+        test.setTimeout(240_000);
+        const context = await browser.newContext({
+          viewport: { width: vp.width, height: vp.height },
+        });
+        const page = await context.newPage();
+
+        try {
+          await devLoginAs(page, 'Nina');
+          const { groupHref, albumHref } = await discoverSeedRoutes(page);
+
+          const routes = [
+            '/',
+            '/buscar',
+            '/buscar?q=Blonde',
+            '/buscar?tipo=pessoas&q=rafa',
+            '/descobrir',
+            '/fila',
+            '/notificacoes',
+            '/grupos',
+            groupHref,
+            `${groupHref}?aba=albuns`,
+            `${groupHref}?aba=rodadas`,
+            `${groupHref}?aba=atividade`,
+            `${groupHref}?aba=match`,
+            `${groupHref}?aba=premios`,
+            `${groupHref}?aba=membros`,
+            `${groupHref}/configuracoes`,
+            `${groupHref}/rodadas/1`,
+            `${groupHref}/retrospectiva`,
+            '/retrospectiva',
+            albumHref,
+            '/u/nina',
+            '/u/nina/seguidores',
+            '/match/rafa',
+            '/perfil/editar',
+            '/rota-inexistente-a11y',
+          ];
+
+          const failures: RouteViolationSummary[] = [];
+          const distinctBaseTitles = new Map<string, string>();
+
+          for (const route of routes) {
+            const { failure, title } = await auditRoute(page, route, vp.name);
+            if (!route.includes('?')) {
+              distinctBaseTitles.set(route, title);
+            }
+            if (failure) {
+              failures.push(failure);
+            }
+          }
+
+          // Distinct non-tabbed pages must have unique, descriptive titles.
+          expect(new Set(distinctBaseTitles.values()).size).toBe(distinctBaseTitles.size);
+          expect(failures, formatFailures(failures)).toEqual([]);
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  });
+
   for (const vp of VIEWPORTS) {
     test(`logged-out routes pass axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
       browser,
@@ -154,67 +331,6 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
 
         // Every logged-out route must have a unique, descriptive title.
         expect(new Set(titles.values()).size).toBe(routes.length);
-        expect(failures, formatFailures(failures)).toEqual([]);
-      } finally {
-        await context.close();
-      }
-    });
-
-    test(`logged-in routes pass axe WCAG 2.2 AA (${vp.name} ${vp.width}x${vp.height})`, async ({
-      browser,
-    }) => {
-      test.setTimeout(240_000);
-      const context = await browser.newContext({
-        viewport: { width: vp.width, height: vp.height },
-      });
-      const page = await context.newPage();
-
-      try {
-        await devLoginAs(page, 'Nina');
-        const { groupHref, albumHref } = await discoverSeedRoutes(page);
-
-        const routes = [
-          '/',
-          '/buscar',
-          '/buscar?q=Blonde',
-          '/buscar?tipo=pessoas&q=rafa',
-          '/fila',
-          '/notificacoes',
-          '/grupos',
-          groupHref,
-          `${groupHref}?aba=albuns`,
-          `${groupHref}?aba=rodadas`,
-          `${groupHref}?aba=atividade`,
-          `${groupHref}?aba=match`,
-          `${groupHref}?aba=premios`,
-          `${groupHref}?aba=membros`,
-          `${groupHref}/configuracoes`,
-          `${groupHref}/rodadas/1`,
-          `${groupHref}/retrospectiva`,
-          '/retrospectiva',
-          albumHref,
-          '/u/nina',
-          '/u/nina/seguidores',
-          '/match/rafa',
-          '/perfil/editar',
-          '/rota-inexistente-a11y',
-        ];
-
-        const failures: RouteViolationSummary[] = [];
-        const distinctBaseTitles = new Map<string, string>();
-
-        for (const route of routes) {
-          const { failure, title } = await auditRoute(page, route, vp.name);
-          if (!route.includes('?')) {
-            distinctBaseTitles.set(route, title);
-          }
-          if (failure) {
-            failures.push(failure);
-          }
-        }
-
-        // Distinct non-tabbed pages must have unique, descriptive titles.
-        expect(new Set(distinctBaseTitles.values()).size).toBe(distinctBaseTitles.size);
         expect(failures, formatFailures(failures)).toEqual([]);
       } finally {
         await context.close();

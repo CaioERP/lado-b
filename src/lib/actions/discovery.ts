@@ -1,0 +1,234 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { importOrGetAlbumByDeezerId } from '@/lib/catalog/import-album';
+import { isUuid } from '@/lib/data/albums';
+import { computeAndSaveDiscoverySnapshot } from '@/lib/data/discovery';
+import {
+  getManualRefreshRemainingMinutes,
+  parseDiscoveryPool,
+  type DiscoveryFeedbackKind,
+} from '@/lib/domain/discovery';
+import { createClient } from '@/lib/supabase/server';
+
+export type DiscoveryQueueActionResult =
+  | { ok: true; albumId: string }
+  | { ok: false; error: string };
+
+export type DiscoveryFeedbackActionResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+export type DiscoveryRefreshActionResult =
+  | { ok: true }
+  | { ok: false; rateLimited?: boolean; error: string };
+
+function isPositiveSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+/**
+ * Adds a suggested Deezer album to the signed-in user's listen queue.
+ * Imports the album on demand via `importOrGetAlbumByDeezerId`, and only attaches
+ * `recommended_by` when the saved discovery snapshot verifies it came from a friend.
+ */
+export async function addDiscoveryAlbumToQueueAction(
+  deezerAlbumId: number,
+): Promise<DiscoveryQueueActionResult> {
+  if (!isPositiveSafeInt(deezerAlbumId)) {
+    return { ok: false, error: 'Disco inválido.' };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Entre na sua conta para atualizar sua fila.' };
+  }
+
+  // Verify friend attribution strictly from the user's saved snapshot (never from client input).
+  let recommendedBy: string | null = null;
+  const { data: snapshot } = await supabase
+    .from('discovery_snapshots')
+    .select('candidates')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (snapshot) {
+    const pool = parseDiscoveryPool(snapshot.candidates);
+    const match = pool.find((candidate) => candidate.deezerAlbumId === deezerAlbumId);
+    if (
+      match &&
+      match.source === 'friend' &&
+      isUuid(match.reason.friendId) &&
+      match.reason.friendId !== user.id
+    ) {
+      recommendedBy = match.reason.friendId;
+    }
+  }
+
+  const importResult = await importOrGetAlbumByDeezerId(deezerAlbumId);
+  if (!importResult.ok) {
+    return { ok: false, error: importResult.message };
+  }
+
+  const payload: { user_id: string; album_id: string; recommended_by?: string | null } = {
+    user_id: user.id,
+    album_id: importResult.albumId,
+  };
+  if (recommendedBy) {
+    payload.recommended_by = recommendedBy;
+  }
+
+  const { error: insertError } = await supabase.from('listen_queue').insert(payload);
+  if (insertError && insertError.code !== '23505') {
+    return { ok: false, error: 'Não foi possível adicionar à fila agora. Tente novamente.' };
+  }
+
+  revalidatePath('/descobrir');
+  revalidatePath('/fila');
+  revalidatePath('/');
+
+  return { ok: true, albumId: importResult.albumId };
+}
+
+/**
+ * Records `'known'` or `'dislike'` feedback on a suggested Deezer album for the signed-in user.
+ */
+export async function submitDiscoveryFeedbackAction(
+  deezerAlbumId: number,
+  kind: DiscoveryFeedbackKind,
+  deezerArtistId?: number | null,
+): Promise<DiscoveryFeedbackActionResult> {
+  if (!isPositiveSafeInt(deezerAlbumId)) {
+    return { ok: false, error: 'Disco inválido.' };
+  }
+
+  if (kind !== 'known' && kind !== 'dislike') {
+    return { ok: false, error: 'Ação inválida.' };
+  }
+
+  if (
+    deezerArtistId !== undefined &&
+    deezerArtistId !== null &&
+    !isPositiveSafeInt(deezerArtistId)
+  ) {
+    return { ok: false, error: 'Artista inválido.' };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Entre na sua conta para salvar sua preferência.' };
+  }
+
+  let resolvedArtistId: number | null = deezerArtistId ?? null;
+  if (resolvedArtistId === null) {
+    const { data: snapshot } = await supabase
+      .from('discovery_snapshots')
+      .select('candidates')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (snapshot) {
+      const pool = parseDiscoveryPool(snapshot.candidates);
+      const match = pool.find((candidate) => candidate.deezerAlbumId === deezerAlbumId);
+      if (match && match.deezerArtistId !== null) {
+        resolvedArtistId = match.deezerArtistId;
+      }
+    }
+  }
+
+  const { error: upsertError } = await supabase.from('discovery_feedback').upsert(
+    {
+      user_id: user.id,
+      deezer_album_id: deezerAlbumId,
+      deezer_artist_id: resolvedArtistId,
+      kind,
+    },
+    { onConflict: 'user_id,deezer_album_id' },
+  );
+
+  if (upsertError) {
+    return {
+      ok: false,
+      error: 'Não foi possível salvar sua preferência agora. Tente novamente.',
+    };
+  }
+
+  revalidatePath('/descobrir');
+  revalidatePath('/');
+
+  return { ok: true };
+}
+
+/**
+ * Forces a fresh discovery snapshot computation, rate-limited to at most once every 10 minutes
+ * per user based on `discovery_snapshots.computed_at`.
+ */
+export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefreshActionResult> {
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Entre na sua conta para atualizar as sugestões.' };
+  }
+
+  const { data: snapshot } = await supabase
+    .from('discovery_snapshots')
+    .select('computed_at')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  const remainingMinutes = getManualRefreshRemainingMinutes(snapshot?.computed_at);
+  if (remainingMinutes > 0) {
+    const unit = remainingMinutes === 1 ? 'minuto' : 'minutos';
+    return {
+      ok: false,
+      rateLimited: true,
+      error: `Suas sugestões foram atualizadas há pouco. Tente novamente em ${remainingMinutes} ${unit}.`,
+    };
+  }
+
+  const result = await computeAndSaveDiscoverySnapshot(supabase, user.id);
+  if (result.status === 'insufficient_reviews') {
+    return {
+      ok: false,
+      error: 'Avalie pelo menos 3 discos para receber sugestões.',
+    };
+  }
+
+  if (result.status === 'deezer_error') {
+    return {
+      ok: false,
+      error: 'Não foi possível consultar o catálogo do Deezer agora. Tente novamente em instantes.',
+    };
+  }
+
+  revalidatePath('/descobrir');
+  revalidatePath('/');
+
+  return { ok: true };
+}

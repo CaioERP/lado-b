@@ -132,6 +132,13 @@ export interface ExportTrackRatingRowInput {
   album: ExportAlbumSummary | null;
 }
 
+export interface ExportDiscoveryFeedbackRowInput {
+  deezer_album_id: number;
+  deezer_artist_id: number | null;
+  kind: string;
+  created_at: string;
+}
+
 export interface AccountExportInput {
   exportedAt: Date;
   email: string | null;
@@ -146,6 +153,7 @@ export interface AccountExportInput {
   comments: readonly ExportCommentRowInput[];
   reactions: readonly ExportReactionRowInput[];
   roundPicks: readonly ExportRoundPickRowInput[];
+  discoveryFeedback?: readonly ExportDiscoveryFeedbackRowInput[];
 }
 
 export interface AccountExportPayload {
@@ -240,6 +248,12 @@ export interface AccountExportPayload {
     picker_deadline: string;
     opens_at: string | null;
     closes_at: string | null;
+    created_at: string;
+  }>;
+  discovery_feedback: Array<{
+    deezer_album_id: number;
+    deezer_artist_id: number | null;
+    kind: string;
     created_at: string;
   }>;
 }
@@ -414,6 +428,12 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
       picker_deadline: row.picker_deadline,
       opens_at: row.opens_at,
       closes_at: row.closes_at,
+      created_at: row.created_at,
+    })),
+    discovery_feedback: (input.discoveryFeedback ?? []).map((row) => ({
+      deezer_album_id: row.deezer_album_id,
+      deezer_artist_id: row.deezer_artist_id,
+      kind: row.kind,
       created_at: row.created_at,
     })),
   };

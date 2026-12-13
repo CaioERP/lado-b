@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ExploreMobileTabs } from '@/components/discovery/explore-mobile-tabs';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
@@ -179,6 +180,8 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
 
   return (
     <div className="space-y-6">
+      {!groupContext ? <ExploreMobileTabs active="buscar" /> : null}
+
       <header className="space-y-2">
         {roundPickContext ? (
           <div className="flex flex-wrap items-center justify-between gap-2 pb-1">

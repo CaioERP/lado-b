@@ -1,6 +1,10 @@
 import {
   extractDeezerError as rawExtractDeezerError,
   mapDeezerAlbumBundle as rawMapDeezerAlbumBundle,
+  mapDeezerAlbumSummary as rawMapDeezerAlbumSummary,
+  mapDeezerArtistAlbums as rawMapDeezerArtistAlbums,
+  mapDeezerGenres as rawMapDeezerGenres,
+  mapDeezerRelatedArtists as rawMapDeezerRelatedArtists,
   mapDeezerSearchResponse as rawMapDeezerSearchResponse,
   parseReleaseYear as rawParseReleaseYear,
   pickDeezerCoverUrl as rawPickDeezerCoverUrl,
@@ -40,12 +44,47 @@ export interface DeezerAlbumBundle {
   deezerId: number;
   title: string;
   artist: string;
+  artistDeezerId: number | null;
   year: number | null;
   coverUrl: string | null;
   trackCount: number;
   deezerUrl: string;
   tracks: DeezerTrackItem[];
   genres: DeezerBroadGenreItem[];
+}
+
+export interface DeezerRelatedArtist {
+  id: number;
+  name: string;
+  nbFan: number;
+  pictureUrl: string | null;
+}
+
+export interface DeezerArtistAlbum {
+  id: number;
+  title: string;
+  coverUrl: string | null;
+  genreId: number | null;
+  fans: number;
+  year: number | null;
+  recordType: string;
+}
+
+export interface DeezerGenreEntry {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export interface DeezerAlbumSummary {
+  deezerId: number;
+  artistDeezerId: number | null;
+  artistName: string;
+  fans: number;
+  genreId: number | null;
+  genreSlug: string | null;
+  coverUrl: string | null;
+  year: number | null;
 }
 
 export function parseReleaseYear(releaseDate: unknown): number | null {
@@ -73,4 +112,20 @@ export function mapDeezerAlbumBundle(
   tracksPayload: unknown,
 ): DeezerAlbumBundle | null {
   return rawMapDeezerAlbumBundle(albumPayload, tracksPayload) as DeezerAlbumBundle | null;
+}
+
+export function mapDeezerRelatedArtists(payload: unknown): DeezerRelatedArtist[] {
+  return rawMapDeezerRelatedArtists(payload);
+}
+
+export function mapDeezerArtistAlbums(payload: unknown): DeezerArtistAlbum[] {
+  return rawMapDeezerArtistAlbums(payload);
+}
+
+export function mapDeezerGenres(payload: unknown): DeezerGenreEntry[] {
+  return rawMapDeezerGenres(payload);
+}
+
+export function mapDeezerAlbumSummary(payload: unknown): DeezerAlbumSummary | null {
+  return rawMapDeezerAlbumSummary(payload);
 }

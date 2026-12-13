@@ -178,6 +178,13 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
       ? /** @type {Record<string, unknown>} */ (row.artist)
       : null;
   const artist = artistObj && typeof artistObj.name === 'string' ? artistObj.name.trim() : '';
+  const rawArtistId = artistObj
+    ? typeof artistObj.id === 'number'
+      ? artistObj.id
+      : Number(artistObj.id)
+    : NaN;
+  const artistDeezerId =
+    Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
 
   if (!title || !artist) {
     return null;
@@ -288,11 +295,252 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
     deezerId,
     title,
     artist,
+    artistDeezerId,
     year: parseReleaseYear(row.release_date),
     coverUrl: pickDeezerCoverUrl(row),
     trackCount,
     deezerUrl,
     tracks,
     genres,
+  };
+}
+
+/**
+ * Normalizes a Deezer image URL to HTTPS or returns null.
+ * @param {unknown} rawUrl
+ * @returns {string | null}
+ */
+function normalizeDeezerHttpsUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') {
+    return null;
+  }
+
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('http://')) {
+    return `https://${trimmed.slice('http://'.length)}`;
+  }
+
+  return null;
+}
+
+/**
+ * Maps Deezer `/artist/{id}/related` payload to clean related artist entries.
+ * @param {unknown} payload
+ */
+export function mapDeezerRelatedArtists(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = /** @type {Record<string, unknown>} */ (payload).data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const seenIds = new Set();
+  const items = [];
+
+  for (const entry of data) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const row = /** @type {Record<string, unknown>} */ (entry);
+    const id = typeof row.id === 'number' ? row.id : Number(row.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seenIds.has(id)) {
+      continue;
+    }
+
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    if (!name) {
+      continue;
+    }
+
+    seenIds.add(id);
+
+    const rawFans = typeof row.nb_fan === 'number' ? row.nb_fan : Number(row.nb_fan);
+    const nbFan = Number.isFinite(rawFans) && rawFans >= 0 ? Math.trunc(rawFans) : 0;
+
+    items.push({
+      id,
+      name,
+      nbFan,
+      pictureUrl: normalizeDeezerHttpsUrl(row.picture_medium),
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Maps Deezer `/artist/{id}/albums` payload to clean artist album entries.
+ * @param {unknown} payload
+ */
+export function mapDeezerArtistAlbums(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = /** @type {Record<string, unknown>} */ (payload).data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const seenIds = new Set();
+  const items = [];
+
+  for (const entry of data) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const row = /** @type {Record<string, unknown>} */ (entry);
+    const id = typeof row.id === 'number' ? row.id : Number(row.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seenIds.has(id)) {
+      continue;
+    }
+
+    const title = typeof row.title === 'string' ? row.title.trim() : '';
+    if (!title) {
+      continue;
+    }
+
+    seenIds.add(id);
+
+    const rawGenreId = typeof row.genre_id === 'number' ? row.genre_id : Number(row.genre_id);
+    const genreId = Number.isSafeInteger(rawGenreId) && rawGenreId > 0 ? rawGenreId : null;
+
+    const rawFans = typeof row.fans === 'number' ? row.fans : Number(row.fans);
+    const fans = Number.isFinite(rawFans) && rawFans >= 0 ? Math.trunc(rawFans) : 0;
+
+    const recordType =
+      typeof row.record_type === 'string' ? row.record_type.trim().toLowerCase() : '';
+
+    items.push({
+      id,
+      title,
+      coverUrl: pickDeezerCoverUrl(row),
+      genreId,
+      fans,
+      year: parseReleaseYear(row.release_date),
+      recordType,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Maps Deezer `/genre` payload to `{ id, name, slug }` entries.
+ * @param {unknown} payload
+ */
+export function mapDeezerGenres(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = /** @type {Record<string, unknown>} */ (payload).data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const seenIds = new Set();
+  const items = [];
+
+  for (const entry of data) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const row = /** @type {Record<string, unknown>} */ (entry);
+    const id = typeof row.id === 'number' ? row.id : Number(row.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || seenIds.has(id)) {
+      continue;
+    }
+
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    const slug = name ? slugifyDeezerGenre(name) : '';
+    if (!name || !slug) {
+      continue;
+    }
+
+    seenIds.add(id);
+    items.push({ id, name, slug });
+  }
+
+  return items;
+}
+
+/**
+ * Maps Deezer `/album/{id}` payload into lightweight discovery metadata (artist id, fans, genre).
+ * @param {unknown} payload
+ */
+export function mapDeezerAlbumSummary(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+
+  const row = /** @type {Record<string, unknown>} */ (payload);
+  const deezerId = typeof row.id === 'number' ? row.id : Number(row.id);
+  if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
+    return null;
+  }
+
+  const artistObj =
+    row.artist && typeof row.artist === 'object'
+      ? /** @type {Record<string, unknown>} */ (row.artist)
+      : null;
+  const artistName = artistObj && typeof artistObj.name === 'string' ? artistObj.name.trim() : '';
+  const rawArtistId = artistObj
+    ? typeof artistObj.id === 'number'
+      ? artistObj.id
+      : Number(artistObj.id)
+    : NaN;
+  const artistDeezerId =
+    Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
+
+  const rawFans = typeof row.fans === 'number' ? row.fans : Number(row.fans);
+  const fans = Number.isFinite(rawFans) && rawFans >= 0 ? Math.trunc(rawFans) : 0;
+
+  const rawGenreId = typeof row.genre_id === 'number' ? row.genre_id : Number(row.genre_id);
+  const genreId = Number.isSafeInteger(rawGenreId) && rawGenreId > 0 ? rawGenreId : null;
+
+  let genreSlug = null;
+  if (
+    row.genres &&
+    typeof row.genres === 'object' &&
+    Array.isArray(/** @type {Record<string, unknown>} */ (row.genres).data)
+  ) {
+    const firstGenre = /** @type {unknown[]} */ (
+      /** @type {Record<string, unknown>} */ (row.genres).data
+    )[0];
+    if (firstGenre && typeof firstGenre === 'object') {
+      const name = /** @type {Record<string, unknown>} */ (firstGenre).name;
+      if (typeof name === 'string' && name.trim()) {
+        const slug = slugifyDeezerGenre(name.trim());
+        if (slug) {
+          genreSlug = slug;
+        }
+      }
+    }
+  }
+
+  return {
+    deezerId,
+    artistDeezerId,
+    artistName,
+    fans,
+    genreId,
+    genreSlug,
+    coverUrl: pickDeezerCoverUrl(row),
+    year: parseReleaseYear(row.release_date),
   };
 }
