@@ -1,9 +1,9 @@
 {
   "$schema": "https://supabase.com/schemas/config/v1.json",
-  // For detailed configuration reference documentation, visit:
-  // https://supabase.com/docs/guides/local-development/cli/config
-  // A string used to distinguish different Supabase projects on the same host. Defaults to the
-  // working directory name when running `supabase init`.
+  // NOTE: Reference-only configuration for auth and project settings (no local Docker stack).
+  // Development runs Next.js locally against a real Supabase cloud project (see README.md).
+  // Migrations in `supabase/migrations/` are pushed via `pnpm db:push`, and dev users are
+  // seeded via the Supabase Admin API (`pnpm db:seed`), not `supabase/seed.sql`.
   "project_id": "lado-b",
 
   "api": {
@@ -75,11 +75,9 @@
     },
 
     "seed": {
-      // If enabled, seeds the database after migrations during a db reset.
-      "enabled": true,
-      // Specifies an ordered list of seed files to load during db reset.
-      // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-      "sql_paths": ["./seed.sql"]
+      // Disabled: dev accounts are seeded via the Supabase Admin API (`pnpm db:seed`).
+      "enabled": false,
+      "sql_paths": []
     },
 
     "network_restrictions": {

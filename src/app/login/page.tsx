@@ -16,7 +16,8 @@ interface LoginPageProps {
 const ERROR_MESSAGES: Record<string, string> = {
   missing_code: 'Código de autenticação ausente. Tente entrar novamente.',
   auth_callback: 'Não foi possível concluir o login com Google. Tente novamente.',
-  supabase_unconfigured: 'Supabase local ainda não foi configurado no .env.local.',
+  provider_disabled: 'O login com Google ainda não foi ativado neste projeto.',
+  supabase_unconfigured: 'Supabase ainda não foi configurado no .env.local.',
 };
 
 function firstParam(value: string | string[] | undefined): string | undefined {

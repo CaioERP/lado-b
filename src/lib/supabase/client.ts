@@ -1,8 +1,9 @@
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from './database.types';
 import { getSupabaseEnv } from './env';
 
-export function createClient(): SupabaseClient {
+export function createClient(): SupabaseClient<Database> {
   const env = getSupabaseEnv();
 
   if (!env) {
@@ -11,5 +12,5 @@ export function createClient(): SupabaseClient {
     );
   }
 
-  return createBrowserClient(env.url, env.anonKey);
+  return createBrowserClient<Database>(env.url, env.anonKey);
 }

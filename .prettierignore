@@ -6,6 +6,7 @@ playwright-report
 test-results
 pnpm-lock.yaml
 docs/ROADMAP.md
+docs/DESIGN.md
 supabase/.temp
 supabase/.branches
 supabase/config.jsonc

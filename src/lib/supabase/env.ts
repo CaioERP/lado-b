@@ -18,7 +18,7 @@ export function isSupabaseConfigured(): boolean {
   return getSupabaseEnv() !== null;
 }
 
-export function createResilientFetch(timeoutMs = 3000): typeof fetch {
+export function createResilientFetch(timeoutMs = 8000): typeof fetch {
   return (input, init) => {
     if (init?.signal) {
       return fetch(input, init);

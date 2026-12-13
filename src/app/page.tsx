@@ -31,7 +31,7 @@ export default async function HomePage() {
       .from('profiles')
       .select('display_name')
       .eq('id', user.id)
-      .maybeSingle<{ display_name: string | null }>();
+      .maybeSingle();
 
     displayName = profile?.display_name?.trim() || null;
   } catch {

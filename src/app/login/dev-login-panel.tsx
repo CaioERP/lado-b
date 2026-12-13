@@ -39,7 +39,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       router.replace(payload.redirectTo ?? '/');
       router.refresh();
     } catch {
-      setErrorMessage('Não foi possível conectar ao servidor local.');
+      setErrorMessage('Não foi possível conectar ao servidor.');
       setPendingEmail(null);
     }
   }
@@ -51,7 +51,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
           Entrar como (dev)
         </h2>
         <span className="rounded-pill bg-pill-lime px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] text-accent uppercase">
-          local
+          dev
         </span>
       </div>
 

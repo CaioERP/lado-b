@@ -3,10 +3,17 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
-import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { getSupabaseEnv } from '@/lib/supabase/env';
 
 interface GoogleLoginButtonProps {
   nextPath: string;
+}
+
+const PROVIDER_DISABLED_MESSAGE =
+  'O login com Google ainda não está ativado neste projeto. Em desenvolvimento, use um dos usuários de teste abaixo.';
+
+function isProviderDisabledError(message: string): boolean {
+  return /unsupported provider|provider is not enabled/i.test(message);
 }
 
 function GoogleIcon() {
@@ -46,15 +53,34 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
   async function handleGoogleLogin() {
     setErrorMessage(null);
 
-    if (!isSupabaseConfigured()) {
+    const env = getSupabaseEnv();
+    if (!env) {
       setErrorMessage(
-        'Supabase não está configurado. Copie .env.example para .env.local e rode o ambiente local.',
+        'Supabase não está configurado. Copie .env.example para .env.local e preencha as credenciais do projeto.',
       );
       return;
     }
 
     setLoading(true);
     try {
+      // Check Supabase Auth settings before redirecting so a disabled Google provider
+      // shows a friendly error on /login instead of leaving the user on a raw 400 JSON page.
+      const settingsResponse = await fetch(`${env.url}/auth/v1/settings`, {
+        headers: { apikey: env.anonKey },
+      });
+
+      if (settingsResponse.ok) {
+        const settings = (await settingsResponse.json()) as {
+          external?: { google?: boolean };
+        };
+
+        if (settings.external?.google === false) {
+          setErrorMessage(PROVIDER_DISABLED_MESSAGE);
+          setLoading(false);
+          return;
+        }
+      }
+
       const supabase = createClient();
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 
@@ -66,7 +92,11 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
       });
 
       if (error) {
-        setErrorMessage('Não foi possível iniciar o login com Google. Tente novamente.');
+        setErrorMessage(
+          isProviderDisabledError(error.message)
+            ? PROVIDER_DISABLED_MESSAGE
+            : 'Não foi possível iniciar o login com Google. Tente novamente.',
+        );
         setLoading(false);
       }
     } catch {

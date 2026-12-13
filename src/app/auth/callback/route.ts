@@ -5,10 +5,16 @@ import { createClient } from '@/lib/supabase/server';
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
+  const oauthError =
+    requestUrl.searchParams.get('error_description') ?? requestUrl.searchParams.get('error');
   const next = sanitizeNextPath(requestUrl.searchParams.get('next'));
 
   if (!code) {
-    return NextResponse.redirect(new URL('/login?error=missing_code', requestUrl.origin));
+    const errorKey =
+      oauthError && /unsupported provider|provider is not enabled/i.test(oauthError)
+        ? 'provider_disabled'
+        : 'missing_code';
+    return NextResponse.redirect(new URL(`/login?error=${errorKey}`, requestUrl.origin));
   }
 
   const supabase = await createClient();

@@ -1,7 +1,12 @@
 # Supabase
 
-This directory holds the local configuration for your Supabase project, along with the migrations, functions, and seed data you add over time. Commit it to version control, but leave out local CLI state such as `.temp/` and any file with secrets, like `functions/.env`.
+Este diretório guarda as migrations SQL (`migrations/`) e a configuração de referência (`config.jsonc`) do projeto **Lado B**.
 
-Run `supabase --help` to see what the CLI can do, or read the [local development guide](https://supabase.com/docs/guides/local-development).
+Não usamos stack local com Docker: o desenvolvimento roda o app Next.js localmente contra um projeto real do Supabase na nuvem (plano Free).
 
-[Supabase](https://supabase.com) is an open source Postgres development platform.
+- Aplicar migrations na nuvem: `pnpm db:push`
+- Criar/sincronizar os 6 usuários fictícios de desenvolvimento via Admin API: `pnpm db:seed` (substitui o antigo `seed.sql`)
+- Remover os usuários `@ladob.dev` antes de convidar amigos reais: `pnpm db:unseed`
+- Gerar tipos TypeScript (`src/lib/supabase/database.types.ts`): `pnpm db:types`
+
+Consulte o [README.md](../README.md) na raiz para o passo a passo completo.

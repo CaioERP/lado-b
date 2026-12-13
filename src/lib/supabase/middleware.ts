@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import type { Database } from './database.types';
 import { createResilientFetch, getSupabaseEnv } from './env';
 
 const PUBLIC_EXACT_PATHS = new Set([
@@ -20,7 +21,15 @@ function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
-function buildLoginRedirect(request: NextRequest): NextResponse {
+function redirectWithCookies(destination: URL, sourceResponse: NextResponse): NextResponse {
+  const redirectResponse = NextResponse.redirect(destination);
+  for (const cookie of sourceResponse.cookies.getAll()) {
+    redirectResponse.cookies.set(cookie);
+  }
+  return redirectResponse;
+}
+
+function buildLoginRedirect(request: NextRequest, sourceResponse: NextResponse): NextResponse {
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = '/login';
   loginUrl.search = '';
@@ -31,7 +40,7 @@ function buildLoginRedirect(request: NextRequest): NextResponse {
     loginUrl.searchParams.set('next', safeNext);
   }
 
-  return NextResponse.redirect(loginUrl);
+  return redirectWithCookies(loginUrl, sourceResponse);
 }
 
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
@@ -43,12 +52,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   if (!env) {
     if (!publicRoute) {
-      return buildLoginRedirect(request);
+      return buildLoginRedirect(request, response);
     }
     return response;
   }
 
-  const supabase = createServerClient(env.url, env.anonKey, {
+  const supabase = createServerClient<Database>(env.url, env.anonKey, {
     global: {
       fetch: createResilientFetch(),
     },
@@ -78,12 +87,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       user = data.user;
     }
   } catch {
-    // Treat unreachable Supabase as logged out so the app never crashes offline.
+    // Treat unreachable Supabase as logged out so the app never crashes on network errors.
     user = null;
   }
 
   if (!user && !publicRoute) {
-    return buildLoginRedirect(request);
+    return buildLoginRedirect(request, response);
   }
 
   if (user && pathname === '/login') {
@@ -92,7 +101,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const parsed = new URL(safeNext, request.nextUrl.origin);
     destination.pathname = parsed.pathname;
     destination.search = parsed.search;
-    return NextResponse.redirect(destination);
+    return redirectWithCookies(destination, response);
   }
 
   return response;
