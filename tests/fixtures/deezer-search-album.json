@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "id": 344137457,
+      "title": "Blonde",
+      "link": "https://www.deezer.com/album/344137457",
+      "cover": "http://api.deezer.com/album/344137457/image",
+      "cover_small": "https://cdn-images.dzcdn.net/images/cover/abc/56x56.jpg",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/abc/250x250.jpg",
+      "cover_big": "https://cdn-images.dzcdn.net/images/cover/abc/500x500.jpg",
+      "cover_xl": "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg",
+      "nb_tracks": 17,
+      "release_date": "2016-08-20",
+      "artist": {
+        "id": 144227,
+        "name": "Frank Ocean"
+      }
+    },
+    {
+      "id": 344137457,
+      "title": "Blonde (duplicate id should be deduped)",
+      "link": "https://www.deezer.com/album/344137457",
+      "artist": {
+        "id": 144227,
+        "name": "Frank Ocean"
+      }
+    },
+    {
+      "id": 104485932,
+      "title": "Clube Da Esquina",
+      "link": "http://www.deezer.com/album/104485932",
+      "cover_medium": "https://cdn-images.dzcdn.net/images/cover/cde/250x250.jpg",
+      "nb_tracks": 21,
+      "artist": {
+        "id": 15917,
+        "name": "Milton Nascimento"
+      }
+    },
+    {
+      "id": -1,
+      "title": "Invalid ID album",
+      "artist": {
+        "id": 1,
+        "name": "Ghost"
+      }
+    }
+  ],
+  "total": 2
+}

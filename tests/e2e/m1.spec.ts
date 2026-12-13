@@ -31,15 +31,15 @@ test.describe.serial('M1 authenticated profile and follow flows (Nina)', () => {
     let needUnfollowCleanup = false;
 
     try {
-      // Navigate to search via the home CTA
+      // Navigate to people search via the home CTA
       await page.getByRole('link', { name: 'Encontre amigos' }).click();
-      await expect(page).toHaveURL(/\/buscar$/);
+      await expect(page).toHaveURL(/\/buscar\?tipo=pessoas$/);
 
       const searchInput = page.getByRole('searchbox', { name: /buscar por nome ou @username/i });
       await searchInput.fill('rafa');
       await page.getByRole('button', { name: 'Buscar' }).click();
 
-      await expect(page).toHaveURL(/\/buscar\?q=rafa/);
+      await expect(page).toHaveURL(/\/buscar\?tipo=pessoas&q=rafa/);
       const rafaRow = page.getByRole('link', { name: /Rafa.*@rafa/i });
       await expect(rafaRow).toBeVisible();
 

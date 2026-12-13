@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "id": 1003,
+      "title": "Paisagem Da Janela",
+      "duration": 178,
+      "track_position": 1,
+      "disk_number": 2
+    },
+    {
+      "id": 1001,
+      "title": "Tudo Que Você Podia Ser",
+      "duration": 177,
+      "track_position": 1,
+      "disk_number": 1
+    },
+    {
+      "id": 1002,
+      "title": "Cais",
+      "duration": 165,
+      "track_position": 1,
+      "disk_number": 1
+    }
+  ],
+  "total": 3
+}

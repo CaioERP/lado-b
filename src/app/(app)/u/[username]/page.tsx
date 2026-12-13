@@ -1,19 +1,40 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { ScoreDistribution } from '@/components/profile/score-distribution';
 import { Avatar } from '@/components/ui/avatar';
+import { Cover } from '@/components/ui/cover';
+import { List, ListRow } from '@/components/ui/list-row';
+import { Score } from '@/components/ui/score';
 import {
   getCurrentSession,
   getProfileByUsername,
   getProfileFollowCounts,
   isFollowingUser,
 } from '@/lib/data/profiles';
+import {
+  getProfileReviews,
+  getProfileReviewStats,
+  getProfileTopAlbums,
+} from '@/lib/data/reviews';
+import { formatReviewDatePtBr } from '@/lib/domain/review';
 import { FollowButton } from './follow-button';
+import { TopAlbumsSection } from './top-albums-section';
 
 export const dynamic = 'force-dynamic';
 
 interface ProfilePageProps {
   params: Promise<{ username: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function parseReviewLimit(raw: string | string[] | undefined): number {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const parsed = Number.parseInt(value ?? '', 10);
+  if (!Number.isInteger(parsed) || parsed < 20) {
+    return 20;
+  }
+  return Math.min(100, parsed);
 }
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
@@ -33,28 +54,33 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
   };
 }
 
-export default async function UserProfilePage({ params }: ProfilePageProps) {
+export default async function UserProfilePage({ params, searchParams }: ProfilePageProps) {
   const session = await getCurrentSession();
   if (!session) {
     redirect('/login');
   }
 
-  const { username } = await params;
+  const [{ username }, queryParams] = await Promise.all([params, searchParams]);
   const profile = await getProfileByUsername(session.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
 
   const isOwnProfile = profile.id === session.user.id;
+  const reviewLimit = parseReviewLimit(queryParams.limite);
 
-  const [counts, following] = await Promise.all([
+  const [counts, following, reviewStats, topAlbums, reviewsPage] = await Promise.all([
     getProfileFollowCounts(session.supabase, profile.id),
     isOwnProfile
       ? Promise.resolve(false)
       : isFollowingUser(session.supabase, session.user.id, profile.id),
+    getProfileReviewStats(session.supabase, profile.id),
+    getProfileTopAlbums(session.supabase, profile.id),
+    getProfileReviews(session.supabase, profile.id, reviewLimit),
   ]);
 
   const followersLabel = counts.followersCount === 1 ? 'seguidor' : 'seguidores';
+  const scoreTone = isOwnProfile ? 'mine' : 'other';
 
   return (
     <div className="space-y-8">
@@ -121,14 +147,135 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
         </div>
       </header>
 
-      <section className="border-t border-linha pt-6">
-        <h2 className="text-sub font-semibold text-papel">Ainda sem avaliações</h2>
-        <p className="mt-2 max-w-[60ch] text-body text-encarte">
-          {isOwnProfile
-            ? 'Quando você avaliar seus primeiros discos, suas notas, estatísticas e Top 4 vão aparecer aqui.'
-            : `Quando ${profile.display_name} avaliar discos, as notas e estatísticas vão aparecer aqui.`}
-        </p>
-      </section>
+      {reviewStats.reviewCount === 0 ? (
+        <section className="space-y-4 border-t border-linha pt-6">
+          <h2 className="text-sub font-semibold text-papel">Ainda sem avaliações</h2>
+          <p className="max-w-[60ch] text-body text-encarte">
+            {isOwnProfile
+              ? 'Quando você avaliar seus primeiros discos, suas notas, estatísticas e Top 4 vão aparecer aqui.'
+              : `Quando ${profile.display_name} avaliar discos, as notas e estatísticas vão aparecer aqui.`}
+          </p>
+          {isOwnProfile ? (
+            <Link
+              href="/buscar"
+              className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
+            >
+              Buscar discos
+            </Link>
+          ) : null}
+        </section>
+      ) : (
+        <>
+          {/* Stats & score distribution */}
+          <section
+            aria-labelledby="profile-stats-heading"
+            className="space-y-5 border-t border-linha pt-6"
+          >
+            <h2 id="profile-stats-heading" className="text-sub font-semibold text-papel">
+              Estatísticas
+            </h2>
+
+            <div className="flex flex-wrap items-baseline gap-x-10 gap-y-3">
+              <div>
+                <p className="display-condensed text-headline tabular-nums text-papel">
+                  {reviewStats.reviewCount}
+                </p>
+                <p className="text-caption text-encarte">
+                  {reviewStats.reviewCount === 1 ? 'disco avaliado' : 'discos avaliados'}
+                </p>
+              </div>
+
+              <div>
+                <Score
+                  value={
+                    reviewStats.averageScore !== null
+                      ? Math.round(reviewStats.averageScore * 10) / 10
+                      : null
+                  }
+                  size="md"
+                  tone={scoreTone}
+                />
+                <p className="text-caption text-encarte">média geral</p>
+              </div>
+            </div>
+
+            <ScoreDistribution
+              distribution={reviewStats.distribution}
+              tone={scoreTone}
+              ownerLabel={profile.display_name}
+            />
+          </section>
+
+          {/* Top 4 */}
+          <TopAlbumsSection albums={topAlbums} isOwnProfile={isOwnProfile} />
+
+          {/* Reviews list */}
+          <section
+            aria-labelledby="profile-reviews-heading"
+            className="space-y-3 border-t border-linha pt-6"
+          >
+            <h2 id="profile-reviews-heading" className="text-sub font-semibold text-papel">
+              Avaliações
+            </h2>
+
+            <List aria-label={`Avaliações de ${profile.display_name}`}>
+              {reviewsPage.reviews.map((review) => (
+                <ListRow
+                  key={review.id}
+                  href={`/album/${review.album.id}`}
+                  leading={
+                    <Cover
+                      src={review.album.coverUrl}
+                      alt={`Capa de ${review.album.title}`}
+                      size="sm"
+                      seed={`${review.album.artist}-${review.album.title}`}
+                    />
+                  }
+                  trailing={<Score value={review.score} size="md" tone={scoreTone} />}
+                >
+                  <p className="truncate text-body font-semibold text-papel">
+                    {review.album.title}
+                  </p>
+                  <p className="truncate text-caption text-encarte">{review.album.artist}</p>
+                  <p className="text-caption tabular-nums text-encarte/80">
+                    {formatReviewDatePtBr(review.createdAt)}
+                  </p>
+
+                  {review.tags.length > 0 ? (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {review.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {review.body ? (
+                    <p className="mt-1.5 line-clamp-2 max-w-[60ch] text-caption text-papel/85">
+                      {review.body}
+                    </p>
+                  ) : null}
+                </ListRow>
+              ))}
+            </List>
+
+            {reviewsPage.hasMore && reviewLimit < 100 ? (
+              <div className="pt-2">
+                <Link
+                  href={`/u/${profile.username}?limite=${Math.min(100, reviewLimit + 20)}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                >
+                  Ver mais
+                </Link>
+              </div>
+            ) : null}
+          </section>
+        </>
+      )}
     </div>
   );
 }

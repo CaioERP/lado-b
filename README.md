@@ -33,10 +33,11 @@ O app roda localmente (`pnpm dev`) conectado diretamente ao projeto Supabase na 
    | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `NEXT_PUBLIC_SUPABASE_URL`       | **Project Settings → Data API** (ou **API Keys**): campo **Project URL** (`https://<ref>.supabase.co`)                                              |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY`  | **Project Settings → API Keys**: chave pública (**Publishable key**, prefixo `sb_publishable_…`)                                                    |
-   | `SUPABASE_SERVICE_ROLE_KEY`      | **Project Settings → API Keys**: chave secreta (**Secret key**, prefixo `sb_secret_…`) — usada apenas nos scripts de seed/unseed no servidor        |
+   | `SUPABASE_SERVICE_ROLE_KEY`      | **Project Settings → API Keys**: chave secreta (**Secret key**, prefixo `sb_secret_…`) — usada apenas no cliente server-only de importação do catálogo e nos scripts de seed/unseed |
    | `SUPABASE_DB_URL`                | Botão **Connect** no topo do painel → **Session pooler** (porta `5432`). Use sempre o Session pooler (funciona em redes IPv4; o host direto é IPv6) |
    | `NEXT_PUBLIC_ENABLE_DEV_LOGIN`   | Defina como `true` para habilitar o login rápido de desenvolvimento na tela `/login`                                                                |
    | `DEV_SEED_PASSWORD` _(obrigatória)_ | Senha **aleatória** (mín. 12 caracteres) dos 6 usuários fictícios do seed, usada pelo endpoint `/api/auth/dev-login` (só no servidor). Sem padrão no código: os usuários existem no Supabase real. |
+   | `LASTFM_API_KEY` _(opcional)_    | Chave grátis da API do Last.fm para enriquecer álbuns importados com gêneros finos da lista curada (`album.getTopTags`). Se omitida, a etapa é pulada silenciosamente. |
 
    > **Segurança:** nunca commite `.env.local`, nem exponha `SUPABASE_SERVICE_ROLE_KEY` ou `SUPABASE_DB_URL` no cliente.
 
@@ -125,11 +126,13 @@ Para ativar o login real com Google:
 
 ## Limpeza antes do lançamento (M8)
 
-Antes de convidar amigos reais para o projeto, remova todos os usuários fictícios `@ladob.dev` (e seus perfis em cascata) rodando:
+Antes de convidar amigos reais para o projeto, remova todos os usuários fictícios `@ladob.dev` (e seus perfis, avaliações, Top 4, fila e follows em cascata) rodando:
 
 ```bash
 pnpm db:unseed
 ```
+
+> Os álbuns, faixas e gêneros importados do Deezer podem permanecer no banco como catálogo compartilhado.
 
 ## Scripts úteis
 

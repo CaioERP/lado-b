@@ -1,0 +1,22 @@
+{
+  "id": 104485932,
+  "title": "Clube Da Esquina",
+  "link": "https://www.deezer.com/album/104485932",
+  "cover": "https://api.deezer.com/album/104485932/image",
+  "cover_medium": "https://cdn-images.dzcdn.net/images/cover/clube/250x250.jpg",
+  "cover_big": "https://cdn-images.dzcdn.net/images/cover/clube/500x500.jpg",
+  "cover_xl": "https://cdn-images.dzcdn.net/images/cover/clube/1000x1000.jpg",
+  "nb_tracks": 3,
+  "release_date": "1972-03-01",
+  "artist": {
+    "id": 15917,
+    "name": "Milton Nascimento"
+  },
+  "genres": {
+    "data": [
+      { "id": 75, "name": "Música Brasileira" },
+      { "id": 152, "name": "Rock & Pop" },
+      { "id": 75, "name": "Música Brasileira" }
+    ]
+  }
+}

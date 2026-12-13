@@ -3,6 +3,11 @@ export const MAX_SCORE = 10;
 export const SCORE_STEP = 0.5;
 export const SCORE_EMPTY_SYMBOL = '–';
 
+export const SCORE_STEPS: readonly number[] = Array.from(
+  { length: (MAX_SCORE - MIN_SCORE) / SCORE_STEP + 1 },
+  (_, index) => MIN_SCORE + index * SCORE_STEP,
+);
+
 /**
  * Returns true if `n` is a valid album score: 0 to 10 inclusive, in steps of 0.5.
  */
@@ -16,6 +21,49 @@ export function isValidScore(n: number): boolean {
   }
 
   return Number.isInteger(n * 2);
+}
+
+/**
+ * Clamps a numeric score to [0, 10] and snaps it to the nearest 0.5 step.
+ */
+export function clampAndSnapScore(n: number): number {
+  if (!Number.isFinite(n)) {
+    return MIN_SCORE;
+  }
+
+  const clamped = Math.min(MAX_SCORE, Math.max(MIN_SCORE, n));
+  const snapped = Math.round(clamped * 2) / 2;
+  return snapped === 0 ? 0 : snapped;
+}
+
+/**
+ * Steps a score by `deltaSteps` half-point increments (e.g. +1 adds 0.5, -1 subtracts 0.5),
+ * clamped to [0, 10].
+ */
+export function stepScore(current: number, deltaSteps: number): number {
+  const base = clampAndSnapScore(current);
+  return clampAndSnapScore(base + deltaSteps * SCORE_STEP);
+}
+
+/**
+ * Parses a form/query score string (accepts both "." and "," decimal separators) into a valid 0.5-step score.
+ */
+export function parseScoreInput(raw: string | number | null | undefined): number | null {
+  if (typeof raw === 'number') {
+    return isValidScore(raw) ? (raw === 0 ? 0 : raw) : null;
+  }
+
+  if (typeof raw !== 'string') {
+    return null;
+  }
+
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned || !/^-?\d+(?:\.\d+)?$/.test(cleaned)) {
+    return null;
+  }
+
+  const parsed = Number(cleaned);
+  return isValidScore(parsed) ? (parsed === 0 ? 0 : parsed) : null;
 }
 
 /**
@@ -33,6 +81,17 @@ export function formatScore(n: number): string {
 }
 
 /**
+ * Formats an average score with one decimal place (e.g. "8.4", "10"), or "–" when null.
+ */
+export function formatAverageScore(avg: number | null): string {
+  if (avg === null || !Number.isFinite(avg)) {
+    return SCORE_EMPTY_SYMBOL;
+  }
+
+  return formatScore(Math.round(avg * 10) / 10);
+}
+
+/**
  * Builds the pt-BR accessible label for a score (using a decimal comma) or "Sem nota" when null.
  */
 export function formatScoreAriaLabel(value: number | null): string {
@@ -42,4 +101,85 @@ export function formatScoreAriaLabel(value: number | null): string {
 
   const formatted = formatScore(value).replace('.', ',');
   return `Nota ${formatted} de 10`;
+}
+
+export interface ScoreCountInput {
+  score: number;
+  count: number;
+}
+
+export interface ScoreDistributionBucket {
+  /** Integer bucket index 0..10. Buckets 0..9 aggregate X and X.5; bucket 10 is exact 10. */
+  bucket: number;
+  label: string;
+  rangeLabel: string;
+  count: number;
+  /** Bar height percentage relative to the highest bucket (0..100). */
+  heightPercent: number;
+  /** Share of total reviews (0..100). */
+  sharePercent: number;
+}
+
+export interface ScoreDistributionSummary {
+  buckets: ScoreDistributionBucket[];
+  totalCount: number;
+  maxBucketCount: number;
+  /** Accessible pt-BR text summary of non-empty buckets. */
+  summaryText: string;
+}
+
+/**
+ * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X e X,5; 10 covers 10).
+ */
+export function buildScoreDistribution(
+  rows: readonly ScoreCountInput[],
+): ScoreDistributionSummary {
+  const counts = new Array<number>(11).fill(0);
+
+  for (const row of rows) {
+    if (!isValidScore(row.score) || !Number.isFinite(row.count) || row.count <= 0) {
+      continue;
+    }
+
+    const bucketIndex = Math.min(10, Math.max(0, Math.floor(row.score)));
+    counts[bucketIndex] = (counts[bucketIndex] ?? 0) + Math.trunc(row.count);
+  }
+
+  const totalCount = counts.reduce((sum, n) => sum + n, 0);
+  const maxBucketCount = counts.reduce((max, n) => (n > max ? n : max), 0);
+
+  const buckets: ScoreDistributionBucket[] = counts.map((count, bucket) => {
+    const label = String(bucket);
+    const rangeLabel = bucket === 10 ? '10' : `${bucket} a ${bucket},5`;
+    const heightPercent = maxBucketCount > 0 ? Math.round((count / maxBucketCount) * 100) : 0;
+    const sharePercent = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
+
+    return {
+      bucket,
+      label,
+      rangeLabel,
+      count,
+      heightPercent,
+      sharePercent,
+    };
+  });
+
+  const nonEmptyParts = buckets
+    .filter((item) => item.count > 0)
+    .map((item) => {
+      const noun = item.count === 1 ? 'disco' : 'discos';
+      return `nota ${item.rangeLabel}: ${item.count} ${noun}`;
+    });
+
+  const summaryText =
+    nonEmptyParts.length > 0
+      ? `Distribuição de ${totalCount} ${totalCount === 1 ? 'avaliação' : 'avaliações'}: ${nonEmptyParts.join('; ')}.`
+      : 'Nenhuma avaliação registrada ainda.';
+
+  return {
+    buckets,
+    totalCount,
+    maxBucketCount,
+    summaryText,
+  };
 }
