@@ -31,6 +31,9 @@ export interface EditProfileActionState {
 export type SimpleActionResult = { ok: true } | { ok: false; error: string };
 export type AvatarActionResult =
   { ok: true; avatarUrl: string | null } | { ok: false; error: string };
+export type ProfileVisibilityActionResult =
+  | { ok: true; isPublic: boolean }
+  | { ok: false; error: string };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -164,14 +167,29 @@ export async function updateProfileAction(
 
   const previousUsername = currentProfile?.username ?? null;
 
+  const updatePayload: {
+    display_name: string;
+    username: string;
+    bio: string | null;
+    avatar_color: string;
+    is_public?: boolean;
+  } = {
+    display_name: displayNameResult.value,
+    username: usernameResult.value,
+    bio: bioResult.value,
+    avatar_color: avatarColorResult.value,
+  };
+
+  // Only update is_public if the form explicitly submits it (e.g. hidden + checkbox pair),
+  // so forms without the visibility control preserve the user's current setting.
+  if (formData.has('is_public')) {
+    const rawValues = formData.getAll('is_public').map((value) => String(value).toLowerCase());
+    updatePayload.is_public = rawValues.some((value) => value === 'true' || value === 'on' || value === '1');
+  }
+
   const { error: updateError } = await supabase
     .from('profiles')
-    .update({
-      display_name: displayNameResult.value,
-      username: usernameResult.value,
-      bio: bioResult.value,
-      avatar_color: avatarColorResult.value,
-    })
+    .update(updatePayload)
     .eq('id', user.id);
 
   if (updateError) {
@@ -394,4 +412,47 @@ export async function unfollowUserAction(
   }
 
   return { ok: true };
+}
+
+export async function updateProfileVisibilityAction(
+  isPublic: boolean,
+): Promise<ProfileVisibilityActionResult> {
+  if (typeof isPublic !== 'boolean') {
+    return { ok: false, error: 'Valor inválido para visibilidade do perfil.' };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: 'Sua sessão expirou. Entre novamente para alterar a privacidade.' };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('profiles')
+    .update({ is_public: isPublic })
+    .eq('id', user.id)
+    .select('username, is_public')
+    .maybeSingle();
+
+  if (updateError || !updated) {
+    return { ok: false, error: 'Não foi possível salvar a visibilidade agora. Tente novamente.' };
+  }
+
+  revalidatePath('/perfil/editar');
+  revalidatePath('/sitemap.xml');
+  if (updated.username) {
+    revalidatePath(`/u/${updated.username}`);
+    revalidatePath(`/u/${updated.username}/seguidores`);
+    revalidatePath(`/u/${updated.username}/seguindo`);
+  }
+
+  return { ok: true, isPublic: updated.is_public };
 }

@@ -4,14 +4,20 @@ import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { Cover } from '@/components/ui/cover';
 import { unpinTopAlbumAction } from '@/lib/actions/top-albums';
+import { buildLoginHref } from '@/lib/auth/public-routes';
 import type { ProfileTopAlbumItem } from '@/lib/data/reviews';
 
 interface TopAlbumsSectionProps {
   albums: ProfileTopAlbumItem[];
   isOwnProfile: boolean;
+  isVisitor?: boolean;
 }
 
-export function TopAlbumsSection({ albums, isOwnProfile }: TopAlbumsSectionProps) {
+export function TopAlbumsSection({
+  albums,
+  isOwnProfile,
+  isVisitor = false,
+}: TopAlbumsSectionProps) {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -68,11 +74,14 @@ export function TopAlbumsSection({ albums, isOwnProfile }: TopAlbumsSectionProps
       >
         {albums.map((item) => {
           const isRemovingThis = isPending && removingId === item.albumId;
+          const albumHref = isVisitor
+            ? buildLoginHref(`/album/${item.albumId}`)
+            : `/album/${item.albumId}`;
 
           return (
             <li key={item.albumId} className="flex flex-col gap-2">
               <Link
-                href={`/album/${item.albumId}`}
+                href={albumHref}
                 className="group block space-y-2 rounded-control"
               >
                 <Cover

@@ -407,23 +407,16 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
     });
   });
 
-  it('denies anon from reading any M2 table, stats view, or visibility function', async () => {
+  it('denies anon from reading non-public M2 tables/views and denies anon probing via review_visible_to', async () => {
     await withRollback(client, async (db) => {
       await db.query('set local role anon');
+      await db.query(`select set_config('request.jwt.claims', '', true)`);
 
       const targets = [
-        `select * from public.albums`,
-        `select * from public.tracks`,
         `select * from public.genres`,
         `select * from public.album_genres`,
-        `select * from public.reviews`,
-        `select * from public.review_tags`,
-        `select * from public.profile_top_albums`,
         `select * from public.listen_queue`,
-        `select * from public.profile_review_stats`,
-        `select * from public.profile_score_distribution`,
         `select * from public.album_review_stats`,
-        `select public.review_visible_to('${ninaId}'::uuid, gen_random_uuid(), '${rafaId}'::uuid)`,
       ];
 
       for (const [idx, sql] of targets.entries()) {
@@ -431,6 +424,13 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
         await expect(db.query(sql)).rejects.toThrow(/permission denied/i);
         await db.query(`rollback to savepoint sp_anon_${idx}`);
       }
+
+      // Passing a non-null reader_id as anon is rejected by anti-probing (returns false).
+      const probeRes = await db.query<{ vis: boolean }>(
+        `select public.review_visible_to($1, gen_random_uuid(), $2) as vis`,
+        [ninaId, rafaId],
+      );
+      expect(probeRes.rows[0]?.vis).toBe(false);
     });
   });
 

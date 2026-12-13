@@ -1,6 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { List, ListRow } from '@/components/ui/list-row';
 import {
@@ -8,7 +10,8 @@ import {
   getFollowingOfProfile,
   getProfileByUsername,
 } from '@/lib/data/profiles';
-import { getSessionIdentity } from '@/lib/supabase/server';
+import type { Database } from '@/lib/supabase/database.types';
+import { getReadContext } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,32 +19,69 @@ interface FollowingPageProps {
   params: Promise<{ username: string }>;
 }
 
+const getCachedProfileByUsername = cache(
+  (supabase: SupabaseClient<Database>, username: string) =>
+    getProfileByUsername(supabase, username),
+);
+
 export async function generateMetadata({ params }: FollowingPageProps): Promise<Metadata> {
-  const { username } = await params;
-  return { title: `Quem @${username} segue` };
+  const [{ username }, ctx] = await Promise.all([params, getReadContext()]);
+  if (!ctx) {
+    return {
+      title: `Quem @${username} segue`,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
+  if (!profile || !profile.username) {
+    return {
+      title: 'Perfil não encontrado',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  if (!profile.is_public) {
+    return {
+      title: `Quem @${profile.username} segue`,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {
+    title: `Quem ${profile.display_name} (@${profile.username}) segue`,
+    description: `Perfis que ${profile.display_name} (@${profile.username}) segue no Lado B.`,
+    alternates: {
+      canonical: `/u/${encodeURIComponent(profile.username)}/seguindo`,
+    },
+    robots: { index: false, follow: true },
+  };
 }
 
 export default async function FollowingPage({ params }: FollowingPageProps) {
-  const [session, { username }] = await Promise.all([getSessionIdentity(), params]);
-  if (!session) {
-    redirect('/login');
+  const [ctx, { username }] = await Promise.all([getReadContext(), params]);
+  if (!ctx) {
+    notFound();
   }
 
-  const profile = await getProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
 
-  const isOwnProfile = profile.id === session.user.id;
-  const following = await getFollowingOfProfile(session.supabase, profile.id);
+  const viewer = ctx.user;
+  const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
+  const following = await getFollowingOfProfile(ctx.supabase, profile.id);
   // On the viewer's own "Seguindo" list, every returned profile is already followed by the viewer.
-  const viewerFollowingSet = isOwnProfile
-    ? new Set(following.map((person) => person.id))
-    : await getFollowingIdSet(
-        session.supabase,
-        session.user.id,
-        following.map((person) => person.id),
-      );
+  const viewerFollowingSet = !viewer
+    ? new Set<string>()
+    : isOwnProfile
+      ? new Set(following.map((person) => person.id))
+      : await getFollowingIdSet(
+          ctx.supabase,
+          viewer.id,
+          following.map((person) => person.id),
+        );
 
   return (
     <div className="space-y-6">
@@ -83,7 +123,7 @@ export default async function FollowingPage({ params }: FollowingPageProps) {
         <section className="border-t border-linha pt-2">
           <List aria-label={`Perfis que ${profile.display_name} segue`}>
             {following.map((person) => {
-              const isSelf = person.id === session.user.id;
+              const isSelf = Boolean(viewer && person.id === viewer.id);
               const isFollowed = viewerFollowingSet.has(person.id);
 
               return (

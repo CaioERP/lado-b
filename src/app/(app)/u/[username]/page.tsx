@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { MatchNumber } from '@/components/match/match-number';
 import { GenreProfile } from '@/components/profile/genre-profile';
@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
+import { buildLoginHref } from '@/lib/auth/public-routes';
 import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
 import {
   getProfileByUsername,
@@ -28,7 +29,7 @@ import {
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import type { Database } from '@/lib/supabase/database.types';
-import { getSessionIdentity } from '@/lib/supabase/server';
+import { getReadContext } from '@/lib/supabase/server';
 import { FollowButton } from './follow-button';
 import { TopAlbumsSection } from './top-albums-section';
 
@@ -48,58 +49,123 @@ function parseReviewLimit(raw: string | string[] | undefined): number {
   return Math.min(100, parsed);
 }
 
+function buildPublicProfileDescription(
+  displayName: string,
+  username: string,
+  bio: string | null,
+): string {
+  const cleanBio = bio?.replace(/\s+/g, ' ').trim();
+  if (cleanBio) {
+    const truncated = cleanBio.length > 120 ? `${cleanBio.slice(0, 117).trimEnd()}…` : cleanBio;
+    return `${truncated} — Avaliações de discos de ${displayName} no Lado B.`;
+  }
+
+  return `Veja as avaliações de discos, notas e Top 4 de ${displayName} (@${username}) no Lado B.`;
+}
+
 const getCachedProfileByUsername = cache(
   (supabase: SupabaseClient<Database>, username: string) =>
     getProfileByUsername(supabase, username),
 );
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
-  const [{ username }, session] = await Promise.all([params, getSessionIdentity()]);
-  if (!session) {
-    return { title: 'Perfil' };
+  const [{ username }, ctx] = await Promise.all([params, getReadContext()]);
+  if (!ctx) {
+    return {
+      title: 'Perfil',
+      robots: { index: false, follow: false },
+    };
   }
 
-  const profile = await getCachedProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
   if (!profile || !profile.username) {
-    return { title: 'Perfil não encontrado' };
+    return {
+      title: 'Perfil não encontrado',
+      robots: { index: false, follow: false },
+    };
   }
+
+  const profileTitle = `${profile.display_name} (@${profile.username})`;
+
+  if (!profile.is_public) {
+    return {
+      title: profileTitle,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const canonicalPath = `/u/${encodeURIComponent(profile.username)}`;
+  const description = buildPublicProfileDescription(
+    profile.display_name,
+    profile.username,
+    profile.bio,
+  );
+  const ogImages = profile.avatar_url
+    ? [{ url: profile.avatar_url, alt: `Avatar de ${profile.display_name}` }]
+    : undefined;
 
   return {
-    title: `${profile.display_name} (@${profile.username})`,
+    title: profileTitle,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
+    openGraph: {
+      type: 'profile',
+      username: profile.username,
+      title: `${profileTitle} · Lado B`,
+      description,
+      url: canonicalPath,
+      siteName: 'Lado B',
+      locale: 'pt_BR',
+      ...(ogImages ? { images: ogImages } : {}),
+    },
+    twitter: {
+      card: 'summary',
+      title: `${profileTitle} · Lado B`,
+      description,
+      ...(profile.avatar_url ? { images: [profile.avatar_url] } : {}),
+    },
   };
 }
 
 export default async function UserProfilePage({ params, searchParams }: ProfilePageProps) {
-  const [session, { username }, queryParams] = await Promise.all([
-    getSessionIdentity(),
+  const [ctx, { username }, queryParams] = await Promise.all([
+    getReadContext(),
     params,
     searchParams,
   ]);
-  if (!session) {
-    redirect('/login');
+  if (!ctx) {
+    notFound();
   }
 
-  const profile = await getCachedProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
 
-  const isOwnProfile = profile.id === session.user.id;
+  const viewer = ctx.user;
+  const isVisitor = viewer === null;
+  const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
   const reviewLimit = parseReviewLimit(queryParams.limite);
 
   const [counts, following, reviewStats, topAlbums, reviewsPage, matchSummary, genreProfile] =
     await Promise.all([
-      getProfileFollowCounts(session.supabase, profile.id),
-      isOwnProfile
+      getProfileFollowCounts(ctx.supabase, profile.id),
+      isOwnProfile || !viewer
         ? Promise.resolve(false)
-        : isFollowingUser(session.supabase, session.user.id, profile.id),
-      getProfileReviewStats(session.supabase, profile.id),
-      getProfileTopAlbums(session.supabase, profile.id),
-      getProfileReviews(session.supabase, profile.id, reviewLimit),
-      isOwnProfile
+        : isFollowingUser(ctx.supabase, viewer.id, profile.id),
+      getProfileReviewStats(ctx.supabase, profile.id),
+      getProfileTopAlbums(ctx.supabase, profile.id),
+      getProfileReviews(ctx.supabase, profile.id, reviewLimit),
+      isOwnProfile || !viewer
         ? Promise.resolve(null)
-        : getMatchSummary(session.supabase, session.user.id, profile.id),
-      isOwnProfile ? getUserGenreProfile(session.supabase, profile.id) : Promise.resolve([]),
+        : getMatchSummary(ctx.supabase, viewer.id, profile.id),
+      isOwnProfile ? getUserGenreProfile(ctx.supabase, profile.id) : Promise.resolve([]),
     ]);
 
   const followersLabel = counts.followersCount === 1 ? 'seguidor' : 'seguidores';
@@ -141,6 +207,13 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
                   Editar perfil
                 </Link>
               </>
+            ) : isVisitor ? (
+              <Link
+                href={buildLoginHref(`/u/${profile.username}`)}
+                className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
+              >
+                Entrar para seguir
+              </Link>
             ) : (
               <FollowButton
                 targetUserId={profile.id}
@@ -179,8 +252,8 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
         </div>
       </header>
 
-      {/* Compact match block on someone else's profile */}
-      {!isOwnProfile && matchSummary ? (
+      {/* Compact match block on someone else's profile (signed-in viewers only) */}
+      {!isOwnProfile && !isVisitor && matchSummary ? (
         <section
           aria-labelledby="profile-match-heading"
           className="flex flex-wrap items-center justify-between gap-4 border-t border-linha pt-6"
@@ -295,7 +368,11 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           ) : null}
 
           {/* Top 4 */}
-          <TopAlbumsSection albums={topAlbums} isOwnProfile={isOwnProfile} />
+          <TopAlbumsSection
+            albums={topAlbums}
+            isOwnProfile={isOwnProfile}
+            isVisitor={isVisitor}
+          />
 
           {/* Reviews list */}
           <section
@@ -310,7 +387,11 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
               {reviewsPage.reviews.map((review) => (
                 <ListRow
                   key={review.id}
-                  href={`/album/${review.album.id}`}
+                  href={
+                    isVisitor
+                      ? buildLoginHref(`/album/${review.album.id}`)
+                      : `/album/${review.album.id}`
+                  }
                   leading={
                     <Cover
                       src={review.album.coverUrl}

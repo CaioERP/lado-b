@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import './globals.css';
 
 const archivo = Archivo({
@@ -12,6 +13,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
+  metadataBase: getSiteUrl(),
   title: {
     default: 'Lado B',
     template: '%s · Lado B',
@@ -19,6 +21,10 @@ export const metadata: Metadata = {
   description:
     'Avalie discos com seus amigos, compare notas e descubra quem tem o mesmo gosto musical.',
   applicationName: 'Lado B',
+  robots: {
+    index: false,
+    follow: false,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

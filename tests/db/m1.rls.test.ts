@@ -169,19 +169,24 @@ describe.skipIf(!DB_URL)('M1 follows, profile constraints, search, and avatars s
     });
   });
 
-  it('denies anon from reading follows, profile_follow_counts, and search_profiles', async () => {
+  it('denies anon from search_profiles and mutating follows while allowing read-only public follows', async () => {
     await withRollback(client, async (db) => {
       await db.query('set local role anon');
 
-      await db.query('savepoint sp_anon_follows');
-      await expect(db.query(`select * from public.follows`)).rejects.toThrow(/permission denied/i);
-      await db.query('rollback to savepoint sp_anon_follows');
+      await db.query('savepoint sp_anon_follows_write');
+      await expect(
+        db.query(`insert into public.follows (follower_id, followee_id) values ($1, $2)`, [
+          ninaId,
+          rafaId,
+        ]),
+      ).rejects.toThrow(/permission denied/i);
+      await db.query('rollback to savepoint sp_anon_follows_write');
 
-      await db.query('savepoint sp_anon_counts');
-      await expect(db.query(`select * from public.profile_follow_counts`)).rejects.toThrow(
-        /permission denied/i,
+      const countsRes = await db.query<{ followers_count: number }>(
+        `select followers_count from public.profile_follow_counts where profile_id = $1`,
+        [rafaId],
       );
-      await db.query('rollback to savepoint sp_anon_counts');
+      expect(countsRes.rows).toHaveLength(1);
 
       await db.query('savepoint sp_anon_search');
       await expect(db.query(`select * from public.search_profiles('rafa', 20)`)).rejects.toThrow(

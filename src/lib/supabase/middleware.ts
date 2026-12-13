@@ -1,5 +1,12 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  PROXY_CURRENT_PATH_HEADER,
+  PROXY_PATHNAME_HEADER,
+  PROXY_PATHNAME_SIG_HEADER,
+  signProxyPathname,
+} from '@/lib/auth/proxy-headers';
+import { isPublicProfilePath } from '@/lib/auth/public-routes';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import type { Database } from './database.types';
 import { createResilientFetch, getSupabaseEnv } from './env';
@@ -10,12 +17,13 @@ const PUBLIC_EXACT_PATHS = new Set([
   '/manifest.webmanifest',
   '/favicon.ico',
   '/robots.txt',
+  '/sitemap.xml',
 ]);
 
 const PUBLIC_PREFIXES = ['/auth/', '/api/auth/dev-login', '/convite/', '/icon', '/apple-icon'];
 
 function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_EXACT_PATHS.has(pathname)) {
+  if (PUBLIC_EXACT_PATHS.has(pathname) || isPublicProfilePath(pathname)) {
     return true;
   }
 
@@ -27,6 +35,21 @@ function isPublicPath(pathname: string): boolean {
   }
 
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function buildForwardedHeaders(request: NextRequest): Headers {
+  const { pathname, search } = request.nextUrl;
+  const forwarded = new Headers(request.headers);
+  // Always overwrite internal headers so clients cannot spoof proxy-verified paths.
+  forwarded.set(PROXY_PATHNAME_HEADER, pathname);
+  forwarded.set(PROXY_CURRENT_PATH_HEADER, `${pathname}${search}`);
+  const sig = signProxyPathname(pathname);
+  if (sig) {
+    forwarded.set(PROXY_PATHNAME_SIG_HEADER, sig);
+  } else {
+    forwarded.delete(PROXY_PATHNAME_SIG_HEADER);
+  }
+  return forwarded;
 }
 
 function redirectWithCookies(destination: URL, sourceResponse: NextResponse): NextResponse {
@@ -69,7 +92,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const { pathname } = request.nextUrl;
   const publicRoute = isPublicPath(pathname);
 
-  let response = NextResponse.next({ request });
+  let response = NextResponse.next({
+    request: {
+      headers: buildForwardedHeaders(request),
+    },
+  });
   const env = getSupabaseEnv();
 
   if (!env) {
@@ -92,7 +119,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
           request.cookies.set(name, value);
         }
 
-        response = NextResponse.next({ request });
+        response = NextResponse.next({
+          request: {
+            headers: buildForwardedHeaders(request),
+          },
+        });
 
         for (const { name, value, options } of cookiesToSet) {
           response.cookies.set(name, value, options);

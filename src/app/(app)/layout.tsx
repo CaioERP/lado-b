@@ -1,10 +1,20 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AppNav } from '@/components/app/app-nav';
+import { VisitorShell } from '@/components/app/visitor-shell';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
+import {
+  PROXY_CURRENT_PATH_HEADER,
+  PROXY_PATHNAME_HEADER,
+  PROXY_PATHNAME_SIG_HEADER,
+  verifyProxyPathname,
+} from '@/lib/auth/proxy-headers';
+import { isPublicProfilePath } from '@/lib/auth/public-routes';
+import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getUnreadNotificationCount } from '@/lib/data/social';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -35,7 +45,16 @@ export default async function AppShellLayout({ children }: { children: ReactNode
   // fetched concurrently instead of one after the other.
   const identity = await getSessionIdentity();
   if (!identity) {
-    redirect('/login');
+    const headerStore = await headers();
+    const pathname = headerStore.get(PROXY_PATHNAME_HEADER) ?? '';
+    const signature = headerStore.get(PROXY_PATHNAME_SIG_HEADER);
+
+    if (!isPublicProfilePath(pathname) || !verifyProxyPathname(pathname, signature)) {
+      redirect('/login');
+    }
+
+    const currentPath = sanitizeNextPath(headerStore.get(PROXY_CURRENT_PATH_HEADER) ?? pathname);
+    return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
   const [session, unreadNotifications] = await Promise.all([

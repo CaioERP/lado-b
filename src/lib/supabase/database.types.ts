@@ -52,6 +52,9 @@ export type Database = {
           deezer_id: number;
           deezer_url: string | null;
           id: string;
+          musicbrainz_checked_at: string | null;
+          musicbrainz_release_group_id: string | null;
+          original_year: number | null;
           title: string;
           track_count: number;
           year: number | null;
@@ -64,6 +67,9 @@ export type Database = {
           deezer_id: number;
           deezer_url?: string | null;
           id?: string;
+          musicbrainz_checked_at?: string | null;
+          musicbrainz_release_group_id?: string | null;
+          original_year?: number | null;
           title: string;
           track_count?: number;
           year?: number | null;
@@ -75,6 +81,9 @@ export type Database = {
           deezer_id?: number;
           deezer_url?: string | null;
           id?: string;
+          musicbrainz_checked_at?: string | null;
+          musicbrainz_release_group_id?: string | null;
+          original_year?: number | null;
           title?: string;
           track_count?: number;
           year?: number | null;
@@ -682,6 +691,7 @@ export type Database = {
           created_at: string;
           display_name: string;
           id: string;
+          is_public: boolean;
           updated_at: string;
           username: string | null;
         };
@@ -693,6 +703,7 @@ export type Database = {
           created_at?: string;
           display_name?: string;
           id: string;
+          is_public?: boolean;
           updated_at?: string;
           username?: string | null;
         };
@@ -703,6 +714,7 @@ export type Database = {
           created_at?: string;
           display_name?: string;
           id?: string;
+          is_public?: boolean;
           updated_at?: string;
           username?: string | null;
         };
@@ -947,6 +959,77 @@ export type Database = {
           {
             foreignKeyName: 'rounds_picker_id_fkey';
             columns: ['picker_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      track_ratings: {
+        Row: {
+          album_id: string;
+          created_at: string;
+          score: number;
+          track_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          album_id: string;
+          created_at?: string;
+          score: number;
+          track_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          album_id?: string;
+          created_at?: string;
+          score?: number;
+          track_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'track_ratings_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'album_review_stats';
+            referencedColumns: ['album_id'];
+          },
+          {
+            foreignKeyName: 'track_ratings_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'track_ratings_track_same_album_fkey';
+            columns: ['track_id', 'album_id'];
+            isOneToOne: false;
+            referencedRelation: 'tracks';
+            referencedColumns: ['id', 'album_id'];
+          },
+          {
+            foreignKeyName: 'track_ratings_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'track_ratings_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'track_ratings_user_id_fkey';
+            columns: ['user_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];

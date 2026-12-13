@@ -131,13 +131,21 @@ describe.skipIf(!DB_URL)('profiles RLS and constraints (cloud DB)', () => {
     });
   });
 
-  it('denies anon from reading profiles', async () => {
+  it('allows anon read-only access only to public profiles and denies writes', async () => {
     await withRollback(client, async (db) => {
       await db.query('set local role anon');
 
-      await expect(db.query(`select id from public.profiles`)).rejects.toThrow(
-        /permission denied/i,
+      const { rows } = await db.query<{ username: string | null; is_public: boolean }>(
+        `select username::text as username, is_public from public.profiles`,
       );
+      expect(rows.length).toBeGreaterThanOrEqual(1);
+      expect(rows.every((row) => row.is_public === true && row.username !== null)).toBe(true);
+
+      await db.query('savepoint sp_anon_update');
+      await expect(
+        db.query(`update public.profiles set display_name = 'Intruso' where id = $1`, [ninaId]),
+      ).rejects.toThrow(/permission denied/i);
+      await db.query('rollback to savepoint sp_anon_update');
     });
   });
 

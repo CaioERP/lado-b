@@ -1,6 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { List, ListRow } from '@/components/ui/list-row';
 import {
@@ -8,7 +10,8 @@ import {
   getFollowingIdSet,
   getProfileByUsername,
 } from '@/lib/data/profiles';
-import { getSessionIdentity } from '@/lib/supabase/server';
+import type { Database } from '@/lib/supabase/database.types';
+import { getReadContext } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,30 +19,67 @@ interface FollowersPageProps {
   params: Promise<{ username: string }>;
 }
 
+const getCachedProfileByUsername = cache(
+  (supabase: SupabaseClient<Database>, username: string) =>
+    getProfileByUsername(supabase, username),
+);
+
 export async function generateMetadata({ params }: FollowersPageProps): Promise<Metadata> {
-  const { username } = await params;
-  return { title: `Seguidores de @${username}` };
+  const [{ username }, ctx] = await Promise.all([params, getReadContext()]);
+  if (!ctx) {
+    return {
+      title: `Seguidores de @${username}`,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
+  if (!profile || !profile.username) {
+    return {
+      title: 'Perfil não encontrado',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  if (!profile.is_public) {
+    return {
+      title: `Seguidores de @${profile.username}`,
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {
+    title: `Seguidores de ${profile.display_name} (@${profile.username})`,
+    description: `Quem segue ${profile.display_name} (@${profile.username}) no Lado B.`,
+    alternates: {
+      canonical: `/u/${encodeURIComponent(profile.username)}/seguidores`,
+    },
+    robots: { index: false, follow: true },
+  };
 }
 
 export default async function FollowersPage({ params }: FollowersPageProps) {
-  const [session, { username }] = await Promise.all([getSessionIdentity(), params]);
-  if (!session) {
-    redirect('/login');
+  const [ctx, { username }] = await Promise.all([getReadContext(), params]);
+  if (!ctx) {
+    notFound();
   }
 
-  const profile = await getProfileByUsername(session.supabase, username);
+  const profile = await getCachedProfileByUsername(ctx.supabase, username);
   if (!profile || !profile.username) {
     notFound();
   }
 
-  const followers = await getFollowersOfProfile(session.supabase, profile.id);
-  const viewerFollowingSet = await getFollowingIdSet(
-    session.supabase,
-    session.user.id,
-    followers.map((person) => person.id),
-  );
+  const viewer = ctx.user;
+  const followers = await getFollowersOfProfile(ctx.supabase, profile.id);
+  const viewerFollowingSet = viewer
+    ? await getFollowingIdSet(
+        ctx.supabase,
+        viewer.id,
+        followers.map((person) => person.id),
+      )
+    : new Set<string>();
 
-  const isOwnProfile = profile.id === session.user.id;
+  const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
 
   return (
     <div className="space-y-6">
@@ -75,7 +115,7 @@ export default async function FollowersPage({ params }: FollowersPageProps) {
         <section className="border-t border-linha pt-2">
           <List aria-label={`Seguidores de ${profile.display_name}`}>
             {followers.map((person) => {
-              const isSelf = person.id === session.user.id;
+              const isSelf = Boolean(viewer && person.id === viewer.id);
               const isFollowed = viewerFollowingSet.has(person.id);
 
               return (
