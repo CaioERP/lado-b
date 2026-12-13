@@ -23,13 +23,13 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function BemVindoPage({ searchParams }: BemVindoPageProps) {
-  const session = await getCurrentSession();
-  if (!session) {
-    redirect('/login');
-  }
-
   const params = await searchParams;
   const nextPath = sanitizeNextPath(firstParam(params.next));
+
+  const session = await getCurrentSession();
+  if (!session) {
+    redirect(nextPath !== '/' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login');
+  }
 
   if (session.profile?.username?.trim()) {
     redirect(nextPath);

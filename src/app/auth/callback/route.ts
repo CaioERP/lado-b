@@ -9,26 +9,35 @@ export async function GET(request: NextRequest) {
     requestUrl.searchParams.get('error_description') ?? requestUrl.searchParams.get('error');
   const next = sanitizeNextPath(requestUrl.searchParams.get('next'));
 
+  function buildLoginErrorUrl(errorKey: string): URL {
+    const loginUrl = new URL('/login', requestUrl.origin);
+    loginUrl.searchParams.set('error', errorKey);
+    if (next !== '/') {
+      loginUrl.searchParams.set('next', next);
+    }
+    return loginUrl;
+  }
+
   if (!code) {
     const errorKey =
       oauthError && /unsupported provider|provider is not enabled/i.test(oauthError)
         ? 'provider_disabled'
         : 'missing_code';
-    return NextResponse.redirect(new URL(`/login?error=${errorKey}`, requestUrl.origin));
+    return NextResponse.redirect(buildLoginErrorUrl(errorKey));
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return NextResponse.redirect(new URL('/login?error=supabase_unconfigured', requestUrl.origin));
+    return NextResponse.redirect(buildLoginErrorUrl('supabase_unconfigured'));
   }
 
   try {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(new URL('/login?error=auth_callback', requestUrl.origin));
+      return NextResponse.redirect(buildLoginErrorUrl('auth_callback'));
     }
   } catch {
-    return NextResponse.redirect(new URL('/login?error=auth_callback', requestUrl.origin));
+    return NextResponse.redirect(buildLoginErrorUrl('auth_callback'));
   }
 
   const forwardedHost = request.headers.get('x-forwarded-host');

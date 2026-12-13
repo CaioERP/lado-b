@@ -378,6 +378,54 @@ const SEED_QUEUE = {
   theo: [{ albumKey: 'acabou-chorare', recommendedBy: 'rafa' }],
 };
 
+/**
+ * Seed groups owned by @ladob.dev accounts.
+ * "Domingo de Disco" has all 6 seed users and 8 albums (leaving Rumours, Dummy, etc. out for E2E).
+ * "Clube do vinil" has 3 members (Rafa, Nina, Você) so Theo/Bia/Léo are non-members.
+ */
+const SEED_GROUPS = [
+  {
+    name: 'Domingo de Disco',
+    ownerUsername: 'nina',
+    roundDurationDays: 7,
+    pickerTimeoutHours: 48,
+    members: [
+      { username: 'nina', role: 'owner', rotationOrder: 1 },
+      { username: 'rafa', role: 'admin', rotationOrder: 2 },
+      { username: 'voce', role: 'member', rotationOrder: 3 },
+      { username: 'bia', role: 'member', rotationOrder: 4 },
+      { username: 'leo', role: 'member', rotationOrder: 5 },
+      { username: 'theo', role: 'member', rotationOrder: 6 },
+    ],
+    albums: [
+      { albumKey: 'clube-da-esquina', addedBy: 'nina', note: 'Obrigatório pra abrir o grupo.' },
+      { albumKey: 'blonde', addedBy: 'nina', note: 'Disco de madrugada, ouçam no fone.' },
+      { albumKey: 'brat', addedBy: 'bia', note: 'Quero ver quem vai aguentar até o fim.' },
+      { albumKey: 'in-rainbows', addedBy: 'rafa', note: null },
+      { albumKey: 'acabou-chorare', addedBy: 'rafa', note: 'Pra ouvir domingo de manhã.' },
+      { albumKey: 'discovery', addedBy: 'voce', note: null },
+      { albumKey: 'sobrevivendo', addedBy: 'leo', note: 'Clássico absoluto.' },
+      { albumKey: 'kind-of-blue', addedBy: 'theo', note: 'Menos é mais.' },
+    ],
+  },
+  {
+    name: 'Clube do vinil',
+    ownerUsername: 'rafa',
+    roundDurationDays: 7,
+    pickerTimeoutHours: 48,
+    members: [
+      { username: 'rafa', role: 'owner', rotationOrder: 1 },
+      { username: 'nina', role: 'admin', rotationOrder: 2 },
+      { username: 'voce', role: 'member', rotationOrder: 3 },
+    ],
+    albums: [
+      { albumKey: 'transa', addedBy: 'rafa', note: 'Prensagem linda de ouvir inteira.' },
+      { albumKey: 'tabua-de-esmeralda', addedBy: 'nina', note: null },
+      { albumKey: 'tpab', addedBy: 'voce', note: 'Obra-prima moderna.' },
+    ],
+  },
+];
+
 async function listAllUsers() {
   const usersByEmail = new Map();
   let page = 1;
@@ -753,6 +801,125 @@ for (const [username, entries] of Object.entries(SEED_QUEUE)) {
   }
 }
 
+// 7. Seed groups, members, and group albums (idempotent, only touching seed users' groups)
+let syncedGroups = 0;
+let syncedGroupMembers = 0;
+let syncedGroupAlbums = 0;
+
+for (const groupDef of SEED_GROUPS) {
+  const ownerId = userIdByUsername.get(groupDef.ownerUsername);
+  if (!ownerId) {
+    continue;
+  }
+
+  const { data: existingGroup, error: findGroupError } = await supabase
+    .from('groups')
+    .select('id')
+    .eq('owner_id', ownerId)
+    .eq('name', groupDef.name)
+    .maybeSingle();
+
+  if (findGroupError) {
+    console.error(`Failed to query group "${groupDef.name}": ${findGroupError.message}`);
+    process.exit(1);
+  }
+
+  let groupId = existingGroup?.id ?? null;
+
+  if (!groupId) {
+    const { data: createdGroup, error: createGroupError } = await supabase
+      .from('groups')
+      .insert({
+        name: groupDef.name,
+        owner_id: ownerId,
+        round_duration_days: groupDef.roundDurationDays,
+        picker_timeout_hours: groupDef.pickerTimeoutHours,
+      })
+      .select('id')
+      .single();
+
+    if (createGroupError || !createdGroup) {
+      console.error(
+        `Failed to create group "${groupDef.name}": ${createGroupError?.message ?? 'unknown'}`,
+      );
+      process.exit(1);
+    }
+
+    groupId = createdGroup.id;
+  }
+
+  syncedGroups += 1;
+
+  // Insert owner first, then other members with staggered joined_at so oldest-member order is deterministic.
+  const baseTimeMs = Date.UTC(2026, 11, 1, 12, 0, 0);
+  for (let i = 0; i < groupDef.members.length; i += 1) {
+    const member = groupDef.members[i];
+    const memberUserId = userIdByUsername.get(member.username);
+    if (!memberUserId) {
+      continue;
+    }
+
+    const { data: existingMember } = await supabase
+      .from('group_members')
+      .select('user_id')
+      .eq('group_id', groupId)
+      .eq('user_id', memberUserId)
+      .maybeSingle();
+
+    if (!existingMember) {
+      const { error: memberError } = await supabase.from('group_members').insert({
+        group_id: groupId,
+        user_id: memberUserId,
+        role: member.role,
+        rotation_order: member.rotationOrder,
+        joined_at: new Date(baseTimeMs + i * 3_600_000).toISOString(),
+      });
+
+      if (memberError) {
+        console.error(
+          `Failed to seed member @${member.username} in "${groupDef.name}": ${memberError.message}`,
+        );
+        process.exit(1);
+      }
+    }
+
+    syncedGroupMembers += 1;
+  }
+
+  const groupAlbumRows = [];
+  for (let i = 0; i < groupDef.albums.length; i += 1) {
+    const entry = groupDef.albums[i];
+    const albumEntry = albumByKey.get(entry.albumKey);
+    const addedById = userIdByUsername.get(entry.addedBy) ?? ownerId;
+    if (!albumEntry) {
+      continue;
+    }
+
+    groupAlbumRows.push({
+      group_id: groupId,
+      album_id: albumEntry.albumId,
+      added_by: addedById,
+      note: entry.note ?? null,
+      added_at: new Date(baseTimeMs + (i + 1) * 86_400_000).toISOString(),
+    });
+  }
+
+  if (groupAlbumRows.length > 0) {
+    const { error: groupAlbumsError } = await supabase
+      .from('group_albums')
+      .upsert(groupAlbumRows, { onConflict: 'group_id,album_id', ignoreDuplicates: true });
+
+    if (groupAlbumsError) {
+      console.error(
+        `Failed to seed group albums for "${groupDef.name}": ${groupAlbumsError.message}`,
+      );
+      process.exit(1);
+    }
+
+    syncedGroupAlbums += groupAlbumRows.length;
+  }
+}
+
 console.log(
-  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items synced.`,
+  `Seed complete: ${createdUsers} users created, ${skippedUsers} skipped; ${importedAlbums} albums imported (${existingAlbumsCount} already in catalog); ${followRows.length} follows, ${syncedReviews} reviews, ${syncedTopAlbums} Top 4 pins, ${syncedQueueItems} queue items, ${syncedGroups} groups (${syncedGroupMembers} memberships, ${syncedGroupAlbums} group albums) synced.`,
 );

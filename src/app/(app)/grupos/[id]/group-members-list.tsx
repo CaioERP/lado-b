@@ -1,0 +1,310 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { List } from '@/components/ui/list-row';
+import { Sheet } from '@/components/ui/sheet';
+import {
+  leaveGroupAction,
+  removeMemberAction,
+  setMemberRoleAction,
+  transferOwnershipAction,
+} from '@/lib/actions/group';
+import type { GroupMemberItem } from '@/lib/data/groups';
+import {
+  canChangeMemberRole,
+  canRemoveMember,
+  canTransferOwnership,
+  getRoleLabel,
+  type GroupRole,
+} from '@/lib/domain/group';
+
+interface GroupMembersListProps {
+  groupId: string;
+  groupName: string;
+  viewerId: string;
+  viewerRole: GroupRole;
+  members: GroupMemberItem[];
+}
+
+type MemberActionDialog =
+  | { kind: 'remove'; member: GroupMemberItem }
+  | { kind: 'role'; member: GroupMemberItem; nextRole: 'admin' | 'member' }
+  | { kind: 'transfer'; member: GroupMemberItem }
+  | { kind: 'leave' };
+
+export function GroupMembersList({
+  groupId,
+  groupName,
+  viewerId,
+  viewerRole,
+  members,
+}: GroupMembersListProps) {
+  const router = useRouter();
+  const [dialog, setDialog] = useState<MemberActionDialog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const otherMembers = members.filter((m) => m.userId !== viewerId);
+  const oldestRemainingMember =
+    [...otherMembers].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0] ?? null;
+
+  function closeDialog() {
+    if (!isPending) {
+      setDialog(null);
+    }
+  }
+
+  function handleConfirm() {
+    if (!dialog) {
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+
+    startTransition(async () => {
+      if (dialog.kind === 'leave') {
+        const result = await leaveGroupAction(groupId);
+        if (!result.ok) {
+          setError(result.error);
+          setDialog(null);
+          return;
+        }
+        setDialog(null);
+        router.replace('/grupos');
+        router.refresh();
+        return;
+      }
+
+      if (dialog.kind === 'remove') {
+        const result = await removeMemberAction(groupId, dialog.member.userId);
+        if (!result.ok) {
+          setError(result.error);
+          setDialog(null);
+          return;
+        }
+        setNotice(`${dialog.member.displayName} removido do grupo`);
+        setDialog(null);
+        router.refresh();
+        return;
+      }
+
+      if (dialog.kind === 'role') {
+        const result = await setMemberRoleAction(groupId, dialog.member.userId, dialog.nextRole);
+        if (!result.ok) {
+          setError(result.error);
+          setDialog(null);
+          return;
+        }
+        setNotice(
+          dialog.nextRole === 'admin'
+            ? `${dialog.member.displayName} agora é admin`
+            : `${dialog.member.displayName} agora é membro`,
+        );
+        setDialog(null);
+        router.refresh();
+        return;
+      }
+
+      if (dialog.kind === 'transfer') {
+        const result = await transferOwnershipAction(groupId, dialog.member.userId);
+        if (!result.ok) {
+          setError(result.error);
+          setDialog(null);
+          return;
+        }
+        setNotice(`Propriedade transferida para ${dialog.member.displayName}`);
+        setDialog(null);
+        router.refresh();
+      }
+    });
+  }
+
+  let sheetTitle = '';
+  let sheetDescription = '';
+  let sheetConfirmLabel = '';
+  let sheetConfirmVariant: 'primary' | 'danger' = 'primary';
+
+  if (dialog?.kind === 'remove') {
+    sheetTitle = `Remover ${dialog.member.displayName}?`;
+    sheetDescription = `${dialog.member.displayName} vai perder acesso ao grupo "${groupName}". Para voltar, precisará de um novo link de convite.`;
+    sheetConfirmLabel = 'Remover membro';
+    sheetConfirmVariant = 'danger';
+  } else if (dialog?.kind === 'role') {
+    sheetTitle =
+      dialog.nextRole === 'admin'
+        ? `Tornar ${dialog.member.displayName} admin?`
+        : `Remover papel de admin de ${dialog.member.displayName}?`;
+    sheetDescription =
+      dialog.nextRole === 'admin'
+        ? 'Admins podem gerar e revogar convites, editar configurações e remover membros comuns.'
+        : `${dialog.member.displayName} continua no grupo como membro comum.`;
+    sheetConfirmLabel = dialog.nextRole === 'admin' ? 'Tornar admin' : 'Remover admin';
+    sheetConfirmVariant = 'primary';
+  } else if (dialog?.kind === 'transfer') {
+    sheetTitle = `Transferir dono para ${dialog.member.displayName}?`;
+    sheetDescription = `${dialog.member.displayName} passará a ser dono de "${groupName}" e você passará a ser admin.`;
+    sheetConfirmLabel = 'Transferir dono';
+    sheetConfirmVariant = 'primary';
+  } else if (dialog?.kind === 'leave') {
+    sheetTitle = `Sair de ${groupName}?`;
+    if (viewerRole === 'owner' && oldestRemainingMember) {
+      sheetDescription = `Como você é dono do grupo, ${oldestRemainingMember.displayName} (membro mais antigo) vai assumir como dono.`;
+    } else if (viewerRole === 'owner') {
+      sheetDescription =
+        'Você é a única pessoa restante neste grupo. Ao sair, o grupo e a lista de discos serão excluídos permanentemente.';
+    } else {
+      sheetDescription =
+        'Você perderá acesso a este grupo e só poderá voltar com um novo link de convite.';
+    }
+    sheetConfirmLabel = 'Sair do grupo';
+    sheetConfirmVariant = 'danger';
+  }
+
+  return (
+    <section aria-label="Membros do grupo" className="space-y-6">
+      {notice ? (
+        <p role="status" aria-live="polite" className="text-caption text-agulha">
+          {notice}
+        </p>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-caption text-atrito">
+          {error}
+        </p>
+      ) : null}
+
+      <List aria-label="Lista de membros">
+        {members.map((member) => {
+          const isSelf = member.userId === viewerId;
+          const allowRoleChange = canChangeMemberRole(viewerRole, member.role, isSelf);
+          const allowTransfer = canTransferOwnership(viewerRole, member.role, isSelf);
+          const allowRemove = canRemoveMember(viewerRole, member.role, isSelf);
+          const hasActions = allowRoleChange || allowTransfer || allowRemove;
+
+          return (
+            <li key={member.userId} className="space-y-2 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <Link
+                  href={`/u/${member.username}`}
+                  className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
+                >
+                  <Avatar
+                    name={member.displayName}
+                    src={member.avatarUrl}
+                    color={member.avatarColor}
+                    size="md"
+                    decorative
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                      {member.displayName}
+                      {isSelf ? (
+                        <span className="ml-1.5 text-caption font-normal text-encarte">(você)</span>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-caption text-encarte">@{member.username}</p>
+                  </div>
+                </Link>
+
+                {member.role !== 'member' ? (
+                  <span className="shrink-0 rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
+                    {getRoleLabel(member.role)}
+                  </span>
+                ) : null}
+              </div>
+
+              {hasActions ? (
+                <div className="flex flex-wrap items-center gap-2 pl-[3.25rem]">
+                  {allowRoleChange ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setDialog({
+                          kind: 'role',
+                          member,
+                          nextRole: member.role === 'admin' ? 'member' : 'admin',
+                        });
+                      }}
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-linha bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                    >
+                      {member.role === 'admin' ? 'Remover admin' : 'Tornar admin'}
+                    </button>
+                  ) : null}
+
+                  {allowTransfer ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setDialog({ kind: 'transfer', member });
+                      }}
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-linha bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                    >
+                      Transferir dono
+                    </button>
+                  ) : null}
+
+                  {allowRemove ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setDialog({ kind: 'remove', member });
+                      }}
+                      className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-3 text-caption font-semibold text-atrito transition-colors hover:bg-capa"
+                    >
+                      Remover
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </List>
+
+      <div className="border-t border-linha pt-5">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setError(null);
+            setDialog({ kind: 'leave' });
+          }}
+          className="text-atrito hover:bg-capa hover:text-atrito"
+        >
+          Sair do grupo
+        </Button>
+      </div>
+
+      <Sheet
+        open={Boolean(dialog)}
+        onClose={closeDialog}
+        title={sheetTitle}
+        description={sheetDescription}
+      >
+        <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+          <Button type="button" variant="ghost" disabled={isPending} onClick={closeDialog}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant={sheetConfirmVariant}
+            loading={isPending}
+            onClick={handleConfirm}
+          >
+            {sheetConfirmLabel}
+          </Button>
+        </div>
+      </Sheet>
+    </section>
+  );
+}

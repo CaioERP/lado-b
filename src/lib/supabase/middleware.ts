@@ -12,7 +12,7 @@ const PUBLIC_EXACT_PATHS = new Set([
   '/robots.txt',
 ]);
 
-const PUBLIC_PREFIXES = ['/auth/', '/api/auth/dev-login', '/icon', '/apple-icon'];
+const PUBLIC_PREFIXES = ['/auth/', '/api/auth/dev-login', '/convite/', '/icon', '/apple-icon'];
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_EXACT_PATHS.has(pathname)) {
@@ -126,7 +126,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirectWithCookies(destination, response);
   }
 
-  if (user && !publicRoute) {
+  if (user && (!publicRoute || pathname.startsWith('/convite/'))) {
     try {
       const { data: profile, error } = await supabase
         .from('profiles')

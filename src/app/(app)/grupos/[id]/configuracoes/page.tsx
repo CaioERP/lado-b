@@ -1,0 +1,72 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { getGroupSettingsData } from '@/lib/data/groups';
+import { getCurrentSession } from '@/lib/data/profiles';
+import { canDeleteGroup, canManageGroup } from '@/lib/domain/group';
+import { DeleteGroupSection } from './delete-group-section';
+import { GroupSettingsForm } from './group-settings-form';
+import { InviteManager } from './invite-manager';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Configurações do grupo',
+};
+
+interface GroupSettingsPageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default async function GroupSettingsPage({ params }: GroupSettingsPageProps) {
+  const session = await getCurrentSession();
+  if (!session) {
+    redirect('/login');
+  }
+
+  const { id } = await params;
+  const settingsData = await getGroupSettingsData(session.supabase, id, session.user.id);
+
+  if (!settingsData) {
+    notFound();
+  }
+
+  if (!canManageGroup(settingsData.viewerRole)) {
+    redirect(`/grupos/${settingsData.group.id}`);
+  }
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-3">
+        <Link
+          href={`/grupos/${settingsData.group.id}`}
+          className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+        >
+          Voltar para {settingsData.group.name}
+        </Link>
+
+        <div className="space-y-1">
+          <h1 className="display-condensed text-headline text-papel">Configurações</h1>
+          <p className="text-body text-encarte">{settingsData.group.name}</p>
+        </div>
+      </header>
+
+      <InviteManager
+        groupId={settingsData.group.id}
+        groupName={settingsData.group.name}
+        initialInvites={settingsData.activeInvites}
+      />
+
+      <GroupSettingsForm
+        groupId={settingsData.group.id}
+        initialName={settingsData.group.name}
+        initialRoundDurationDays={settingsData.group.roundDurationDays}
+        initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
+      />
+
+      {canDeleteGroup(settingsData.viewerRole) ? (
+        <DeleteGroupSection groupId={settingsData.group.id} groupName={settingsData.group.name} />
+      ) : null}
+    </div>
+  );
+}

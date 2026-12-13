@@ -6,6 +6,7 @@ import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { getAlbumPageData, isUuid } from '@/lib/data/albums';
+import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { formatReviewDatePtBr, formatTrackDuration } from '@/lib/domain/review';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
@@ -51,7 +52,10 @@ export default async function AlbumPage({ params }: AlbumPageProps) {
   }
 
   const { id } = await params;
-  const pageData = await getAlbumPageData(session.supabase, id, session.user.id);
+  const [pageData, viewerGroups] = await Promise.all([
+    getAlbumPageData(session.supabase, id, session.user.id),
+    getViewerGroupsForAlbum(session.supabase, session.user.id, id),
+  ]);
 
   if (!pageData) {
     notFound();
@@ -141,9 +145,11 @@ export default async function AlbumPage({ params }: AlbumPageProps) {
           <AlbumActions
             key={`${album.id}-${inQueue}-${Boolean(viewerReview)}-${pinnedPosition ?? 'none'}`}
             albumId={album.id}
+            albumTitle={album.title}
             initialInQueue={inQueue}
             hasReview={Boolean(viewerReview)}
             initialPinnedPosition={pinnedPosition}
+            initialGroups={viewerGroups}
           />
         </div>
       </header>

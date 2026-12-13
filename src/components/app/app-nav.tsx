@@ -10,7 +10,7 @@ interface AppNavProps {
 }
 
 interface NavItem {
-  key: 'home' | 'search' | 'queue' | 'profile';
+  key: 'home' | 'groups' | 'search' | 'queue' | 'profile';
   label: string;
   href: string;
   icon: ReactNode;
@@ -24,6 +24,27 @@ function HomeIcon() {
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function GroupsIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <circle cx="7.5" cy="7" r="2.75" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="13.5" cy="8" r="2.25" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M2.75 16C3.45 13.5 5.2 12.25 7.5 12.25C9.8 12.25 11.55 13.5 12.25 16"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M12.5 12.5C14.3 12.6 16.1 13.7 16.75 16"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
       />
     </svg>
   );
@@ -84,6 +105,10 @@ function isNavItemActive(pathname: string, key: NavItem['key'], username: string
     return normalizedPath === '/';
   }
 
+  if (key === 'groups') {
+    return normalizedPath === '/grupos' || normalizedPath.startsWith('/grupos/');
+  }
+
   if (key === 'search') {
     return normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
   }
@@ -105,6 +130,7 @@ export function AppNav({ username, variant }: AppNavProps) {
 
   const items: NavItem[] = [
     { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
+    { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
     { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
     { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
@@ -144,7 +170,7 @@ export function AppNav({ username, variant }: AppNavProps) {
       aria-label="Navegação principal"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-linha bg-vinil/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
     >
-      <ul className="mx-auto grid max-w-[680px] grid-cols-4">
+      <ul className="mx-auto grid max-w-[680px] grid-cols-5">
         {items.map((item) => {
           const active = isNavItemActive(pathname, item.key, username);
           return (

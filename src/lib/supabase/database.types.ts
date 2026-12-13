@@ -176,6 +176,244 @@ export type Database = {
           },
         ];
       };
+      group_albums: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          album_id: string;
+          group_id: string;
+          note: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_at?: string;
+          added_by?: string | null;
+          album_id: string;
+          group_id: string;
+          note?: string | null;
+        };
+        Update: {
+          added_at?: string;
+          added_by?: string | null;
+          album_id?: string;
+          group_id?: string;
+          note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_albums_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'album_review_stats';
+            referencedColumns: ['album_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_albums_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      group_invites: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          expires_at: string;
+          group_id: string;
+          id: string;
+          max_uses: number;
+          revoked_at: string | null;
+          token: string;
+          uses: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          group_id: string;
+          id?: string;
+          max_uses?: number;
+          revoked_at?: string | null;
+          token?: string;
+          uses?: number;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          group_id?: string;
+          id?: string;
+          max_uses?: number;
+          revoked_at?: string | null;
+          token?: string;
+          uses?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'group_invites_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'group_invites_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'group_invites_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_invites_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      group_members: {
+        Row: {
+          group_id: string;
+          joined_at: string;
+          role: string;
+          rotation_order: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          group_id: string;
+          joined_at?: string;
+          role?: string;
+          rotation_order: number;
+          user_id: string;
+        };
+        Update: {
+          group_id?: string;
+          joined_at?: string;
+          role?: string;
+          rotation_order?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'group_members_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'group_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'group_members_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      groups: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          owner_id: string;
+          picker_timeout_hours: number;
+          round_duration_days: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          owner_id: string;
+          picker_timeout_hours?: number;
+          round_duration_days?: number;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          picker_timeout_hours?: number;
+          round_duration_days?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'groups_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'groups_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'groups_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       listen_queue: {
         Row: {
           added_at: string;
@@ -502,6 +740,71 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      group_album_stats: {
+        Row: {
+          added_at: string;
+          added_by: string | null;
+          added_by_display_name: string | null;
+          added_by_username: string | null;
+          album_id: string;
+          artist: string;
+          average_score: number | null;
+          cover_url: string | null;
+          deezer_id: number;
+          group_id: string;
+          member_count: number | null;
+          note: string | null;
+          rated_count: number | null;
+          title: string;
+          viewer_score: number | null;
+          year: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_added_by_fkey';
+            columns: ['added_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_albums_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'album_review_stats';
+            referencedColumns: ['album_id'];
+          },
+          {
+            foreignKeyName: 'group_albums_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'group_albums_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'groups';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       profile_follow_counts: {
         Row: {
           followers_count: number | null;
@@ -563,6 +866,33 @@ export type Database = {
       };
     };
     Functions: {
+      accept_invite: {
+        Args: { token: string };
+        Returns: {
+          already_member: boolean;
+          error_code: string;
+          group_id: string;
+        }[];
+      };
+      create_group: { Args: { name: string }; Returns: string };
+      is_group_admin: { Args: { group_id: string }; Returns: boolean };
+      is_group_member: { Args: { group_id: string }; Returns: boolean };
+      is_group_owner: { Args: { group_id: string }; Returns: boolean };
+      leave_group: { Args: { group_id: string }; Returns: boolean };
+      preview_invite: {
+        Args: { token: string };
+        Returns: {
+          already_member: boolean;
+          group_name: string;
+          invalid_reason: string;
+          inviter_avatar_color: string;
+          inviter_avatar_url: string;
+          inviter_display_name: string;
+          is_valid: boolean;
+          member_count: number;
+        }[];
+      };
+      remove_member: { Args: { group_id: string; user_id: string }; Returns: undefined };
       review_visible_to: {
         Args: { album_id: string; author_id: string; reader_id: string };
         Returns: boolean;
@@ -578,6 +908,11 @@ export type Database = {
           username: string;
         }[];
       };
+      set_member_role: {
+        Args: { group_id: string; role: string; user_id: string };
+        Returns: undefined;
+      };
+      transfer_ownership: { Args: { group_id: string; new_owner_id: string }; Returns: undefined };
     };
     Enums: {
       [_ in never]: never;

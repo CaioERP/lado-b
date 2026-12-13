@@ -1,0 +1,568 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { isUuid } from '@/lib/data/albums';
+import {
+  isInviteActive,
+  parseGroupRole,
+  type GroupRole,
+  type InviteInvalidReason,
+} from '@/lib/domain/group';
+import type { ReviewQuickTag } from '@/lib/domain/review';
+import type { Database } from '@/lib/supabase/database.types';
+
+export interface GroupMemberAvatar {
+  id: string;
+  username: string | null;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+}
+
+export interface ViewerGroupListItem {
+  id: string;
+  name: string;
+  viewerRole: GroupRole;
+  memberCount: number;
+  albumCount: number;
+  memberAvatars: GroupMemberAvatar[];
+  createdAt: string;
+}
+
+export interface GroupMemberItem {
+  userId: string;
+  role: GroupRole;
+  joinedAt: string;
+  rotationOrder: number;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+}
+
+export interface GroupAlbumItem {
+  groupId: string;
+  albumId: string;
+  deezerId: number;
+  title: string;
+  artist: string;
+  year: number | null;
+  coverUrl: string | null;
+  addedBy: string | null;
+  addedByUsername: string | null;
+  addedByDisplayName: string | null;
+  addedAt: string;
+  note: string | null;
+  memberCount: number;
+  ratedCount: number;
+  averageScore: number | null;
+  viewerScore: number | null;
+}
+
+export interface GroupActivityItem {
+  id: string;
+  score: number;
+  body: string | null;
+  favoriteTrackTitle: string | null;
+  tags: ReviewQuickTag[];
+  createdAt: string;
+  author: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl: string | null;
+    avatarColor: string;
+  };
+  album: {
+    id: string;
+    title: string;
+    artist: string;
+    year: number | null;
+    coverUrl: string | null;
+  };
+}
+
+export interface GroupDetailData {
+  group: {
+    id: string;
+    name: string;
+    ownerId: string;
+    roundDurationDays: number;
+    pickerTimeoutHours: number;
+    createdAt: string;
+  };
+  viewerRole: GroupRole;
+  members: GroupMemberItem[];
+  albums: GroupAlbumItem[];
+  activity: GroupActivityItem[];
+}
+
+export interface GroupInviteItem {
+  id: string;
+  groupId: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number;
+  uses: number;
+  revokedAt: string | null;
+  createdByDisplayName: string | null;
+}
+
+export interface GroupSettingsData {
+  group: {
+    id: string;
+    name: string;
+    ownerId: string;
+    roundDurationDays: number;
+    pickerTimeoutHours: number;
+  };
+  viewerRole: GroupRole;
+  activeInvites: GroupInviteItem[];
+}
+
+export interface ViewerGroupAlbumOption {
+  id: string;
+  name: string;
+  memberCount: number;
+  hasAlbum: boolean;
+}
+
+export interface InvitePreviewData {
+  groupName: string | null;
+  memberCount: number | null;
+  inviterDisplayName: string | null;
+  inviterAvatarUrl: string | null;
+  inviterAvatarColor: string | null;
+  isValid: boolean;
+  invalidReason: InviteInvalidReason | null;
+  alreadyMember: boolean;
+}
+
+export interface GroupSearchContext {
+  id: string;
+  name: string;
+  existingDeezerIds: Set<number>;
+}
+
+const ROLE_SORT_WEIGHT: Record<GroupRole, number> = {
+  owner: 0,
+  admin: 1,
+  member: 2,
+};
+
+/**
+ * Loads all groups the viewer belongs to, including member avatar stack and album count,
+ * in a single query.
+ */
+export async function getViewerGroups(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+): Promise<ViewerGroupListItem[]> {
+  const { data, error } = await supabase
+    .from('groups')
+    .select(
+      'id, name, created_at, group_members(user_id, role, joined_at, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)), group_albums(album_id)',
+    )
+    .order('created_at', { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  const items: ViewerGroupListItem[] = [];
+
+  for (const row of data) {
+    const members = [...(row.group_members ?? [])].sort((a, b) => {
+      const roleDiff =
+        ROLE_SORT_WEIGHT[parseGroupRole(a.role)] - ROLE_SORT_WEIGHT[parseGroupRole(b.role)];
+      if (roleDiff !== 0) {
+        return roleDiff;
+      }
+      return a.joined_at.localeCompare(b.joined_at);
+    });
+
+    const viewerRow = members.find((m) => m.user_id === viewerId);
+    if (!viewerRow) {
+      continue;
+    }
+
+    const memberAvatars: GroupMemberAvatar[] = [];
+    for (const member of members) {
+      if (!member.profile) {
+        continue;
+      }
+      memberAvatars.push({
+        id: member.profile.id,
+        username: member.profile.username,
+        displayName: member.profile.display_name,
+        avatarUrl: member.profile.avatar_url,
+        avatarColor: member.profile.avatar_color,
+      });
+    }
+
+    items.push({
+      id: row.id,
+      name: row.name,
+      viewerRole: parseGroupRole(viewerRow.role),
+      memberCount: members.length,
+      albumCount: (row.group_albums ?? []).length,
+      memberAvatars,
+      createdAt: row.created_at,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Loads full group detail for a member. Returns null if the group does not exist
+ * or the viewer is not a member (RLS hides it).
+ */
+export async function getGroupDetail(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  viewerId: string,
+): Promise<GroupDetailData | null> {
+  if (!isUuid(groupId)) {
+    return null;
+  }
+
+  const [groupRes, membersRes, albumsRes] = await Promise.all([
+    supabase
+      .from('groups')
+      .select('id, name, owner_id, round_duration_days, picker_timeout_hours, created_at')
+      .eq('id', groupId)
+      .maybeSingle(),
+    supabase
+      .from('group_members')
+      .select(
+        'user_id, role, joined_at, rotation_order, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      )
+      .eq('group_id', groupId)
+      .order('joined_at', { ascending: true }),
+    supabase
+      .from('group_album_stats')
+      .select(
+        'group_id, album_id, deezer_id, title, artist, year, cover_url, added_by, added_by_username, added_by_display_name, added_at, note, member_count, rated_count, average_score, viewer_score',
+      )
+      .eq('group_id', groupId)
+      .order('added_at', { ascending: false }),
+  ]);
+
+  if (groupRes.error || !groupRes.data) {
+    return null;
+  }
+
+  const members: GroupMemberItem[] = [];
+  let viewerRole: GroupRole | null = null;
+
+  for (const row of membersRes.data ?? []) {
+    const role = parseGroupRole(row.role);
+    if (row.user_id === viewerId) {
+      viewerRole = role;
+    }
+
+    if (!row.profile || !row.profile.username) {
+      continue;
+    }
+
+    members.push({
+      userId: row.user_id,
+      role,
+      joinedAt: row.joined_at,
+      rotationOrder: row.rotation_order,
+      username: row.profile.username,
+      displayName: row.profile.display_name,
+      avatarUrl: row.profile.avatar_url,
+      avatarColor: row.profile.avatar_color,
+    });
+  }
+
+  if (!viewerRole) {
+    return null;
+  }
+
+  members.sort((a, b) => {
+    const roleDiff = ROLE_SORT_WEIGHT[a.role] - ROLE_SORT_WEIGHT[b.role];
+    if (roleDiff !== 0) {
+      return roleDiff;
+    }
+    return a.joinedAt.localeCompare(b.joinedAt);
+  });
+
+  const albums: GroupAlbumItem[] = (albumsRes.data ?? []).map((row) => ({
+    groupId: row.group_id,
+    albumId: row.album_id,
+    deezerId: row.deezer_id,
+    title: row.title,
+    artist: row.artist,
+    year: row.year,
+    coverUrl: row.cover_url,
+    addedBy: row.added_by,
+    addedByUsername: row.added_by_username,
+    addedByDisplayName: row.added_by_display_name,
+    addedAt: row.added_at,
+    note: row.note,
+    memberCount: row.member_count ?? members.length,
+    ratedCount: row.rated_count ?? 0,
+    averageScore:
+      row.average_score !== null && row.average_score !== undefined
+        ? Number(row.average_score)
+        : null,
+    viewerScore:
+      row.viewer_score !== null && row.viewer_score !== undefined
+        ? Number(row.viewer_score)
+        : null,
+  }));
+
+  const albumIds = albums.map((a) => a.albumId);
+  const memberIds = members.map((m) => m.userId);
+  let activity: GroupActivityItem[] = [];
+
+  if (albumIds.length > 0 && memberIds.length > 0) {
+    // Goes through normal reviews RLS so review_visible_to() stays in force.
+    const { data: reviewRows } = await supabase
+      .from('reviews')
+      .select(
+        'id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, cover_url), favorite_track:tracks!reviews_favorite_track_same_album_fkey(title), review_tags(tag)',
+      )
+      .in('album_id', albumIds)
+      .in('user_id', memberIds)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    activity = (reviewRows ?? [])
+      .filter((row) => Boolean(row.author?.username && row.album))
+      .map((row) => ({
+        id: row.id,
+        score: Number(row.score),
+        body: row.body,
+        favoriteTrackTitle: row.favorite_track?.title ?? null,
+        tags: (row.review_tags ?? []).map((t) => t.tag as ReviewQuickTag),
+        createdAt: row.created_at,
+        author: {
+          id: row.author!.id,
+          username: row.author!.username!,
+          displayName: row.author!.display_name,
+          avatarUrl: row.author!.avatar_url,
+          avatarColor: row.author!.avatar_color,
+        },
+        album: {
+          id: row.album!.id,
+          title: row.album!.title,
+          artist: row.album!.artist,
+          year: row.album!.year,
+          coverUrl: row.album!.cover_url,
+        },
+      }));
+  }
+
+  return {
+    group: {
+      id: groupRes.data.id,
+      name: groupRes.data.name,
+      ownerId: groupRes.data.owner_id,
+      roundDurationDays: groupRes.data.round_duration_days,
+      pickerTimeoutHours: groupRes.data.picker_timeout_hours,
+      createdAt: groupRes.data.created_at,
+    },
+    viewerRole,
+    members,
+    albums,
+    activity,
+  };
+}
+
+/**
+ * Loads group settings and active invites for owners/admins.
+ * Returns null if the group doesn't exist or viewer is not a member.
+ */
+export async function getGroupSettingsData(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  viewerId: string,
+): Promise<GroupSettingsData | null> {
+  if (!isUuid(groupId)) {
+    return null;
+  }
+
+  const [groupRes, membershipRes] = await Promise.all([
+    supabase
+      .from('groups')
+      .select('id, name, owner_id, round_duration_days, picker_timeout_hours')
+      .eq('id', groupId)
+      .maybeSingle(),
+    supabase
+      .from('group_members')
+      .select('role')
+      .eq('group_id', groupId)
+      .eq('user_id', viewerId)
+      .maybeSingle(),
+  ]);
+
+  if (groupRes.error || !groupRes.data || !membershipRes.data) {
+    return null;
+  }
+
+  const viewerRole = parseGroupRole(membershipRes.data.role);
+  let activeInvites: GroupInviteItem[] = [];
+
+  if (viewerRole === 'owner' || viewerRole === 'admin') {
+    const { data: invitesData } = await supabase
+      .from('group_invites')
+      .select(
+        'id, group_id, token, created_at, expires_at, max_uses, uses, revoked_at, creator:profiles!group_invites_created_by_fkey(display_name)',
+      )
+      .eq('group_id', groupId)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false });
+
+    const nowMs = Date.now();
+    activeInvites = (invitesData ?? [])
+      .map((row) => ({
+        id: row.id,
+        groupId: row.group_id,
+        token: row.token,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        maxUses: row.max_uses,
+        uses: row.uses,
+        revokedAt: row.revoked_at,
+        createdByDisplayName: row.creator?.display_name ?? null,
+      }))
+      .filter((invite) => isInviteActive(invite, nowMs));
+  }
+
+  return {
+    group: {
+      id: groupRes.data.id,
+      name: groupRes.data.name,
+      ownerId: groupRes.data.owner_id,
+      roundDurationDays: groupRes.data.round_duration_days,
+      pickerTimeoutHours: groupRes.data.picker_timeout_hours,
+    },
+    viewerRole,
+    activeInvites,
+  };
+}
+
+/**
+ * Lists the viewer's groups along with whether a specific album is already in each group.
+ */
+export async function getViewerGroupsForAlbum(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+  albumId: string,
+): Promise<ViewerGroupAlbumOption[]> {
+  if (!isUuid(albumId)) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('groups')
+    .select('id, name, group_members(user_id), group_albums(album_id)')
+    .order('name', { ascending: true });
+
+  if (error || !data) {
+    return [];
+  }
+
+  const options: ViewerGroupAlbumOption[] = [];
+  for (const row of data) {
+    const members = row.group_members ?? [];
+    if (!members.some((m) => m.user_id === viewerId)) {
+      continue;
+    }
+
+    const hasAlbum = (row.group_albums ?? []).some((ga) => ga.album_id === albumId);
+    options.push({
+      id: row.id,
+      name: row.name,
+      memberCount: members.length,
+      hasAlbum,
+    });
+  }
+
+  return options;
+}
+
+/**
+ * Loads group context for `/buscar?grupo=<id>`, including which Deezer IDs from the current
+ * search results are already in the group.
+ */
+export async function getGroupSearchContext(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  deezerIds: readonly number[],
+): Promise<GroupSearchContext | null> {
+  if (!isUuid(groupId)) {
+    return null;
+  }
+
+  const { data: group, error } = await supabase
+    .from('groups')
+    .select('id, name')
+    .eq('id', groupId)
+    .maybeSingle();
+
+  if (error || !group) {
+    return null;
+  }
+
+  const existingDeezerIds = new Set<number>();
+  const uniqueIds = Array.from(new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+
+  if (uniqueIds.length > 0) {
+    const { data: statsRows } = await supabase
+      .from('group_album_stats')
+      .select('deezer_id')
+      .eq('group_id', groupId)
+      .in('deezer_id', uniqueIds);
+
+    for (const row of statsRows ?? []) {
+      existingDeezerIds.add(row.deezer_id);
+    }
+  }
+
+  return {
+    id: group.id,
+    name: group.name,
+    existingDeezerIds,
+  };
+}
+
+/**
+ * Calls the public `preview_invite` RPC through the session client (works for anon and authenticated).
+ */
+export async function getInvitePreview(
+  supabase: SupabaseClient<Database>,
+  token: string,
+): Promise<InvitePreviewData> {
+  const { data, error } = await supabase.rpc('preview_invite', { token });
+
+  const row = Array.isArray(data) ? data[0] : null;
+  if (error || !row) {
+    return {
+      groupName: null,
+      memberCount: null,
+      inviterDisplayName: null,
+      inviterAvatarUrl: null,
+      inviterAvatarColor: null,
+      isValid: false,
+      invalidReason: 'not_found',
+      alreadyMember: false,
+    };
+  }
+
+  return {
+    groupName: row.group_name ?? null,
+    memberCount: row.member_count ?? null,
+    inviterDisplayName: row.inviter_display_name ?? null,
+    inviterAvatarUrl: row.inviter_avatar_url ?? null,
+    inviterAvatarColor: row.inviter_avatar_color ?? null,
+    isValid: Boolean(row.is_valid),
+    invalidReason: (row.invalid_reason as InviteInvalidReason | null) ?? null,
+    alreadyMember: Boolean(row.already_member),
+  };
+}

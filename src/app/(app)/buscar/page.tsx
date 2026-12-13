@@ -7,10 +7,12 @@ import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import { searchDeezerAlbums } from '@/lib/catalog/deezer';
 import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
-import { getViewerMatchesByDeezerIds, type ViewerSearchMatch } from '@/lib/data/albums';
+import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
+import { getGroupSearchContext, type GroupSearchContext } from '@/lib/data/groups';
 import { getCurrentSession, getFollowingIdSet } from '@/lib/data/profiles';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
+import { GroupAddAlbumButton } from './group-add-album-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,10 +37,13 @@ function normalizeAlbumQuery(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').slice(0, 80).trim();
 }
 
-function buildSearchHref(tab: SearchTab, query: string): string {
+function buildSearchHref(tab: SearchTab, query: string, groupId?: string | null): string {
   const params = new URLSearchParams();
   if (tab === 'pessoas') {
     params.set('tipo', 'pessoas');
+  }
+  if (tab === 'albuns' && groupId) {
+    params.set('grupo', groupId);
   }
   if (query) {
     params.set('q', query);
@@ -55,6 +60,8 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
 
   const params = await searchParams;
   const rawTab = firstParam(params.tipo).trim().toLowerCase();
+  const rawGroupId = firstParam(params.grupo).trim();
+  const candidateGroupId = isUuid(rawGroupId) ? rawGroupId : null;
   const activeTab: SearchTab = rawTab === 'pessoas' ? 'pessoas' : 'albuns';
   const rawQuery = firstParam(params.q);
   const query =
@@ -63,6 +70,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let albumResults: DeezerAlbumSearchItem[] = [];
   let albumMatches = new Map<number, ViewerSearchMatch>();
   let albumErrorMessage: string | null = null;
+  let groupContext: GroupSearchContext | null = null;
 
   let peopleResults: {
     id: string;
@@ -75,85 +83,112 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let followingSet = new Set<string>();
   let peopleError = false;
 
-  if (query) {
-    if (activeTab === 'albuns') {
+  if (activeTab === 'albuns') {
+    if (query) {
       const searchRes = await searchDeezerAlbums(query, 15);
       if (!searchRes.ok) {
         albumErrorMessage = searchRes.message;
       } else {
         albumResults = searchRes.data;
         if (albumResults.length > 0) {
-          albumMatches = await getViewerMatchesByDeezerIds(
-            session.supabase,
-            session.user.id,
-            albumResults.map((album) => album.deezerId),
-          );
+          const deezerIds = albumResults.map((album) => album.deezerId);
+          const [matches, ctx] = await Promise.all([
+            getViewerMatchesByDeezerIds(session.supabase, session.user.id, deezerIds),
+            candidateGroupId
+              ? getGroupSearchContext(session.supabase, candidateGroupId, deezerIds)
+              : Promise.resolve(null),
+          ]);
+          albumMatches = matches;
+          groupContext = ctx;
         }
       }
-    } else {
-      const { data, error } = await session.supabase.rpc('search_profiles', {
-        search_query: query,
-        max_results: 20,
-      });
+    }
 
-      if (error) {
-        peopleError = true;
-      } else if (data) {
-        peopleResults = data.filter(
-          (person) => person.id !== session.user.id && Boolean(person.username),
-        );
-        followingSet = await getFollowingIdSet(
-          session.supabase,
-          session.user.id,
-          peopleResults.map((person) => person.id),
-        );
-      }
+    if (candidateGroupId && !groupContext) {
+      groupContext = await getGroupSearchContext(session.supabase, candidateGroupId, []);
+    }
+  } else if (query) {
+    const { data, error } = await session.supabase.rpc('search_profiles', {
+      search_query: query,
+      max_results: 20,
+    });
+
+    if (error) {
+      peopleError = true;
+    } else if (data) {
+      peopleResults = data.filter(
+        (person) => person.id !== session.user.id && Boolean(person.username),
+      );
+      followingSet = await getFollowingIdSet(
+        session.supabase,
+        session.user.id,
+        peopleResults.map((person) => person.id),
+      );
     }
   }
 
-  const albumsTabHref = buildSearchHref('albuns', query);
+  const activeGroupId = groupContext?.id ?? null;
+  const albumsTabHref = buildSearchHref('albuns', query, activeGroupId);
   const peopleTabHref = buildSearchHref('pessoas', query);
 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <h1 className="display-condensed text-headline text-papel">Buscar</h1>
+        {groupContext ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <Link
+              href={`/grupos/${groupContext.id}`}
+              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+            >
+              Voltar para {groupContext.name}
+            </Link>
+          </div>
+        ) : null}
+
+        <h1 className="display-condensed text-headline text-papel">
+          {groupContext ? `Adicionar disco em ${groupContext.name}` : 'Buscar'}
+        </h1>
         <p className="text-body text-encarte">
-          {activeTab === 'albuns'
-            ? 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.'
-            : 'Encontre amigos pelo nome ou @username para seguir.'}
+          {groupContext
+            ? 'Procure no catálogo do Deezer para adicionar à lista do grupo.'
+            : activeTab === 'albuns'
+              ? 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.'
+              : 'Encontre amigos pelo nome ou @username para seguir.'}
         </p>
       </header>
 
-      <nav aria-label="Tipo de busca" className="flex items-center gap-2 border-b border-linha">
-        <Link
-          href={albumsTabHref}
-          aria-current={activeTab === 'albuns' ? 'page' : undefined}
-          className={[
-            'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
-            activeTab === 'albuns'
-              ? 'border-agulha text-papel'
-              : 'border-transparent text-encarte hover:text-papel',
-          ].join(' ')}
-        >
-          Álbuns
-        </Link>
-        <Link
-          href={peopleTabHref}
-          aria-current={activeTab === 'pessoas' ? 'page' : undefined}
-          className={[
-            'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
-            activeTab === 'pessoas'
-              ? 'border-agulha text-papel'
-              : 'border-transparent text-encarte hover:text-papel',
-          ].join(' ')}
-        >
-          Pessoas
-        </Link>
-      </nav>
+      {!groupContext ? (
+        <nav aria-label="Tipo de busca" className="flex items-center gap-2 border-b border-linha">
+          <Link
+            href={albumsTabHref}
+            aria-current={activeTab === 'albuns' ? 'page' : undefined}
+            className={[
+              'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+              activeTab === 'albuns'
+                ? 'border-agulha text-papel'
+                : 'border-transparent text-encarte hover:text-papel',
+            ].join(' ')}
+          >
+            Álbuns
+          </Link>
+          <Link
+            href={peopleTabHref}
+            aria-current={activeTab === 'pessoas' ? 'page' : undefined}
+            className={[
+              'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+              activeTab === 'pessoas'
+                ? 'border-agulha text-papel'
+                : 'border-transparent text-encarte hover:text-papel',
+            ].join(' ')}
+          >
+            Pessoas
+          </Link>
+        </nav>
+      ) : null}
 
       <form method="get" action="/buscar" role="search" className="flex items-stretch gap-2.5">
         {activeTab === 'pessoas' ? <input type="hidden" name="tipo" value="pessoas" /> : null}
+        {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
         <label htmlFor="search-input" className="sr-only">
           {activeTab === 'albuns'
             ? 'Buscar por álbum ou artista'
@@ -189,7 +224,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               {albumErrorMessage}
             </p>
             <Link
-              href={buildSearchHref('albuns', query)}
+              href={buildSearchHref('albuns', query, activeGroupId)}
               className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
             >
               Tentar novamente
@@ -202,7 +237,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               pelo nome do artista.
             </p>
             <Link
-              href="/buscar"
+              href={activeGroupId ? `/buscar?grupo=${activeGroupId}` : '/buscar'}
               className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
             >
               Limpar busca
@@ -221,6 +256,52 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                 const href = match?.albumId
                   ? `/album/${match.albumId}`
                   : `/album/deezer/${album.deezerId}`;
+                const alreadyInGroup = Boolean(
+                  groupContext?.existingDeezerIds.has(album.deezerId),
+                );
+
+                if (groupContext) {
+                  return (
+                    <li
+                      key={album.deezerId}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <Link
+                        href={href}
+                        className="group flex min-w-0 flex-1 items-center gap-3 rounded-control"
+                      >
+                        <Cover
+                          src={album.coverUrl}
+                          alt={`Capa de ${album.title}`}
+                          size="sm"
+                          seed={`${album.artist}-${album.title}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                            {album.title}
+                          </p>
+                          <p className="truncate text-caption text-encarte">{album.artist}</p>
+                          {album.year ? (
+                            <p className="text-caption tabular-nums text-encarte">{album.year}</p>
+                          ) : null}
+                          {match && match.score !== null ? (
+                            <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
+                              Você já avaliou · {formatScore(match.score)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </Link>
+
+                      <GroupAddAlbumButton
+                        groupId={groupContext.id}
+                        groupName={groupContext.name}
+                        deezerId={album.deezerId}
+                        albumTitle={album.title}
+                        initiallyInGroup={alreadyInGroup}
+                      />
+                    </li>
+                  );
+                }
 
                 return (
                   <ListRow
