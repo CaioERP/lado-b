@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+
+  /* Core surfaces & neutrals */
+  --bg: #0f0f0e;
+  --surface: #1a1a18;
+  --surface-2: #151513;
+  --border: #2a2a26;
+  --divider: #22221f;
+  --segment-selected: #2e2e2a;
+
+  /* Typography colors */
+  --text: #f2f0ea;
+  --text-soft: #c9c6bd;
+  --text-muted: #a3a097;
+  --text-subtle: #8e8b82;
+
+  /* Brand & semantic accents */
+  --accent: #d7f75b;
+  --accent-hover: #e8ff94;
+  --on-accent: #0f0f0e;
+  --danger: #ff8a65;
+  --match: #b9a6ff;
+  --pill-lime: #23261a;
+  --pill-purple: #25213a;
+
+  /* Person avatar palette */
+  --avatar-purple: #b9a6ff;
+  --avatar-blue: #7fb8ff;
+  --avatar-pink: #f4a6c6;
+  --avatar-orange: #ffb86b;
+  --avatar-yellow: #ffe07a;
+  --avatar-mint: #7ee0b8;
+  --avatar-teal: #9ad1d4;
+  --avatar-lime: #d7f75b;
+
+  /* Radii */
+  --radius-card: 16px;
+  --radius-card-sm: 14px;
+  --radius-button: 12px;
+  --radius-pill: 9999px;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-divider: var(--divider);
+  --color-segment-selected: var(--segment-selected);
+
+  --color-text: var(--text);
+  --color-text-soft: var(--text-soft);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-match: var(--match);
+  --color-pill-lime: var(--pill-lime);
+  --color-pill-purple: var(--pill-purple);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --radius-card: var(--radius-card);
+  --radius-card-sm: var(--radius-card-sm);
+  --radius-button: var(--radius-button);
+  --radius-pill: var(--radius-pill);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.label-mono {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem; /* 11px */
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

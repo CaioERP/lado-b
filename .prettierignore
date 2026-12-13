@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+docs/ROADMAP.md
+supabase/.temp
+supabase/.branches
+supabase/config.jsonc
+supabase/README.md

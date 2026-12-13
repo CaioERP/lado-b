@@ -1,0 +1,270 @@
+# Lado B — Roadmap (v1, aguardando aprovação)
+
+> **Regra do projeto:** nenhum código antes deste roadmap ser aprovado.
+> Design visual: https://claude.ai/artifact/VDARcgyx6jNyjytjU4n8et
+> Decisões tomadas em 2026-12-13 (4 rodadas de perguntas + revisão independente via Antigravity/Gemini 4 Neon).
+
+---
+
+## 1. Visão
+
+Um hub para amigos avaliarem álbuns juntos. Cada pessoa tem um perfil público e avalia quantos álbuns quiser. Pessoas seguem umas às outras, criam **grupos** privados, convidam amigos, compartilham álbuns, fazem **rodadas semanais às cegas**, comparam notas e descobrem com quem têm mais **match** de gosto.
+
+**Princípios**
+- **Social primeiro**: o valor está em comparar com amigos.
+- **Ritual**: rodadas semanais e retrospectivas dão motivo para voltar.
+- **Custo zero**: desenvolvimento local; produção nos planos gratuitos.
+- **Mobile-first**: PWA instalável, funcionando bem no desktop.
+- **Lançamento único**: tudo é construído antes dos amigos entrarem. Os marcos (M0–M8) são ordem de construção, não releases.
+
+---
+
+## 2. Escopo completo do lançamento
+
+**Contas e perfil**
+- Login com Google · escolha de @username · editar nome, bio, avatar (upload ou iniciais coloridas)
+- Perfil público (para usuários logados): reviews, estatísticas, distribuição de notas, Top 4, gosto por gênero, seguidores/seguindo
+- Seguir/deixar de seguir (mão única, sem aprovação) · busca de pessoas por @username
+- Página de privacidade/termos · exportar meus dados · excluir conta
+
+**Catálogo e reviews**
+- Busca de álbuns no Deezer · importação de álbum, faixas e gêneros no primeiro uso
+- Aviso na busca: "já avaliado por você / já está no grupo" (evita edições duplicadas)
+- Review: nota 0–10 (passo 0.5), texto, faixa favorita, tags rápidas · editar/excluir
+- Página do álbum · botões "ouvir no Deezer / Spotify / YouTube Music"
+- Onboarding: "avalie 3 álbuns" para destravar matches
+- Fila pessoal "quero ouvir"
+
+**Grupos**
+- Criar grupo · papéis dono / admin / membro · até 20 membros, até 10 grupos por pessoa
+- Convite por link (token com validade, limite de usos, revogável) que sobrevive ao login de quem ainda não tem conta
+- Lista de álbuns do grupo com "X de N avaliaram" · feed do grupo
+- Sair, remover membro, transferir dono (se o dono sair, o membro mais antigo assume)
+- Comparação no álbum: notas do grupo (dot plot), média, desvio-padrão, reviews dos membros
+- Ranking de matches do grupo · polêmica do grupo · prêmios da temporada
+
+**Rodadas**
+- Rodízio de quem escolhe · duração padrão 7 dias (configurável pelo dono) · quem não escolhe em 48h perde a vez
+- **Às cegas**: notas da rodada ocultas em todas as telas até a rodada fechar ou o leitor publicar a dele
+- Momento de revelação
+
+**Match e gêneros**
+- Match entre quaisquer dois usuários (seção 7) · tela de match com onde concordam, onde brigam, gêneros em comum/divergentes
+- Gêneros amplos (Deezer) + gêneros finos (tags Last.fm filtradas por lista curada)
+- Recomendações por match ("Nina, 91%, deu 9.6 e você não ouviu")
+
+**Social e notificações**
+- Home com abas Tudo / Grupos / Seguindo
+- Comentários e reações nos reviews, **escopados por grupo**
+- Notificações in-app + Web Push (PWA)
+
+**Retrospectivas**
+- Semanal, mensal, anual e "até agora" · versão pessoal e versão do grupo
+- Notificação da retrospectiva semanal toda segunda
+- Cards compartilháveis (imagem gerada) de review, match e retrospectiva
+
+---
+
+## 3. Decisões consolidadas
+
+| Tema | Decisão |
+|---|---|
+| Nome | "Lado B" (provisório) |
+| Plataforma | PWA (Next.js) |
+| Idioma | Só pt-BR |
+| Nota | 0–10, passo 0.5 |
+| Review | Global: um por usuário por álbum |
+| Visibilidade | Perfis e reviews públicos para usuários **logados** (sem indexação); grupos privados |
+| Seguir | Mão única, sem aprovação |
+| Login | Só Google (magic link quando houver domínio próprio) |
+| Catálogo | Só Deezer; gêneros finos via Last.fm (chave grátis) |
+| Gêneros no onboarding | Não; perfil de gênero vem só dos álbuns avaliados |
+| Match | Distância centrada + shrinkage (70%) + afinidade de gênero (30%) |
+| Comentários/reações | Escopados por grupo |
+| Às cegas | Regra única no banco, vale em todas as leituras |
+| Limites | 20 membros/grupo, 10 grupos/pessoa |
+| Rodadas | Rodízio, 7 dias, 48h para escolher |
+| Ambiente | 100% local (Docker Desktop + Supabase CLI); deploy só no final |
+| Lançamento | Único, com todas as features |
+
+**Premissas que assumi (fácil de mudar):** temporada dos prêmios = trimestre; polêmica exige no mínimo 3 notas; recomendação = nota ≥ 8.5 de alguém com match ≥ 75%.
+
+---
+
+## 4. Stack e ambiente
+
+**Desenvolvimento (local)**
+- Next.js (App Router) + TypeScript strict + Tailwind CSS, gerenciado com **pnpm** (Node 24 já instalado)
+- **Docker Desktop** + **Supabase CLI** (`supabase start`): Postgres, Auth, Storage locais
+- Migrations versionadas em `supabase/migrations`, seed com usuários e álbuns fictícios
+- Google OAuth com client de desenvolvimento (redirect `localhost`)
+- Testes: Vitest (lógica), testes SQL de RLS, Playwright (e2e)
+- Git local desde o M0 (GitHub/CI quando formos subir)
+
+**Produção (só no M8)**
+- Vercel Hobby + Supabase Free · Vercel Cron diário · Google OAuth publicado
+
+---
+
+## 5. Restrições do free tier (produção)
+
+| Serviço | Limite que importa | Mitigação |
+|---|---|---|
+| Supabase Free | 500 MB DB, 1 GB storage, 5 GB egress, 50k MAU; **pausa após 7 dias sem atividade**; logs de 1 dia | Vercel Cron diário faz ping; avatares comprimidos (256px webp); capas por URL externa |
+| Vercel Hobby | Uso não comercial; cron 1x/dia (com jitter); cotas de CPU e de otimização de imagem | Fechamento "preguiçoso" de rodadas na leitura; `<img>` direto com tamanhos do Deezer (sem `next/image`); cache de páginas |
+| Google OAuth | Modo Testing = só allowlist | Publicar o app (página de privacidade pronta) |
+| Deezer API | ~50 req/5s, sem CORS; edições duplicadas | Chamadas pelo servidor; álbuns cacheados no banco; aviso de duplicata |
+| Last.fm API | Chave grátis, uso não comercial, tags ruidosas | Só no import do álbum; lista curada de gêneros |
+| E-mail | SMTP do Supabase ~2/h; Resend exige domínio próprio | Sem magic link no lançamento |
+| Backups | Free sem restauração point-in-time | `pg_dump` semanal pelo Session Pooler (porta 5432) |
+| Web Push no iOS | Só funciona com o PWA instalado na tela inicial | Notificações in-app sempre; push como extra |
+
+---
+
+## 6. Modelo de dados
+
+```
+profiles          id (= auth.users.id), username (único), display_name, bio, avatar_url, avatar_color, created_at
+follows           follower_id, followee_id, created_at                         PK (follower_id, followee_id)
+
+albums            id, deezer_id (único), title, artist, year, cover_url, track_count, deezer_url, created_at
+tracks            id, album_id, disc_number, position, title, duration_s       UNIQUE (album_id, disc_number, position)
+genres            id, slug, name, parent_id (amplo → fino), source (deezer|curated)
+album_genres      album_id, genre_id, weight                                   PK (album_id, genre_id)
+
+reviews           id, user_id, album_id, score, body, favorite_track_id, created_at, updated_at
+                  UNIQUE (user_id, album_id); CHECK score 0–10 em passos de 0.5; faixa favorita do mesmo álbum
+review_tags       review_id, tag
+profile_top_albums user_id, position (1–4), album_id
+listen_queue      user_id, album_id, recommended_by, added_at
+
+groups            id, name, owner_id, round_duration_days, picker_timeout_hours, created_at
+group_members     group_id, user_id, role (owner|admin|member), joined_at, rotation_order
+group_invites     id, group_id, token, created_by, expires_at, max_uses, uses, revoked_at
+group_albums      group_id, album_id, added_by, added_at, note                 PK (group_id, album_id)
+rounds            id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at
+                  UNIQUE (group_id, number)
+
+comments          id, review_id, group_id, user_id, body, created_at
+reactions         review_id, group_id, user_id, kind                           PK (review_id, group_id, user_id, kind)
+notifications     id, user_id, kind, payload jsonb, read_at, created_at
+push_subscriptions user_id, endpoint, keys jsonb, created_at
+```
+
+**Calculados sob demanda (views/funções SQL), sem tabela própria:** estatísticas de perfil, perfil de gênero, match, ranking do grupo, polêmica, prêmios, recomendações, retrospectivas.
+
+**Regras de acesso (RLS)**
+- Perfis, reviews, follows, Top 4: legíveis por qualquer usuário logado, **exceto reviews ocultos pela regra às cegas**.
+- Grupos, membros, álbuns do grupo, rodadas, comentários e reações: só membros do grupo.
+- **Regra às cegas** (função única `review_visible_to(review, leitor)`): um review fica oculto para o leitor se existe uma rodada com `now() < closes_at`, do mesmo álbum, num grupo onde **autor e leitor** são membros, e o leitor ainda não avaliou esse álbum. Ela vale para listas, perfil, médias, match, feed e notificações.
+- Funções `SECURITY DEFINER` (`is_group_member`, `accept_invite`, `preview_invite`) evitam recursão de RLS. O aceite de convite é atômico (`uses < max_uses AND expires_at > now() AND revoked_at IS NULL`).
+- Escritas: cada um só altera os próprios dados; dono e admin gerenciam membros, convites e configurações do grupo.
+
+---
+
+## 7. Algoritmos
+
+**Match entre u e v**
+1. Média suavizada de cada pessoa: `μ̃ = (soma das notas + 3 × 7.0) / (n + 3)`.
+2. Para cada álbum em comum: `d = 0.75 × |(r_u − μ̃_u) − (r_v − μ̃_v)| + 0.25 × |r_u − r_v|`.
+3. `S_notas = 100 × max(0, 1 − média(d) / 4)`, puxado para 50 com poucos álbuns: `S = n/(n+5) × S_notas + 5/(n+5) × 50`.
+4. **Perfil de gênero**: para cada gênero, soma de `(nota − μ̃)` nos álbuns avaliados (gênero fino com peso 1, gênero amplo com peso 0.5). `S_gênero` = similaridade de cosseno entre os dois perfis, convertida para 0–100.
+5. **Match final**: com 3 ou mais álbuns em comum, `0.7 × S + 0.3 × S_gênero`. Abaixo disso aparece só "afinidade de gênero" (cada um precisa de 3 ou mais reviews).
+6. Selo de confiança: preliminar (3–4 em comum), confiável (5–9), sólido (10+). A UI explica: "diferença média de X pontos".
+7. Reviews ocultos pela regra às cegas não entram no cálculo para aquele leitor.
+
+**Outros cálculos**
+- **Polêmica**: maior desvio-padrão entre as notas dos membros num álbum do grupo (mínimo 3 notas).
+- **Prêmios da temporada** (trimestre): mais generoso (maior média), mais exigente (menor média), do contra (menor match médio com o grupo), mais pontual (avalia mais cedo nas rodadas).
+- **Recomendações**: álbuns com nota ≥ 8.5 de pessoas com match ≥ 75%, que você não avaliou nem tem na fila.
+- **Retrospectiva** (por período, pessoal e de grupo): álbuns avaliados, média, top álbuns, gênero do período, maior match, maior briga, dupla mais parecida, quem mais avaliou.
+
+---
+
+## 8. Plano de construção
+
+### D — Design das telas restantes *(antes do M0)*
+Telas que faltam no canvas:
+- Login · criar @username · onboarding "avalie 3 álbuns"
+- Busca (álbuns e pessoas) com aviso de duplicata
+- Meu perfil · editar perfil · Top 4 · seguidores/seguindo
+- Lista de grupos · criar grupo · convidar (link) · aceitar convite · configurações do grupo · membros
+- Lista de álbuns do grupo
+- Rodada: escolher álbum · rodada aberta · revelação
+- Comentários de um review
+- Notificações · fila "quero ouvir"
+- Prêmios · retrospectiva (semanal, mensal, anual)
+- Configurações da conta · privacidade · estados vazios e de erro
+
+**Pronto quando:** todas as telas estão no canvas e foram aprovadas por você.
+
+### M0 — Fundação
+- Instalar Docker Desktop e Supabase CLI · `git init`
+- Criar o app Next.js + TypeScript + Tailwind com os tokens visuais do canvas (cores, fontes, raios)
+- ESLint/Prettier, Vitest, Playwright, estrutura de pastas
+- `supabase init`, primeira migration (profiles), seed
+- Google OAuth local funcionando
+- PWA básico (manifest, ícones)
+
+**Pronto quando:** `supabase start` + `pnpm dev` sobem, login com Google funciona em localhost, testes rodam.
+
+### M1 — Contas, perfil e seguir
+Username, editar perfil, avatar (upload comprimido ou iniciais), perfil público, busca de pessoas, seguir/seguidores, privacidade/termos.
+**Pronto quando:** dois usuários do seed conseguem se encontrar, seguir e ver os perfis um do outro.
+
+### M2 — Catálogo e reviews
+Busca no Deezer (pelo servidor), importação de álbum, faixas e gêneros (Deezer + Last.fm curado), aviso de duplicata, CRUD de review (nota, texto, faixa favorita, tags), página do álbum, links de streaming, estatísticas e distribuição no perfil, Top 4, fila "quero ouvir", onboarding "avalie 3".
+**Pronto quando:** um usuário novo busca, avalia 3 álbuns e vê o perfil preenchido.
+
+### M3 — Grupos
+Criar grupo, papéis, convite por link (validade, usos, revogar), aceite que sobrevive ao login, lista de álbuns com "X de N", feed do grupo, sair/remover/transferir dono, limites.
+**Pronto quando:** um usuário sem conta abre o link, loga com Google e cai dentro do grupo.
+
+### M4 — Comparação, match e gêneros
+Comparação no álbum (dot plot, média, desvio), funções SQL de match e perfil de gênero com testes, tela de match, ranking no grupo, gosto por gênero no perfil, Home com abas Tudo/Grupos/Seguindo.
+**Pronto quando:** os testes da fórmula passam (incluindo o caso "9/9.5 vs 9.5/9" dar match alto) e as telas batem com o design.
+
+### M5 — Rodadas e às cegas
+Configuração por grupo, rodízio, prazo de 48h para escolher, abertura e fechamento (preguiçoso + job agendado), regra às cegas no banco aplicada em todas as leituras, tela de revelação.
+**Pronto quando:** testes de RLS provam que nenhuma tela, média, match ou feed vaza nota oculta, inclusive via outro grupo ou perfil.
+
+### M6 — Social
+Comentários e reações por grupo, notificações in-app (rodada nova, prazo, revelação, novo seguidor, reação, comentário), polêmica do grupo.
+**Pronto quando:** cada evento gera a notificação certa e nada de um grupo aparece em outro.
+
+### M7 — Diversão e retenção
+Prêmios da temporada, recomendações por match, cards compartilháveis (imagem gerada), Web Push, retrospectivas (semanal/mensal/anual/até agora, pessoal e de grupo), notificação semanal de segunda.
+**Pronto quando:** a retrospectiva do seed mostra dados corretos nos quatro períodos.
+
+### M8 — Robustez e lançamento
+Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), backup semanal, Google OAuth publicado, convite aos amigos.
+**Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
+
+---
+
+## 9. Riscos
+
+- **Vazamento às cegas** por canais indiretos → função única de visibilidade + testes de RLS (M5).
+- **Edições duplicadas no Deezer** → aviso na busca e álbuns cacheados por `deezer_id`.
+- **Escopo grande sem feedback real** (lançamento único) → design completo antes, testes por marco, seed realista.
+- **OAuth em PWA no iOS** → testar login no iPhone com PWA instalado assim que o deploy existir (M8), usando um túnel local antes se possível.
+- **Docker no Windows** (WSL2, consumo de memória) → se ficar pesado, alternativa é um projeto Supabase de dev na nuvem.
+- **Mudança nas APIs** (Deezer, Last.fm) → camada `catalog` isolada.
+- **Pausa do Supabase** e **Vercel não comercial** → cron de ping; reavaliar se virar produto.
+
+---
+
+## 10. Melhorias futuras (fora do lançamento)
+
+- Conectar **Spotify / YouTube Music**: "ouvindo agora" e **scrobble** estilo Last.fm
+- Magic link por e-mail (com domínio próprio)
+- Perfis públicos para visitantes sem conta, indexáveis
+- Mais idiomas · app nativo · fontes de catálogo adicionais (MusicBrainz)
+
+---
+
+## 11. Próximos passos
+
+1. **Você aprova este roadmap** (ou pede ajustes).
+2. Fase **D**: desenho das telas restantes no canvas, para aprovação.
+3. **M0** em diante, um marco por vez, com resumo ao fim de cada um.
