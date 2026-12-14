@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth/proxy-headers';
 import { isPublicProfilePath } from '@/lib/auth/public-routes';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import { isTourPath, sanitizeTourNextPath } from '@/lib/domain/tour';
 import type { Database } from './database.types';
 import { createResilientFetch, getSupabaseEnv } from './env';
 
@@ -82,9 +83,11 @@ function buildOnboardingRedirect(request: NextRequest, sourceResponse: NextRespo
   onboardingUrl.pathname = '/bem-vindo';
   onboardingUrl.search = '';
 
-  const requestedPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-  const safeNext = sanitizeNextPath(requestedPath);
-  if (safeNext && safeNext !== '/' && safeNext !== '/bem-vindo') {
+  const safeNext = isTourPath(request.nextUrl.pathname)
+    ? sanitizeTourNextPath(request.nextUrl.searchParams.get('next'))
+    : sanitizeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`);
+
+  if (safeNext && safeNext !== '/' && safeNext !== '/bem-vindo' && !isTourPath(safeNext)) {
     onboardingUrl.searchParams.set('next', safeNext);
   }
 
@@ -177,8 +180,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   // Onboarding (no @username yet) is enforced by the (app) layout and /bem-vindo itself, so the
-  // profile lookup only runs here for invite links, which live outside the app layout.
-  if (user && pathname.startsWith('/convite/')) {
+  // profile lookup only runs here for routes outside the app layout that still require a username
+  // (invite links and the first-time tour).
+  if (user && (pathname.startsWith('/convite/') || isTourPath(pathname))) {
     try {
       const { data: profile, error } = await supabase
         .from('profiles')

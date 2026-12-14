@@ -15,6 +15,7 @@ import {
   validateTopAlbumsMode,
   type TopAlbumsMode,
 } from '@/lib/domain/top-albums';
+import { buildTourRedirectPath } from '@/lib/domain/tour';
 import { validateUsername } from '@/lib/domain/username';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
@@ -38,11 +39,9 @@ export type SimpleActionResult = { ok: true } | { ok: false; error: string };
 export type AvatarActionResult =
   { ok: true; avatarUrl: string | null } | { ok: false; error: string };
 export type ProfileVisibilityActionResult =
-  | { ok: true; isPublic: boolean }
-  | { ok: false; error: string };
+  { ok: true; isPublic: boolean } | { ok: false; error: string };
 export type TopAlbumsModeActionResult =
-  | { ok: true; mode: TopAlbumsMode }
-  | { ok: false; error: string };
+  { ok: true; mode: TopAlbumsMode } | { ok: false; error: string };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -122,7 +121,7 @@ export async function completeOnboardingAction(
 
   revalidatePath('/', 'layout');
   revalidatePath(`/u/${validation.value}`);
-  redirect(nextPath);
+  redirect(buildTourRedirectPath(nextPath));
 }
 
 export async function updateProfileAction(
@@ -210,7 +209,9 @@ export async function updateProfileAction(
   // so forms without the visibility control preserve the user's current setting.
   if (formData.has('is_public')) {
     const rawValues = formData.getAll('is_public').map((value) => String(value).toLowerCase());
-    updatePayload.is_public = rawValues.some((value) => value === 'true' || value === 'on' || value === '1');
+    updatePayload.is_public = rawValues.some(
+      (value) => value === 'true' || value === 'on' || value === '1',
+    );
   }
 
   if (topAlbumsModeResult?.ok) {
@@ -517,7 +518,10 @@ export async function updateTopAlbumsModeAction(
     .maybeSingle();
 
   if (updateError || !updated) {
-    return { ok: false, error: 'Não foi possível salvar a preferência do Top 4 agora. Tente novamente.' };
+    return {
+      ok: false,
+      error: 'Não foi possível salvar a preferência do Top 4 agora. Tente novamente.',
+    };
   }
 
   revalidatePath('/perfil/editar');

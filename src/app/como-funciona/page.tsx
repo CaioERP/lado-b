@@ -1,0 +1,62 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { Wordmark } from '@/components/ui/wordmark';
+import { getCurrentSession } from '@/lib/data/profiles';
+import { sanitizeTourNextPath, TOUR_PATH } from '@/lib/domain/tour';
+import { TourSteps } from './tour-steps';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Como funciona',
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
+
+interface ComoFuncionaPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPageProps) {
+  const params = await searchParams;
+  const nextPath = sanitizeTourNextPath(firstParam(params.next));
+
+  const session = await getCurrentSession();
+  if (!session) {
+    redirect(`/login?next=${encodeURIComponent(TOUR_PATH)}`);
+  }
+
+  if (!session.profile?.username?.trim()) {
+    redirect(nextPath !== '/' ? `/bem-vindo?next=${encodeURIComponent(nextPath)}` : '/bem-vindo');
+  }
+
+  return (
+    <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+      <div className="mx-auto w-full max-w-[480px]">
+        <header className="mb-8">
+          <div className="flex items-center justify-between gap-4">
+            <Wordmark size="lg" />
+            <Link
+              href={nextPath}
+              className="inline-flex min-h-11 items-center justify-center rounded-control px-3 py-2 text-caption font-semibold text-encarte motion-safe:transition-colors hover:bg-capa hover:text-papel"
+            >
+              Pular
+            </Link>
+          </div>
+          <h1 className="display-condensed mt-6 text-headline text-papel">
+            Como funciona o Lado B
+          </h1>
+        </header>
+
+        <TourSteps nextPath={nextPath} />
+      </div>
+    </main>
+  );
+}

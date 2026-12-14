@@ -43,6 +43,9 @@ export function AppFooter({ isAdmin = false }: AppFooterProps) {
         <ExternalLink href={GITHUB_REPO_URL} className={footerLinkClass}>
           Código aberto
         </ExternalLink>
+        <Link href="/como-funciona" className={footerLinkClass}>
+          Como funciona
+        </Link>
         {/* Desktop already shows these links in the sidebar. */}
         <Link href="/privacidade" className={`${footerLinkClass} lg:hidden`}>
           Privacidade e termos
