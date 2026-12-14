@@ -249,6 +249,13 @@ Tela `/admin` só para o dono, com números agregados de uso (sem listar e-mails
 - **Lista de usuários** (aprovada): nome, @, cadastro, última atividade e nº de avaliações, sem e-mail; 20 por página, paginada no banco, com o total de usuários sempre visível.
 - **Privacidade:** acrescentar na página de privacidade que usamos números agregados para entender o uso do app.
 
+### M8e — Tutorial da primeira vez *(aprovado em 14/12)*
+Tour curto em `/como-funciona` para quem acabou de criar a conta, explicando o que dá para fazer no app.
+- **Quando aparece:** logo depois de escolher o @username em `/bem-vindo`; ao terminar ou pular, segue para onde a pessoa ia (home ou link de convite). Como só passa por ali quem cria a conta, não precisa de coluna no banco.
+- **Telas (4):** avaliar discos · grupos e rodadas · notas às cegas até a revelação · match e Descobrir. Cada uma com uma ilustração simples feita com os elementos do próprio app, "Voltar", "Próximo" e "Pular".
+- **Reabrir:** link "Como funciona" no rodapé do app.
+- **Depois do tour:** o cartão "Avalie 3 discos para começar" da home continua como próximo passo.
+
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
@@ -273,6 +280,7 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 - Magic link por e-mail (com domínio próprio)
 - ~~Perfis públicos~~, ~~inglês~~ e ~~MusicBrainz~~ foram antecipados para o M8a
 - App nativo: descartado (o PWA basta)
+- Importar notas de outros apps (Rate Your Music etc.): descartado em 14/12 (o RYM não tem API e o export é incerto)
 
 ---
 
