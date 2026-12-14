@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { DotPlot } from '@/components/match/dot-plot';
+import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
@@ -15,6 +16,11 @@ import { getGroupReviewsSocial } from '@/lib/data/social';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { canManageGroup } from '@/lib/domain/group';
+import {
+  computeGroupScore,
+  formatMissingForGroupScore,
+  toGroupScoreSummary,
+} from '@/lib/domain/group-score';
 import { formatStdDev } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import { REACTION_KINDS } from '@/lib/domain/social';
@@ -58,11 +64,7 @@ export async function generateMetadata({ params }: AlbumPageProps): Promise<Meta
 }
 
 export default async function AlbumPage({ params, searchParams }: AlbumPageProps) {
-  const [session, { id }, query] = await Promise.all([
-    getSessionIdentity(),
-    params,
-    searchParams,
-  ]);
+  const [session, { id }, query] = await Promise.all([getSessionIdentity(), params, searchParams]);
   if (!session) {
     redirect('/login');
   }
@@ -95,8 +97,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   // Show group comparison for viewer groups that either contain this album or have members who rated it.
   const comparisonGroups = [...viewerGroups]
     .filter(
-      (group) =>
-        group.hasAlbum || group.memberIds.some((memberId) => reviewerIdSet.has(memberId)),
+      (group) => group.hasAlbum || group.memberIds.some((memberId) => reviewerIdSet.has(memberId)),
     )
     .sort((a, b) => {
       if (a.hasAlbum !== b.hasAlbum) {
@@ -140,6 +141,16 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   const groupStdDevText =
     groupComparison && groupComparison.ratingCount >= 2
       ? formatStdDev(groupComparison.stdDev)
+      : null;
+
+  const groupScore =
+    selectedGroup && groupComparison
+      ? computeGroupScore(selectedGroup.memberIds, groupComparison.ratings)
+      : null;
+  const groupScoreSummary = groupScore ? toGroupScoreSummary(groupScore) : null;
+  const missingGroupScoreHint =
+    groupScore && !groupScore.isComplete
+      ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount)
       : null;
 
   const streaming = buildStreamingLinks({
@@ -238,9 +249,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
               tone="other"
             />
             <span className="text-caption text-encarte">
-              {stats.averageScore !== null
-                ? 'média'
-                : 'Sem média ainda'}
+              {stats.averageScore !== null ? 'média' : 'Sem média ainda'}
             </span>
           </div>
 
@@ -269,10 +278,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
         >
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2
-                id="album-group-comparison-heading"
-                className="text-sub font-semibold text-papel"
-              >
+              <h2 id="album-group-comparison-heading" className="text-sub font-semibold text-papel">
                 Notas no grupo
               </h2>
               <Link
@@ -335,30 +341,31 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
             })()
           ) : (
             <>
-              <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                <div className="flex items-baseline gap-2.5">
-                  <Score
-                    value={
-                      groupComparison.mean !== null
-                        ? Math.round(groupComparison.mean * 10) / 10
-                        : null
-                    }
-                    size="md"
-                    tone="contraponto"
-                  />
-                  <span className="text-caption text-encarte">média do grupo</span>
+              {groupScoreSummary ? (
+                <GroupScoreBadge
+                  groupScore={groupScoreSummary}
+                  variant="prominent"
+                  subtitle="média do grupo"
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                    <p className="text-caption tabular-nums text-encarte">
+                      {groupComparison.ratingCount} de {groupComparison.memberCount} avaliaram
+                    </p>
+
+                    {groupStdDevText ? (
+                      <p className="text-caption tabular-nums text-papel/90">{groupStdDevText}</p>
+                    ) : (
+                      <p className="text-caption text-encarte">Só 1 nota no grupo até agora</p>
+                    )}
+                  </div>
+
+                  {missingGroupScoreHint ? (
+                    <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
+                  ) : null}
                 </div>
-
-                <p className="text-caption tabular-nums text-encarte">
-                  {groupComparison.ratingCount} de {groupComparison.memberCount} avaliaram
-                </p>
-
-                {groupStdDevText ? (
-                  <p className="text-caption tabular-nums text-papel/90">{groupStdDevText}</p>
-                ) : (
-                  <p className="text-caption text-encarte">Só 1 nota no grupo até agora</p>
-                )}
-              </div>
+              )}
 
               <DotPlot
                 points={groupComparison.ratings.map((item) => ({
@@ -371,7 +378,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                   score: item.score,
                   isViewer: item.userId === session.user.id,
                 }))}
-                mean={groupComparison.mean}
+                mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
                 stdDev={groupComparison.stdDev}
                 groupName={selectedGroup.name}
               />
@@ -406,9 +413,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                                 </span>
                               ) : null}
                             </p>
-                            <p className="truncate text-caption text-encarte">
-                              @{review.username}
-                            </p>
+                            <p className="truncate text-caption text-encarte">@{review.username}</p>
                             <p className="text-caption text-encarte/80">
                               {formatReviewDatePtBr(review.createdAt)}
                             </p>

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
@@ -10,12 +11,7 @@ import { Score } from '@/components/ui/score';
 import { Sheet } from '@/components/ui/sheet';
 import { removeAlbumFromGroupAction } from '@/lib/actions/group';
 import type { GroupAlbumItem } from '@/lib/data/groups';
-import {
-  canRemoveGroupAlbum,
-  formatRatedProgress,
-  type GroupRole,
-} from '@/lib/domain/group';
-import { formatScore } from '@/lib/domain/score';
+import { canRemoveGroupAlbum, formatRatedProgress, type GroupRole } from '@/lib/domain/group';
 
 interface GroupAlbumsListProps {
   groupId: string;
@@ -97,8 +93,6 @@ export function GroupAlbumsList({
       <List aria-label="Discos do grupo">
         {albums.map((album) => {
           const canRemove = canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId);
-          const roundedAverage =
-            album.averageScore !== null ? Math.round(album.averageScore * 10) / 10 : null;
           const isBlindOpenRoundAlbum =
             openRoundAlbumId !== null &&
             album.albumId === openRoundAlbumId &&
@@ -123,17 +117,27 @@ export function GroupAlbumsList({
                       {album.title}
                     </p>
                     <p className="truncate text-caption text-encarte">{album.artist}</p>
-                    <p className="pt-1 text-caption tabular-nums text-encarte">
-                      {isBlindOpenRoundAlbum
-                        ? openRoundNumber
-                          ? `Rodada ${openRoundNumber} aberta · notas ocultas`
-                          : 'Rodada aberta · notas ocultas'
-                        : formatRatedProgress(album.ratedCount, album.memberCount)}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                      <p className="text-caption tabular-nums text-encarte">
+                        {isBlindOpenRoundAlbum
+                          ? openRoundNumber
+                            ? `Rodada ${openRoundNumber} aberta · notas ocultas`
+                            : 'Rodada aberta · notas ocultas'
+                          : formatRatedProgress(album.ratedCount, album.memberCount)}
+                      </p>
+                      {album.groupScore?.isControversial ? (
+                        <span
+                          data-testid="group-score-polemica"
+                          className="inline-flex items-center rounded-pill border border-atrito/40 bg-capa px-2 py-0.5 text-[0.75rem] font-semibold leading-none text-atrito"
+                        >
+                          Polêmica
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </Link>
 
-                <div className="flex shrink-0 items-start gap-4 pl-2 text-right">
+                <div className="flex shrink-0 items-center gap-3 pl-1 text-right">
                   {album.viewerScore !== null ? (
                     <div className="flex flex-col items-end">
                       <Score value={album.viewerScore} size="sm" tone="mine" />
@@ -141,16 +145,8 @@ export function GroupAlbumsList({
                     </div>
                   ) : null}
 
-                  {roundedAverage !== null ? (
-                    <div className="flex flex-col items-end">
-                      <span className="display-condensed text-sub text-contraponto">
-                        <span className="sr-only">
-                          Média do grupo {formatScore(roundedAverage)} de 10
-                        </span>
-                        <span aria-hidden="true">{formatScore(roundedAverage)}</span>
-                      </span>
-                      <span className="text-[0.75rem] text-encarte">média</span>
-                    </div>
+                  {album.groupScore ? (
+                    <GroupScoreBadge groupScore={album.groupScore} variant="compact" />
                   ) : null}
                 </div>
               </div>
@@ -206,12 +202,7 @@ export function GroupAlbumsList({
           >
             Cancelar
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            loading={isPending}
-            onClick={handleConfirmRemove}
-          >
+          <Button type="button" variant="danger" loading={isPending} onClick={handleConfirmRemove}>
             Remover disco
           </Button>
         </div>

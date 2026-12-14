@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { DotPlot } from '@/components/match/dot-plot';
+import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -15,6 +16,7 @@ import { getRoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { canManageGroup } from '@/lib/domain/group';
+import { formatMissingForGroupScore, toGroupScoreSummary } from '@/lib/domain/group-score';
 import { formatStdDev } from '@/lib/domain/match';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
@@ -88,12 +90,18 @@ export default async function RoundPage({ params }: RoundPageProps) {
     viewerHasReviewed,
     canSeeScores,
     comparison,
+    groupScore,
     favoriteTrack,
   } = data;
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
   const isViewerPicker = round.picker?.id === session.user.id;
+  const groupScoreSummary = groupScore ? toGroupScoreSummary(groupScore) : null;
+  const missingGroupScoreHint =
+    groupScore && !groupScore.isComplete
+      ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount)
+      : null;
 
   const stateLabel =
     round.state === 'awaiting_pick'
@@ -115,7 +123,9 @@ export default async function RoundPage({ params }: RoundPageProps) {
             comparison.ratings.map((item) => item.reviewId),
             session.user.id,
           ),
-          round.state === 'closed' ? getRoundPolemica(session.supabase, round.id) : Promise.resolve(null),
+          round.state === 'closed'
+            ? getRoundPolemica(session.supabase, round.id)
+            : Promise.resolve(null),
         ])
       : [{} as Record<string, ReviewSocialData>, null];
 
@@ -180,7 +190,10 @@ export default async function RoundPage({ params }: RoundPageProps) {
       ) : (
         <>
           {/* Album header */}
-          <section aria-label="Disco da rodada" className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <section
+            aria-label="Disco da rodada"
+            className="flex flex-col gap-4 sm:flex-row sm:items-start"
+          >
             <Link href={`/album/${round.album.id}`} className="shrink-0">
               <Cover
                 src={round.album.coverUrl}
@@ -303,6 +316,10 @@ export default async function RoundPage({ params }: RoundPageProps) {
           ) : (
             /* State 3: Revealed (open + viewer rated, OR closed) */
             <div className="space-y-8">
+              {groupScoreSummary ? (
+                <GroupScoreBadge groupScore={groupScoreSummary} variant="prominent" />
+              ) : null}
+
               {showRoundPolemica && roundPolemica ? (
                 <PolemicaBlock polemica={roundPolemica} groupId={group.id} variant="round" />
               ) : null}
@@ -332,27 +349,23 @@ export default async function RoundPage({ params }: RoundPageProps) {
                       Resumo da rodada
                     </h2>
 
-                    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                      <div className="flex items-baseline gap-2.5">
-                        <Score
-                          value={
-                            comparison.mean !== null ? Math.round(comparison.mean * 10) / 10 : null
-                          }
-                          size="md"
-                          tone="contraponto"
-                        />
-                        <span className="text-caption text-encarte">média da rodada</span>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                        <p className="text-caption tabular-nums text-encarte">
+                          {comparison.ratingCount} de {groupScore?.memberCount ?? progress.length}{' '}
+                          avaliaram
+                        </p>
+
+                        {stdDevText ? (
+                          <p className="text-caption tabular-nums text-papel/90">{stdDevText}</p>
+                        ) : (
+                          <p className="text-caption text-encarte">Só 1 nota até agora</p>
+                        )}
                       </div>
 
-                      <p className="text-caption tabular-nums text-encarte">
-                        {comparison.ratingCount} de {progress.length} avaliaram
-                      </p>
-
-                      {stdDevText ? (
-                        <p className="text-caption tabular-nums text-papel/90">{stdDevText}</p>
-                      ) : (
-                        <p className="text-caption text-encarte">Só 1 nota até agora</p>
-                      )}
+                      {missingGroupScoreHint ? (
+                        <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
+                      ) : null}
                     </div>
 
                     <DotPlot
@@ -366,7 +379,7 @@ export default async function RoundPage({ params }: RoundPageProps) {
                         score: item.score,
                         isViewer: item.userId === session.user.id,
                       }))}
-                      mean={comparison.mean}
+                      mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
                       stdDev={comparison.stdDev}
                       groupName={group.name}
                     />

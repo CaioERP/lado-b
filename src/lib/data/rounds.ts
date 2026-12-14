@@ -7,10 +7,13 @@ import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/da
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { parseGroupRole, type GroupRole } from '@/lib/domain/group';
 import {
-  deriveRoundState,
-  isPickerDeadlineExpired,
-  type RoundState,
-} from '@/lib/domain/round';
+  computeGroupScore,
+  toGroupScoreSummary,
+  type GroupScoreResult,
+  type GroupScoreReviewInput,
+  type GroupScoreSummary,
+} from '@/lib/domain/group-score';
+import { deriveRoundState, isPickerDeadlineExpired, type RoundState } from '@/lib/domain/round';
 import {
   computeGroupFavoriteTrack,
   type GroupFavoriteTrack,
@@ -57,6 +60,8 @@ export interface GroupRoundListItem {
   createdAt: string;
   /** Visible average score for closed rounds (computed strictly from RLS-filtered reviews). */
   averageScore: number | null;
+  /** Joint group score for closed rounds only when every current member has rated. */
+  groupScore: GroupScoreSummary | null;
   ratedCount: number;
 }
 
@@ -101,6 +106,8 @@ export interface RoundPageData {
   canSeeScores: boolean;
   /** Null whenever canSeeScores is false so hidden scores never reach the client. */
   comparison: AlbumGroupComparisonData | null;
+  /** Joint group score computation from visible current-member reviews; null whenever blind. */
+  groupScore: GroupScoreResult | null;
   /** Highest-averaged track among group members' visible ratings (min 2), or null if blind / none. */
   favoriteTrack: GroupFavoriteTrack | null;
 }
@@ -254,6 +261,7 @@ export async function getGroupRoundsOverview(
       closesAt: row.closes_at,
       createdAt: row.created_at,
       averageScore: null,
+      groupScore: null,
       ratedCount: 0,
     };
   });
@@ -262,9 +270,7 @@ export async function getGroupRoundsOverview(
   // participation progress concurrently — they do not depend on each other.
   const closedAlbumIds = Array.from(
     new Set(
-      baseRounds
-        .filter((r) => r.state === 'closed' && r.album !== null)
-        .map((r) => r.album!.id),
+      baseRounds.filter((r) => r.state === 'closed' && r.album !== null).map((r) => r.album!.id),
     ),
   );
   const featuredRound = baseRounds[0] ?? null;
@@ -273,7 +279,7 @@ export async function getGroupRoundsOverview(
     closedAlbumIds.length > 0 && memberIds.length > 0
       ? supabase
           .from('reviews')
-          .select('album_id, score')
+          .select('album_id, user_id, score')
           .in('album_id', closedAlbumIds)
           .in('user_id', [...memberIds])
       : Promise.resolve({ data: null }),
@@ -283,12 +289,22 @@ export async function getGroupRoundsOverview(
   ]);
 
   if (closedReviewsRes.data) {
+    const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
     const aggByAlbumId = new Map<string, { sum: number; count: number }>();
     for (const rev of closedReviewsRes.data) {
+      const score = Number(rev.score);
       const current = aggByAlbumId.get(rev.album_id) ?? { sum: 0, count: 0 };
-      current.sum += Number(rev.score);
+      current.sum += score;
       current.count += 1;
       aggByAlbumId.set(rev.album_id, current);
+
+      const list = reviewsByAlbumId.get(rev.album_id);
+      const entry: GroupScoreReviewInput = { userId: rev.user_id, score };
+      if (list) {
+        list.push(entry);
+      } else {
+        reviewsByAlbumId.set(rev.album_id, [entry]);
+      }
     }
 
     for (const round of baseRounds) {
@@ -298,6 +314,9 @@ export async function getGroupRoundsOverview(
           round.ratedCount = agg.count;
           round.averageScore = Math.round((agg.sum / agg.count) * 10) / 10;
         }
+        round.groupScore = toGroupScoreSummary(
+          computeGroupScore(memberIds, reviewsByAlbumId.get(round.album.id) ?? []),
+        );
       }
     }
   }
@@ -336,20 +355,20 @@ export async function getRoundPageData(
 
   // `advance_group_rounds` never modifies `groups` or `group_members`, so those reads run in
   // parallel with lazy advancement; `rounds` waits until advancement settles.
-  const [, group, memberRes] = await Promise.all([
+  const [, group, membersRes] = await Promise.all([
     advanceGroupRounds(supabase, groupId),
     getGroupRow(supabase, groupId),
-    supabase
-      .from('group_members')
-      .select('role')
-      .eq('group_id', groupId)
-      .eq('user_id', viewerId)
-      .maybeSingle(),
+    supabase.from('group_members').select('user_id, role').eq('group_id', groupId),
   ]);
 
-  if (!group || !memberRes.data) {
+  const groupMemberRows = membersRes.data ?? [];
+  const viewerMemberRow = groupMemberRows.find((m) => m.user_id === viewerId) ?? null;
+
+  if (!group || !viewerMemberRow) {
     return null;
   }
+
+  const currentMemberIds = groupMemberRows.map((m) => m.user_id);
 
   const roundRes = await supabase
     .from('rounds')
@@ -364,7 +383,7 @@ export async function getRoundPageData(
     return null;
   }
 
-  const viewerRole = parseGroupRole(memberRes.data.role);
+  const viewerRole = parseGroupRole(viewerMemberRow.role);
 
   const row = roundRes.data;
   const state = deriveRoundState({
@@ -378,6 +397,7 @@ export async function getRoundPageData(
   let viewerHasReviewed: boolean;
   let canSeeScores: boolean;
   let comparison: AlbumGroupComparisonData | null;
+  let groupScore: GroupScoreResult | null = null;
   let favoriteTrack: GroupFavoriteTrack | null = null;
 
   const loadVisibleAlbumTrackRatings = (albumId: string) =>
@@ -389,14 +409,12 @@ export async function getRoundPageData(
       .eq('album_id', albumId);
 
   const computeFavoriteForMembers = (
-    ratingRows:
-      | Array<{
-          user_id: string;
-          track_id: string;
-          score: number;
-          track: { id: string; title: string; disc_number: number; position: number } | null;
-        }>
-      | null,
+    ratingRows: Array<{
+      user_id: string;
+      track_id: string;
+      score: number;
+      track: { id: string; title: string; disc_number: number; position: number } | null;
+    }> | null,
     memberIds: readonly string[],
   ): GroupFavoriteTrack | null => {
     if (!ratingRows || ratingRows.length === 0 || memberIds.length === 0) {
@@ -436,38 +454,37 @@ export async function getRoundPageData(
       loadVisibleAlbumTrackRatings(row.album.id),
     ]);
     progress = loadedProgress;
-    viewerHasReviewed = progress.some(
-      (member) => member.userId === viewerId && member.hasReviewed,
-    );
+    viewerHasReviewed = progress.some((member) => member.userId === viewerId && member.hasReviewed);
     canSeeScores = true;
     comparison =
       loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
-        ? { ...loadedComparison, memberCount: progress.length }
+        ? { ...loadedComparison, memberCount: currentMemberIds.length }
         : loadedComparison;
+    groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
     favoriteTrack = computeFavoriteForMembers(
       trackRatingsRes.data,
       progress.map((member) => member.userId),
     );
   } else {
     progress = await getRoundProgress(supabase, row.id);
-    viewerHasReviewed = progress.some(
-      (member) => member.userId === viewerId && member.hasReviewed,
-    );
+    viewerHasReviewed = progress.some((member) => member.userId === viewerId && member.hasReviewed);
 
     // Defense-in-depth: never even query scores or track ratings while an open round is blind for this viewer.
     canSeeScores = row.album !== null && state === 'open' && viewerHasReviewed;
     if (canSeeScores && row.album) {
       const [loadedComparison, trackRatingsRes] = await Promise.all([
-        getAlbumGroupComparison(supabase, row.album.id, groupId, progress.length),
+        getAlbumGroupComparison(supabase, row.album.id, groupId, currentMemberIds.length),
         loadVisibleAlbumTrackRatings(row.album.id),
       ]);
       comparison = loadedComparison;
+      groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
       favoriteTrack = computeFavoriteForMembers(
         trackRatingsRes.data,
         progress.map((member) => member.userId),
       );
     } else {
       comparison = null;
+      groupScore = null;
       favoriteTrack = null;
     }
   }
@@ -512,6 +529,7 @@ export async function getRoundPageData(
     viewerHasReviewed,
     canSeeScores,
     comparison,
+    groupScore,
     favoriteTrack,
   };
 }
@@ -531,7 +549,9 @@ export async function getOpenRoundsForAlbum(
   const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from('rounds')
-    .select('id, group_id, number, opens_at, closes_at, group:groups!rounds_group_id_fkey(id, name)')
+    .select(
+      'id, group_id, number, opens_at, closes_at, group:groups!rounds_group_id_fkey(id, name)',
+    )
     .eq('album_id', albumId)
     .lte('opens_at', nowIso)
     .gt('closes_at', nowIso)

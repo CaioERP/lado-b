@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { MatchNumber } from '@/components/match/match-number';
 import { GroupAwardsSection } from '@/components/retention/group-awards-section';
+import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -79,11 +80,7 @@ export async function generateMetadata({ params }: GroupPageProps): Promise<Meta
 }
 
 export default async function GroupPage({ params, searchParams }: GroupPageProps) {
-  const [session, { id }, query] = await Promise.all([
-    getSessionIdentity(),
-    params,
-    searchParams,
-  ]);
+  const [session, { id }, query] = await Promise.all([getSessionIdentity(), params, searchParams]);
   if (!session) {
     redirect('/login');
   }
@@ -102,9 +99,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
     advanceGroupRounds(session.supabase, id),
     getGroupDetail(session.supabase, id, session.user.id, { includeActivity: false }),
     getGroupPolemica(session.supabase, id),
-    activeTab === 'match'
-      ? getGroupMatchRanking(session.supabase, id)
-      : Promise.resolve([]),
+    activeTab === 'match' ? getGroupMatchRanking(session.supabase, id) : Promise.resolve([]),
     activeTab === 'premios'
       ? getGroupSeasonAwards(session.supabase, id, selectedSeason)
       : Promise.resolve([]),
@@ -130,7 +125,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
       detail.group.id,
       session.user.id,
       detail.group.roundsEnabled,
-      memberIds,
+      detail.allMemberIds,
       { skipAdvance: true },
     ),
     activeTab === 'atividade'
@@ -163,12 +158,11 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const isViewerPicker = featuredRound?.picker?.id === session.user.id;
   const roundHasPrimaryCta = Boolean(
     featuredRound &&
-      ((featuredRound.state === 'awaiting_pick' && isViewerPicker) ||
-        (featuredRound.state === 'open' && !roundsOverview.viewerHasReviewedFeatured)),
+    ((featuredRound.state === 'awaiting_pick' && isViewerPicker) ||
+      (featuredRound.state === 'open' && !roundsOverview.viewerHasReviewedFeatured)),
   );
   const featuredRatedCount = roundsOverview.featuredProgress.filter((m) => m.hasReviewed).length;
-  const openRoundNumber =
-    roundsOverview.rounds.find((r) => r.state === 'open')?.number ?? null;
+  const openRoundNumber = roundsOverview.rounds.find((r) => r.state === 'open')?.number ?? null;
 
   return (
     <div className="space-y-6">
@@ -319,9 +313,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                   <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
                     {featuredRound.album.title}
                   </p>
-                  <p className="truncate text-caption text-encarte">
-                    {featuredRound.album.artist}
-                  </p>
+                  <p className="truncate text-caption text-encarte">{featuredRound.album.artist}</p>
                   {featuredRound.picker ? (
                     <p className="pt-0.5 text-caption text-encarte/80">
                       Escolhido por {featuredRound.picker.displayName}
@@ -431,13 +423,8 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                   </div>
                 </div>
 
-                {featuredRound.averageScore !== null ? (
-                  <Score
-                    value={featuredRound.averageScore}
-                    size="md"
-                    tone="contraponto"
-                    className="shrink-0"
-                  />
+                {featuredRound.groupScore ? (
+                  <GroupScoreBadge groupScore={featuredRound.groupScore} variant="compact" />
                 ) : null}
               </div>
 
@@ -596,11 +583,8 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                       )
                     }
                     trailing={
-                      round.state === 'closed' && round.averageScore !== null ? (
-                        <div className="flex flex-col items-end">
-                          <Score value={round.averageScore} size="sm" tone="contraponto" />
-                          <span className="text-[0.75rem] text-encarte">média</span>
-                        </div>
+                      round.state === 'closed' && round.groupScore ? (
+                        <GroupScoreBadge groupScore={round.groupScore} variant="compact" />
                       ) : round.state === 'open' ? (
                         <span className="rounded-pill border border-agulha/40 px-2.5 py-0.5 text-[0.75rem] font-semibold text-agulha">
                           Aberta
@@ -621,7 +605,17 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                           ? `Vez de ${round.picker.displayName}`
                           : 'Aguardando escolha'}
                     </p>
-                    <p className="text-caption tabular-nums text-encarte/80">{statusText}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="text-caption tabular-nums text-encarte/80">{statusText}</p>
+                      {round.state === 'closed' && round.groupScore?.isControversial ? (
+                        <span
+                          data-testid="group-score-polemica"
+                          className="inline-flex items-center rounded-pill border border-atrito/40 bg-capa px-2 py-0.5 text-[0.75rem] font-semibold leading-none text-atrito"
+                        >
+                          Polêmica
+                        </span>
+                      ) : null}
+                    </div>
                   </ListRow>
                 );
               })}
@@ -749,13 +743,9 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               {viewerPairs.length > 0 ? (
                 <div className="space-y-2.5">
                   <h2 className="text-caption font-semibold text-papel">Seus matches no grupo</h2>
-                  <ul
-                    aria-label="Seus matches no grupo"
-                    className="flex flex-wrap gap-2"
-                  >
+                  <ul aria-label="Seus matches no grupo" className="flex flex-wrap gap-2">
                     {viewerPairs.map((pair) => {
-                      const other =
-                        pair.userA.id === session.user.id ? pair.userB : pair.userA;
+                      const other = pair.userA.id === session.user.id ? pair.userB : pair.userA;
                       return (
                         <li key={`${pair.userA.id}-${pair.userB.id}`}>
                           <Link
@@ -786,15 +776,11 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                   Ranking de todas as duplas
                 </h2>
 
-                <ol
-                  aria-label="Ranking de matches do grupo"
-                  className="divide-y divide-linha"
-                >
+                <ol aria-label="Ranking de matches do grupo" className="divide-y divide-linha">
                   {matchRanking.map((pair, index) => {
                     const includesViewer =
                       pair.userA.id === session.user.id || pair.userB.id === session.user.id;
-                    const firstPerson =
-                      pair.userB.id === session.user.id ? pair.userB : pair.userA;
+                    const firstPerson = pair.userB.id === session.user.id ? pair.userB : pair.userA;
                     const secondPerson =
                       pair.userB.id === session.user.id ? pair.userA : pair.userB;
 

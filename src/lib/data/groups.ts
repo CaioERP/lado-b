@@ -10,6 +10,12 @@ import {
   type GroupRole,
   type InviteInvalidReason,
 } from '@/lib/domain/group';
+import {
+  computeGroupScore,
+  toGroupScoreSummary,
+  type GroupScoreReviewInput,
+  type GroupScoreSummary,
+} from '@/lib/domain/group-score';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -94,6 +100,8 @@ export interface GroupAlbumItem {
   ratedCount: number;
   averageScore: number | null;
   viewerScore: number | null;
+  /** Joint group score computed strictly from RLS-visible reviews when every current member has rated. */
+  groupScore: GroupScoreSummary | null;
 }
 
 export interface GroupActivityItem {
@@ -131,6 +139,8 @@ export interface GroupDetailData {
   };
   viewerRole: GroupRole;
   members: GroupMemberItem[];
+  /** Authoritative list of all current group_members user IDs (including any pending onboarding). */
+  allMemberIds: string[];
   albums: GroupAlbumItem[];
   activity: GroupActivityItem[];
 }
@@ -354,9 +364,11 @@ export async function getGroupDetail(
   }
 
   const members: GroupMemberItem[] = [];
+  const allMemberIds: string[] = [];
   let viewerRole: GroupRole | null = null;
 
   for (const row of membersRes.data ?? []) {
+    allMemberIds.push(row.user_id);
     const role = parseGroupRole(row.role);
     if (row.user_id === viewerId) {
       viewerRole = role;
@@ -390,39 +402,75 @@ export async function getGroupDetail(
     return a.joinedAt.localeCompare(b.joinedAt);
   });
 
-  const albums: GroupAlbumItem[] = (albumsRes.data ?? []).map((row) => ({
-    groupId: row.group_id,
-    albumId: row.album_id,
-    deezerId: row.deezer_id,
-    title: row.title,
-    artist: row.artist,
-    year: row.year,
-    coverUrl: row.cover_url,
-    addedBy: row.added_by,
-    addedByUsername: row.added_by_username,
-    addedByDisplayName: row.added_by_display_name,
-    addedAt: row.added_at,
-    note: row.note,
-    memberCount: row.member_count ?? members.length,
-    ratedCount: row.rated_count ?? 0,
-    averageScore:
-      row.average_score !== null && row.average_score !== undefined
-        ? Number(row.average_score)
-        : null,
-    viewerScore:
-      row.viewer_score !== null && row.viewer_score !== undefined
-        ? Number(row.viewer_score)
-        : null,
-  }));
-
+  const rawAlbumRows = albumsRes.data ?? [];
+  const albumIds = rawAlbumRows.map((row) => row.album_id);
   const includeActivity = options?.includeActivity ?? true;
-  const activity = includeActivity
-    ? await getGroupActivity(
-        supabase,
-        albums.map((a) => a.albumId),
-        members.map((m) => m.userId),
-      )
-    : [];
+
+  // Fetch visible member scores via reviews RLS (review_visible_to applies automatically)
+  // so joint group scores are computed from exact individual scores with zero double-rounding
+  // and zero leakage under blind rounds.
+  const [visibleScoresRes, activity] = await Promise.all([
+    albumIds.length > 0 && allMemberIds.length > 0
+      ? supabase
+          .from('reviews')
+          .select('album_id, user_id, score')
+          .in('album_id', albumIds)
+          .in('user_id', allMemberIds)
+      : Promise.resolve({ data: null }),
+    includeActivity
+      ? getGroupActivity(
+          supabase,
+          albumIds,
+          members.map((m) => m.userId),
+        )
+      : Promise.resolve<GroupActivityItem[]>([]),
+  ]);
+
+  const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
+  for (const rev of visibleScoresRes.data ?? []) {
+    const list = reviewsByAlbumId.get(rev.album_id);
+    const entry: GroupScoreReviewInput = {
+      userId: rev.user_id,
+      score: Number(rev.score),
+    };
+    if (list) {
+      list.push(entry);
+    } else {
+      reviewsByAlbumId.set(rev.album_id, [entry]);
+    }
+  }
+
+  const albums: GroupAlbumItem[] = rawAlbumRows.map((row) => {
+    const albumGroupScore = toGroupScoreSummary(
+      computeGroupScore(allMemberIds, reviewsByAlbumId.get(row.album_id) ?? []),
+    );
+
+    return {
+      groupId: row.group_id,
+      albumId: row.album_id,
+      deezerId: row.deezer_id,
+      title: row.title,
+      artist: row.artist,
+      year: row.year,
+      coverUrl: row.cover_url,
+      addedBy: row.added_by,
+      addedByUsername: row.added_by_username,
+      addedByDisplayName: row.added_by_display_name,
+      addedAt: row.added_at,
+      note: row.note,
+      memberCount: row.member_count ?? allMemberIds.length,
+      ratedCount: row.rated_count ?? 0,
+      averageScore:
+        row.average_score !== null && row.average_score !== undefined
+          ? Number(row.average_score)
+          : null,
+      viewerScore:
+        row.viewer_score !== null && row.viewer_score !== undefined
+          ? Number(row.viewer_score)
+          : null,
+      groupScore: albumGroupScore,
+    };
+  });
 
   return {
     group: {
@@ -436,6 +484,7 @@ export async function getGroupDetail(
     },
     viewerRole,
     members,
+    allMemberIds,
     albums,
     activity,
   };
@@ -530,9 +579,9 @@ export async function getGroupSettingsData(
   const latestRound = latestRoundRes.data;
   const hasOpenRound = Boolean(
     latestRound &&
-      latestRound.album_id !== null &&
-      latestRound.closes_at !== null &&
-      Date.parse(latestRound.closes_at) > Date.now(),
+    latestRound.album_id !== null &&
+    latestRound.closes_at !== null &&
+    Date.parse(latestRound.closes_at) > Date.now(),
   );
 
   return {
@@ -608,7 +657,9 @@ export async function getGroupExistingDeezerIds(
     return existingDeezerIds;
   }
 
-  const uniqueIds = Array.from(new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  const uniqueIds = Array.from(
+    new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+  );
   if (uniqueIds.length === 0) {
     return existingDeezerIds;
   }
