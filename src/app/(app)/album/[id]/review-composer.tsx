@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from 'react';
 import { ShareCardButton } from '@/components/cards/share-card-button';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
 import { Sheet } from '@/components/ui/sheet';
 import { Surface } from '@/components/ui/surface';
 import { deleteReviewAction, saveReviewAction } from '@/lib/actions/review';
-import type { AlbumReviewItem, TrackRow } from '@/lib/data/albums';
+import type { AlbumReviewItem } from '@/lib/data/albums';
 import type { OpenAlbumRoundLink } from '@/lib/data/rounds';
 import { buildCardDownloadFilename } from '@/lib/domain/retention';
 import {
@@ -19,37 +19,43 @@ import {
 } from '@/lib/domain/review';
 import {
   clampAndSnapScore,
+  formatScore,
   formatScoreAriaLabel,
   MAX_SCORE,
   MIN_SCORE,
-  SCORE_STEP,
   stepScore,
 } from '@/lib/domain/score';
+import { formatTrackDisplayTitle, type ViewerFavoriteTrack } from '@/lib/domain/track-rating';
+
+const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 interface ReviewComposerProps {
   albumId: string;
   albumTitle: string;
-  tracks: TrackRow[];
   initialReview: AlbumReviewItem | null;
   openRounds?: readonly OpenAlbumRoundLink[];
+  derivedFavoriteTrack?: ViewerFavoriteTrack | null;
+  /** Render directly inside a Sheet/dialog without outer Surface or duplicate heading. */
+  embedded?: boolean;
+  /** Called after a successful publish/save (e.g. to close the round sheet and refresh). */
+  onPublished?: () => void;
 }
 
 export function ReviewComposer({
   albumId,
   albumTitle,
-  tracks,
   initialReview,
   openRounds = [],
+  derivedFavoriteTrack = null,
+  embedded = false,
+  onPublished,
 }: ReviewComposerProps) {
   const router = useRouter();
   const [savedReview, setSavedReview] = useState<AlbumReviewItem | null>(initialReview);
   const [isEditing, setIsEditing] = useState<boolean>(initialReview === null);
 
-  const [score, setScore] = useState<number>(initialReview?.score ?? 8);
+  const [score, setScore] = useState<number | null>(initialReview?.score ?? null);
   const [body, setBody] = useState<string>(initialReview?.body ?? '');
-  const [favoriteTrackId, setFavoriteTrackId] = useState<string>(
-    initialReview?.favoriteTrackId ?? '',
-  );
   const [selectedTags, setSelectedTags] = useState<ReviewQuickTag[]>(initialReview?.tags ?? []);
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,7 +65,7 @@ export function ReviewComposer({
   const [isSaving, startSaveTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
 
-  const hasMultipleDiscs = tracks.some((t) => t.disc_number > 1);
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   function toggleTag(tag: ReviewQuickTag) {
     setSelectedTags((prev) =>
@@ -71,7 +77,6 @@ export function ReviewComposer({
     if (savedReview) {
       setScore(savedReview.score);
       setBody(savedReview.body ?? '');
-      setFavoriteTrackId(savedReview.favoriteTrackId ?? '');
       setSelectedTags(savedReview.tags);
     }
     setError(null);
@@ -83,11 +88,35 @@ export function ReviewComposer({
     if (savedReview) {
       setScore(savedReview.score);
       setBody(savedReview.body ?? '');
-      setFavoriteTrackId(savedReview.favoriteTrackId ?? '');
       setSelectedTags(savedReview.tags);
       setIsEditing(false);
     }
     setError(null);
+  }
+
+  function selectIntegerScore(value: number) {
+    setError(null);
+    setScore(value);
+  }
+
+  function handleRadioKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentValue: number) {
+    let nextValue: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+      nextValue = Math.min(MAX_SCORE, currentValue + 1);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+      nextValue = Math.max(MIN_SCORE, currentValue - 1);
+    } else if (event.key === 'Home') {
+      nextValue = MIN_SCORE;
+    } else if (event.key === 'End') {
+      nextValue = MAX_SCORE;
+    }
+
+    if (nextValue !== null) {
+      event.preventDefault();
+      setError(null);
+      setScore(nextValue);
+      radioRefs.current[nextValue]?.focus();
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -95,23 +124,36 @@ export function ReviewComposer({
     setError(null);
     setNotice(null);
 
+    if (score === null) {
+      setError('Escolha uma nota de 0 a 10 antes de publicar.');
+      return;
+    }
+
     const wasExisting = savedReview !== null;
     const snappedScore = clampAndSnapScore(score);
     const trimmedBody = body.trim() || null;
-    const pickedTrack = tracks.find((track) => track.id === favoriteTrackId) ?? null;
+    const resolvedFavoriteTrackId =
+      derivedFavoriteTrack?.trackId ?? savedReview?.favoriteTrackId ?? null;
+    const resolvedFavoriteTrackTitle =
+      derivedFavoriteTrack?.title ?? savedReview?.favoriteTrackTitle ?? null;
 
     startSaveTransition(async () => {
       const result = await saveReviewAction({
         albumId,
         score: snappedScore,
         body,
-        favoriteTrackId: favoriteTrackId || null,
+        favoriteTrackId: resolvedFavoriteTrackId,
         tags: selectedTags,
         isEditing: wasExisting,
       });
 
       if (!result.ok) {
         setError(result.error);
+        return;
+      }
+
+      if (onPublished) {
+        onPublished();
         return;
       }
 
@@ -122,8 +164,8 @@ export function ReviewComposer({
         albumId,
         score: snappedScore,
         body: trimmedBody,
-        favoriteTrackId: pickedTrack?.id ?? null,
-        favoriteTrackTitle: pickedTrack?.title ?? null,
+        favoriteTrackId: resolvedFavoriteTrackId,
+        favoriteTrackTitle: resolvedFavoriteTrackTitle,
         tags: [...selectedTags],
         createdAt: savedReview?.createdAt ?? nowIso,
         updatedAt: nowIso,
@@ -137,6 +179,13 @@ export function ReviewComposer({
       });
       setIsEditing(false);
       setNotice(result.notice);
+
+      if (!wasExisting && openRounds.length === 1) {
+        const targetRound = openRounds[0]!;
+        router.push(`/grupos/${targetRound.groupId}/rodadas/${targetRound.roundNumber}`);
+        return;
+      }
+
       router.refresh();
     });
   }
@@ -155,9 +204,8 @@ export function ReviewComposer({
 
       setDeleteSheetOpen(false);
       setSavedReview(null);
-      setScore(8);
+      setScore(null);
       setBody('');
-      setFavoriteTrackId('');
       setSelectedTags([]);
       setIsEditing(true);
       setNotice(result.notice);
@@ -165,10 +213,35 @@ export function ReviewComposer({
     });
   }
 
-  const scoreAriaLabel = formatScoreAriaLabel(score);
+  const activeInteger = score !== null ? Math.floor(score) : null;
+  const hasHalfStep = score !== null && score % 1 !== 0;
+  const scoreHelperText =
+    score === null ? 'Escolha uma nota de 0 a 10' : formatScoreAriaLabel(score);
 
-  return (
-    <Surface as="section" aria-label="Sua avaliação" className="space-y-5">
+  const displayFavoriteTrackTitle = derivedFavoriteTrack
+    ? derivedFavoriteTrack.title
+    : savedReview?.favoriteTrackTitle
+      ? formatTrackDisplayTitle(savedReview.favoriteTrackTitle)
+      : null;
+
+  const content = (
+    <>
+      {!embedded && !savedReview && openRounds.length > 0 ? (
+        <div
+          data-testid="composer-open-round-banner"
+          className="space-y-1.5 rounded-control border border-contraponto/40 bg-vinil/80 px-3.5 py-2.5"
+        >
+          {openRounds.map((round) => (
+            <p key={round.roundId} className="text-caption text-papel">
+              Conta para a{' '}
+              <strong className="font-semibold text-contraponto">Rodada {round.roundNumber}</strong>{' '}
+              em <strong className="font-semibold text-papel">{round.groupName}</strong>. Ao
+              publicar, as notas dos amigos viram.
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       {notice ? (
         <p
           role="status"
@@ -217,10 +290,15 @@ export function ReviewComposer({
             </div>
           </div>
 
-          {savedReview.favoriteTrackTitle ? (
+          {displayFavoriteTrackTitle ? (
             <p className="text-caption text-encarte">
               Faixa favorita:{' '}
-              <span className="font-semibold text-papel">{savedReview.favoriteTrackTitle}</span>
+              <span className="font-semibold text-papel">{displayFavoriteTrackTitle}</span>
+              {derivedFavoriteTrack ? (
+                <span className="ml-1.5 tabular-nums text-agulha">
+                  ({formatScore(derivedFavoriteTrack.score)})
+                </span>
+              ) : null}
             </p>
           ) : null}
 
@@ -260,89 +338,106 @@ export function ReviewComposer({
           ) : null}
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className={embedded ? 'space-y-4' : 'space-y-5'}>
           <div className="space-y-3">
             <div className="flex items-baseline justify-between gap-4">
               <div>
-                <h2 className="text-sub font-semibold text-papel">
-                  {savedReview ? 'Editar sua avaliação' : 'Avaliar este disco'}
-                </h2>
-                <p className="mt-0.5 text-caption text-encarte" aria-live="polite">
-                  {scoreAriaLabel}
+                {embedded ? (
+                  <p className="text-caption font-semibold text-papel">Sua nota</p>
+                ) : (
+                  <h2 className="text-sub font-semibold text-papel">
+                    {savedReview ? 'Editar sua avaliação' : 'Avaliar este disco'}
+                  </h2>
+                )}
+                <p
+                  data-testid="composer-score-status"
+                  className="mt-0.5 text-caption text-encarte"
+                  aria-live="polite"
+                >
+                  {scoreHelperText}
                 </p>
               </div>
-              <Score value={score} size="lg" tone="mine" />
+              <Score value={score} size="lg" tone="mine" emptySymbol="—" />
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <Button
-                type="button"
-                variant="secondary"
-                aria-label="Diminuir nota em 0.5"
-                disabled={score <= MIN_SCORE}
-                onClick={() => setScore((prev) => stepScore(prev, -1))}
-                className="shrink-0 px-3 tabular-nums"
+            <div className="space-y-2.5">
+              <div
+                role="radiogroup"
+                aria-label="Nota de 0 a 10"
+                className="grid grid-cols-11 gap-0.5 sm:gap-1"
               >
-                −0.5
-              </Button>
+                {INTEGER_SCORES.map((value) => {
+                  const isActiveBase = activeInteger === value;
+                  const isExact = isActiveBase && !hasHalfStep;
+                  const isHalfBase = isActiveBase && hasHalfStep;
+                  const isTabbable = isActiveBase || (activeInteger === null && value === 0);
 
-              <div className="flex min-h-11 min-w-0 flex-1 items-center">
-                <label htmlFor="review-score-range" className="sr-only">
-                  Nota de 0 a 10
-                </label>
-                <input
-                  id="review-score-range"
-                  name="score"
-                  type="range"
-                  min={MIN_SCORE}
-                  max={MAX_SCORE}
-                  step={SCORE_STEP}
-                  value={score}
-                  aria-label="Nota de 0 a 10"
-                  aria-valuetext={scoreAriaLabel}
-                  onChange={(event) => setScore(clampAndSnapScore(Number(event.target.value)))}
-                  className="h-3 w-full cursor-pointer accent-agulha"
-                />
+                  return (
+                    <button
+                      key={value}
+                      ref={(node) => {
+                        radioRefs.current[value] = node;
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActiveBase}
+                      aria-label={`Nota ${value}`}
+                      tabIndex={isTabbable ? 0 : -1}
+                      onClick={() => selectIntegerScore(value)}
+                      onKeyDown={(event) => handleRadioKeyDown(event, value)}
+                      className={[
+                        'display-condensed flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control border text-caption transition-colors sm:text-body',
+                        isExact
+                          ? 'border-agulha bg-agulha text-vinil'
+                          : isHalfBase
+                            ? 'border-agulha bg-vinil text-agulha ring-1 ring-agulha/60'
+                            : 'border-borda-controle bg-vinil text-papel hover:border-papel/70 hover:bg-linha/50',
+                      ].join(' ')}
+                    >
+                      {value}
+                    </button>
+                  );
+                })}
               </div>
 
-              <Button
-                type="button"
-                variant="secondary"
-                aria-label="Aumentar nota em 0.5"
-                disabled={score >= MAX_SCORE}
-                onClick={() => setScore((prev) => stepScore(prev, 1))}
-                className="shrink-0 px-3 tabular-nums"
-              >
-                +0.5
-              </Button>
+              <div className="flex items-center justify-between gap-2.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  aria-label="Diminuir nota em 0.5"
+                  disabled={score === null || score <= MIN_SCORE}
+                  onClick={() => setScore((prev) => (prev === null ? null : stepScore(prev, -1)))}
+                  className="px-4 tabular-nums"
+                >
+                  −0.5
+                </Button>
+
+                <span className="text-caption tabular-nums text-encarte">
+                  {score !== null ? `Ajuste fino (${formatScore(score)})` : 'Passos de 0.5'}
+                </span>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  aria-label="Aumentar nota em 0.5"
+                  disabled={score === null || score >= MAX_SCORE}
+                  onClick={() => setScore((prev) => (prev === null ? null : stepScore(prev, 1)))}
+                  className="px-4 tabular-nums"
+                >
+                  +0.5
+                </Button>
+              </div>
             </div>
           </div>
 
-          {tracks.length > 0 ? (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="review-favorite-track"
-                className="block text-caption font-semibold text-papel"
-              >
-                Faixa favorita
-              </label>
-              <select
-                id="review-favorite-track"
-                name="favorite_track_id"
-                value={favoriteTrackId}
-                onChange={(event) => setFavoriteTrackId(event.target.value)}
-                className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel focus:border-agulha"
-              >
-                <option value="">Nenhuma faixa selecionada</option>
-                {tracks.map((track) => (
-                  <option key={track.id} value={track.id}>
-                    {hasMultipleDiscs
-                      ? `D${track.disc_number} · ${track.position}. ${track.title}`
-                      : `${track.position}. ${track.title}`}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {derivedFavoriteTrack ? (
+            <p className="text-caption text-encarte">
+              Faixa favorita (maior nota nas faixas):{' '}
+              <span className="font-semibold text-papel">{derivedFavoriteTrack.title}</span>{' '}
+              <span className="tabular-nums text-agulha">
+                ({formatScore(derivedFavoriteTrack.score)})
+              </span>
+            </p>
           ) : null}
 
           <fieldset className="space-y-2">
@@ -382,7 +477,7 @@ export function ReviewComposer({
             <textarea
               id="review-body"
               name="body"
-              rows={4}
+              rows={embedded ? 2 : 4}
               maxLength={REVIEW_BODY_MAX_LENGTH}
               value={body}
               onChange={(event) => setBody(event.target.value)}
@@ -392,7 +487,7 @@ export function ReviewComposer({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" variant="primary" loading={isSaving}>
+            <Button type="submit" variant="primary" loading={isSaving} disabled={score === null}>
               {savedReview ? 'Salvar alterações' : 'Publicar nota'}
             </Button>
 
@@ -410,31 +505,43 @@ export function ReviewComposer({
         </form>
       )}
 
-      <Sheet
-        open={deleteSheetOpen}
-        onClose={() => setDeleteSheetOpen(false)}
-        title="Excluir avaliação?"
-        description={`Sua nota e comentário de "${albumTitle}" serão removidos permanentemente.`}
-      >
-        <div className="flex flex-wrap justify-end gap-2.5 pt-2">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={isDeleting}
-            onClick={() => setDeleteSheetOpen(false)}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            loading={isDeleting}
-            onClick={handleConfirmDelete}
-          >
-            Excluir avaliação
-          </Button>
-        </div>
-      </Sheet>
+      {!embedded ? (
+        <Sheet
+          open={deleteSheetOpen}
+          onClose={() => setDeleteSheetOpen(false)}
+          title="Excluir avaliação?"
+          description={`Sua nota e comentário de "${albumTitle}" serão removidos permanentemente.`}
+        >
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isDeleting}
+              onClick={() => setDeleteSheetOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={isDeleting}
+              onClick={handleConfirmDelete}
+            >
+              Excluir avaliação
+            </Button>
+          </div>
+        </Sheet>
+      ) : null}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="space-y-4">{content}</div>;
+  }
+
+  return (
+    <Surface as="section" aria-label="Sua avaliação" className="space-y-5">
+      {content}
     </Surface>
   );
 }

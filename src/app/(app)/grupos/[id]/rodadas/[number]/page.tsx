@@ -22,13 +22,23 @@ import {
   isRoundControversial,
 } from '@/lib/domain/round';
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { RoundRatingSheet } from './round-rating-sheet';
 import { RoundReveal } from './round-reveal';
 
 export const dynamic = 'force-dynamic';
 
 interface RoundPageProps {
   params: Promise<{ id: string; number: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+function firstParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? '';
+  }
+  return value ?? '';
 }
 
 function parseRoundNumber(raw: string): number | null {
@@ -63,8 +73,12 @@ export async function generateMetadata({ params }: RoundPageProps): Promise<Meta
   };
 }
 
-export default async function RoundPage({ params }: RoundPageProps) {
-  const [session, { id, number }] = await Promise.all([getSessionIdentity(), params]);
+export default async function RoundPage({ params, searchParams }: RoundPageProps) {
+  const [session, { id, number }, query] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    searchParams,
+  ]);
   if (!session) {
     redirect('/login');
   }
@@ -90,6 +104,12 @@ export default async function RoundPage({ params }: RoundPageProps) {
     groupScore,
     favoriteTrack,
   } = data;
+  const shouldOpenRatingSheet =
+    firstParam(query.avaliar) === '1' &&
+    round.state === 'open' &&
+    !viewerHasReviewed &&
+    round.album !== null;
+
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
@@ -237,12 +257,14 @@ export default async function RoundPage({ params }: RoundPageProps) {
                 </div>
 
                 <div>
-                  <Link
-                    href={`/album/${round.album.id}`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-5 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
-                  >
-                    Avaliar
-                  </Link>
+                  <RoundRatingSheet
+                    groupId={group.id}
+                    groupName={group.name}
+                    roundNumber={round.number}
+                    albumId={round.album.id}
+                    albumTitle={round.album.title}
+                    initialOpen={shouldOpenRatingSheet}
+                  />
                 </div>
               </Surface>
 
@@ -402,7 +424,7 @@ export default async function RoundPage({ params }: RoundPageProps) {
                                 Faixa favorita do grupo
                               </p>
                               <p className="break-words text-body font-semibold text-papel">
-                                {favoriteTrack.title}
+                                {formatTrackDisplayTitle(favoriteTrack.title)}
                               </p>
                               <p className="text-caption tabular-nums text-encarte">
                                 {favoriteTrack.ratingCount}{' '}
@@ -472,7 +494,7 @@ export default async function RoundPage({ params }: RoundPageProps) {
                           Faixa favorita do grupo
                         </p>
                         <p className="break-words text-body font-semibold text-papel">
-                          {favoriteTrack.title}
+                          {formatTrackDisplayTitle(favoriteTrack.title)}
                         </p>
                         <p className="text-caption tabular-nums text-encarte">
                           {favoriteTrack.ratingCount}{' '}

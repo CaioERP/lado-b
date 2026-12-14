@@ -95,9 +95,7 @@ export function getReactionDefinition(kind: ReactionKind): ReactionDefinition {
 export const COMMENT_BODY_MIN_LENGTH = 1;
 export const COMMENT_BODY_MAX_LENGTH = 1000;
 
-export type CommentValidationResult =
-  | { ok: true; value: string }
-  | { ok: false; error: string };
+export type CommentValidationResult = { ok: true; value: string } | { ok: false; error: string };
 
 export function validateCommentBody(raw: string | null | undefined): CommentValidationResult {
   if (typeof raw !== 'string') {
@@ -146,14 +144,7 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type NotificationIconKind =
-  | 'round'
-  | 'pick'
-  | 'clock'
-  | 'reveal'
-  | 'follow'
-  | 'reaction'
-  | 'comment'
-  | 'retro';
+  'round' | 'pick' | 'clock' | 'reveal' | 'follow' | 'reaction' | 'comment' | 'retro';
 
 export type NotificationPayloadRecord = Record<string, unknown>;
 
@@ -227,11 +218,15 @@ function buildReviewGroupHref(payload: NotificationPayloadRecord): string {
   return '/notificacoes';
 }
 
-function buildRoundHref(payload: NotificationPayloadRecord): string {
+function buildRoundHref(
+  payload: NotificationPayloadRecord,
+  options?: { openRating?: boolean },
+): string {
   const groupId = readString(payload, 'group_id');
   const roundNumber = readPositiveInt(payload, 'round_number');
   if (groupId && roundNumber !== null) {
-    return `/grupos/${groupId}/rodadas/${roundNumber}`;
+    const query = options?.openRating ? '?avaliar=1' : '';
+    return `/grupos/${groupId}/rodadas/${roundNumber}${query}`;
   }
   if (groupId) {
     return `/grupos/${groupId}`;
@@ -263,7 +258,7 @@ export function renderNotification(
         : `${roundLabel} aberta em ${groupName}`;
       return {
         text,
-        href: buildRoundHref(payload),
+        href: buildRoundHref(payload, { openRating: true }),
         iconKind: 'round',
       };
     }
@@ -298,7 +293,7 @@ export function renderNotification(
         : `${roundLabel} em ${groupName} fecha em breve: falta a sua nota`;
       return {
         text,
-        href: buildRoundHref(payload),
+        href: buildRoundHref(payload, { openRating: true }),
         iconKind: 'clock',
       };
     }
@@ -417,11 +412,7 @@ export function getNotificationTimeGroup(
     return 'hoje';
   }
 
-  const startOfWeekWindow = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - 6,
-  );
+  const startOfWeekWindow = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   if (date.getTime() >= startOfWeekWindow.getTime()) {
     return 'esta_semana';
   }

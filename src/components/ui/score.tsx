@@ -7,6 +7,7 @@ export interface ScoreProps {
   value: number | null;
   size?: ScoreSize;
   tone?: ScoreTone;
+  emptySymbol?: string;
   className?: string;
 }
 
@@ -24,8 +25,14 @@ const toneClasses: Record<ScoreTone, string> = {
   conflict: 'text-atrito',
 };
 
-export function Score({ value, size = 'md', tone = 'other', className = '' }: ScoreProps) {
-  const displayValue = value === null ? SCORE_EMPTY_SYMBOL : formatScore(value);
+export function Score({
+  value,
+  size = 'md',
+  tone = 'other',
+  emptySymbol = SCORE_EMPTY_SYMBOL,
+  className = '',
+}: ScoreProps) {
+  const displayValue = value === null ? emptySymbol : formatScore(value);
   const ariaLabel = formatScoreAriaLabel(value);
   const colorClass = value === null ? 'text-encarte' : toneClasses[tone];
 

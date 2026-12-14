@@ -1,10 +1,74 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseScoreInput } from '@/lib/domain/score';
+import { deriveViewerFavoriteTrack } from '@/lib/domain/track-rating';
+import type { Database } from '@/lib/supabase/database.types';
 import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Keeps `reviews.favorite_track_id` synced with the viewer's highest-rated track whenever
+ * they already have a review on this album (without deleting legacy manual picks unless
+ * that specific track's rating was explicitly removed).
+ */
+async function syncReviewFavoriteTrackFromRatings(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  albumId: string,
+  removedTrackId?: string,
+): Promise<void> {
+  const { data: review } = await supabase
+    .from('reviews')
+    .select('id, favorite_track_id')
+    .eq('user_id', userId)
+    .eq('album_id', albumId)
+    .maybeSingle();
+
+  if (!review) {
+    return;
+  }
+
+  const { data: ratingRows } = await supabase
+    .from('track_ratings')
+    .select(
+      'track_id, score, track:tracks!track_ratings_track_same_album_fkey(id, title, disc_number, position)',
+    )
+    .eq('user_id', userId)
+    .eq('album_id', albumId);
+
+  const tracks = [];
+  const scores: Record<string, number> = {};
+  for (const row of ratingRows ?? []) {
+    if (!row.track) {
+      continue;
+    }
+    tracks.push({
+      id: row.track.id,
+      title: row.track.title,
+      discNumber: row.track.disc_number,
+      position: row.track.position,
+    });
+    scores[row.track.id] = Number(row.score);
+  }
+
+  const derived = deriveViewerFavoriteTrack(tracks, scores);
+  const nextFavoriteTrackId = derived
+    ? derived.trackId
+    : removedTrackId && review.favorite_track_id === removedTrackId
+      ? null
+      : review.favorite_track_id;
+
+  if (nextFavoriteTrackId !== review.favorite_track_id) {
+    await supabase
+      .from('reviews')
+      .update({ favorite_track_id: nextFavoriteTrackId })
+      .eq('id', review.id)
+      .eq('user_id', userId);
+  }
+}
 
 export interface SaveTrackRatingInput {
   albumId: string;
@@ -12,9 +76,7 @@ export interface SaveTrackRatingInput {
   score: number | string;
 }
 
-export type SaveTrackRatingResult =
-  | { ok: true; score: number }
-  | { ok: false; error: string };
+export type SaveTrackRatingResult = { ok: true; score: number } | { ok: false; error: string };
 
 export interface DeleteTrackRatingInput {
   albumId: string;
@@ -81,6 +143,8 @@ export async function saveTrackRatingAction(
     };
   }
 
+  await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId);
+
   revalidatePath(`/album/${input.albumId}`);
   revalidatePath('/grupos', 'layout');
 
@@ -118,6 +182,8 @@ export async function deleteTrackRatingAction(
   if (deleteError) {
     return { ok: false, error: 'Não foi possível remover a nota da faixa agora. Tente novamente.' };
   }
+
+  await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId, input.trackId);
 
   revalidatePath(`/album/${input.albumId}`);
   revalidatePath('/grupos', 'layout');

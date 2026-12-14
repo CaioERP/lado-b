@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
 import { Sheet } from '@/components/ui/sheet';
@@ -15,25 +15,54 @@ import {
   GROUP_ALBUM_NOTE_MAX_LENGTH,
   validateGroupAlbumNote,
 } from '@/lib/domain/group';
+import type { StreamingLinks } from '@/lib/domain/streaming';
 
 interface AlbumActionsProps {
   albumId: string;
   albumTitle: string;
+  streaming: StreamingLinks;
   initialInQueue: boolean;
   hasReview: boolean;
   initialPinnedPosition: number | null;
   initialGroups: ViewerGroupAlbumOption[];
 }
 
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      className={['shrink-0 transition-transform', open ? 'rotate-180' : ''].join(' ')}
+    >
+      <path
+        d="M3.5 5.25L7 8.75L10.5 5.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function AlbumActions({
   albumId,
   albumTitle,
+  streaming,
   initialInQueue,
   hasReview,
   initialPinnedPosition,
   initialGroups,
 }: AlbumActionsProps) {
   const router = useRouter();
+  const listenMenuId = useId();
+  const listenContainerRef = useRef<HTMLDivElement>(null);
+  const listenTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const [listenOpen, setListenOpen] = useState(false);
   const [inQueue, setInQueue] = useState(initialInQueue);
   const [pinnedPosition, setPinnedPosition] = useState<number | null>(initialPinnedPosition);
   const [groups, setGroups] = useState<ViewerGroupAlbumOption[]>(initialGroups);
@@ -49,6 +78,36 @@ export function AlbumActions({
   const [isQueuePending, startQueueTransition] = useTransition();
   const [isTopPending, startTopTransition] = useTransition();
   const [isGroupPending, startGroupTransition] = useTransition();
+
+  useEffect(() => {
+    if (!listenOpen) {
+      return;
+    }
+
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setListenOpen(false);
+        listenTriggerRef.current?.focus();
+      }
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      if (
+        listenContainerRef.current &&
+        event.target instanceof Node &&
+        !listenContainerRef.current.contains(event.target)
+      ) {
+        setListenOpen(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [listenOpen]);
 
   function handleQueueToggle() {
     setError(null);
@@ -133,9 +192,7 @@ export function AlbumActions({
       setSelectedGroupId(nextGroups.find((g) => !g.hasAlbum)?.id ?? null);
       setGroupNote('');
       setGroupNotice(
-        targetGroup
-          ? `Disco adicionado a ${targetGroup.name}`
-          : 'Disco adicionado ao grupo',
+        targetGroup ? `Disco adicionado a ${targetGroup.name}` : 'Disco adicionado ao grupo',
       );
       router.refresh();
     });
@@ -145,36 +202,96 @@ export function AlbumActions({
   const hasAvailableGroup = groups.some((g) => !g.hasAlbum);
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Button
+    <div ref={listenContainerRef} className="space-y-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button
+          ref={listenTriggerRef}
           type="button"
-          variant="secondary"
-          aria-pressed={inQueue}
-          loading={isQueuePending}
-          onClick={handleQueueToggle}
-          className={inQueue ? 'border-agulha/60 text-agulha' : ''}
+          aria-expanded={listenOpen}
+          aria-controls={listenMenuId}
+          onClick={() => setListenOpen((prev) => !prev)}
+          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-borda-controle bg-capa px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
         >
-          {inQueue ? 'Na sua fila' : 'Quero ouvir'}
-        </Button>
+          <span>Ouvir em…</span>
+          <ChevronIcon open={listenOpen} />
+        </button>
 
-        {hasReview ? (
-          <Button
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+          <button
             type="button"
-            variant="secondary"
-            aria-pressed={isPinned}
-            loading={isTopPending}
-            onClick={handleTopToggle}
-            className={isPinned ? 'border-agulha/60 text-agulha' : ''}
+            aria-pressed={inQueue}
+            disabled={isQueuePending}
+            onClick={handleQueueToggle}
+            className={[
+              'inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              inQueue ? 'text-agulha hover:bg-capa' : 'text-encarte hover:bg-capa hover:text-papel',
+            ].join(' ')}
           >
-            {isPinned ? `No seu Top 4 (#${pinnedPosition})` : 'Fixar no Top 4'}
-          </Button>
-        ) : null}
+            {inQueue ? 'Na sua fila' : 'Quero ouvir'}
+          </button>
 
-        <Button type="button" variant="secondary" onClick={handleOpenGroupSheet}>
-          Adicionar a um grupo
-        </Button>
+          {hasReview ? (
+            <button
+              type="button"
+              aria-pressed={isPinned}
+              disabled={isTopPending}
+              onClick={handleTopToggle}
+              className={[
+                'inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                isPinned
+                  ? 'text-agulha hover:bg-capa'
+                  : 'text-encarte hover:bg-capa hover:text-papel',
+              ].join(' ')}
+            >
+              {isPinned ? `No seu Top 4 (#${pinnedPosition})` : 'Fixar no Top 4'}
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={handleOpenGroupSheet}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium text-encarte transition-colors hover:bg-capa hover:text-papel"
+          >
+            Adicionar a um grupo
+          </button>
+        </div>
       </div>
+
+      {listenOpen ? (
+        <div
+          id={listenMenuId}
+          aria-label="Serviços para ouvir este disco"
+          className="flex flex-wrap items-center gap-2 rounded-control border border-linha bg-capa p-2"
+        >
+          <a
+            href={streaming.deezer}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setListenOpen(false)}
+            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
+          >
+            Deezer
+          </a>
+          <a
+            href={streaming.spotify}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setListenOpen(false)}
+            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
+          >
+            Spotify
+          </a>
+          <a
+            href={streaming.youtubeMusic}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setListenOpen(false)}
+            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
+          >
+            YouTube Music
+          </a>
+        </div>
+      ) : null}
 
       {notice ? (
         <p role="status" aria-live="polite" className="text-caption text-agulha">
@@ -292,7 +409,11 @@ export function AlbumActions({
             ) : null}
 
             {groupNotice ? (
-              <p role="status" aria-live="polite" className="text-caption font-semibold text-agulha">
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-caption font-semibold text-agulha"
+              >
                 {groupNotice}
               </p>
             ) : null}

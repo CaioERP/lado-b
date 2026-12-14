@@ -28,7 +28,7 @@ describe('buildPushMessage', () => {
           album_title: 'Transa',
         },
         expectedBody: 'Rodada 6 aberta em Domingo de Disco: Transa',
-        expectedUrl: '/grupos/g-1/rodadas/6',
+        expectedUrl: '/grupos/g-1/rodadas/6?avaliar=1',
         expectedTag: 'round:r-1',
       },
       {
@@ -68,7 +68,7 @@ describe('buildPushMessage', () => {
         },
         expectedBody:
           'Faltam 3h para fechar a Rodada 4 em Domingo de Disco — falta sua nota em Acabou Chorare',
-        expectedUrl: '/grupos/g-1/rodadas/4',
+        expectedUrl: '/grupos/g-1/rodadas/4?avaliar=1',
         expectedTag: 'round:r-4',
       },
       {

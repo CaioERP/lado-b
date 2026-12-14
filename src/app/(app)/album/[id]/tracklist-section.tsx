@@ -1,23 +1,27 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import {
-  deleteTrackRatingAction,
-  saveTrackRatingAction,
-} from '@/lib/actions/track-rating';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { deleteTrackRatingAction, saveTrackRatingAction } from '@/lib/actions/track-rating';
 import type { TrackRow } from '@/lib/data/albums';
 import { formatTrackDuration } from '@/lib/domain/review';
 import {
   formatAverageScore,
   formatScore,
-  parseScoreInput,
-  SCORE_STEPS,
+  MAX_SCORE,
+  MIN_SCORE,
+  stepScore,
 } from '@/lib/domain/score';
 import {
   computeTrackVisibleStats,
+  deriveViewerFavoriteTrack,
+  formatTrackDisplayTitle,
   type TrackRatingSummary,
 } from '@/lib/domain/track-rating';
+
+const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+type RowFeedback = 'saving' | 'saved' | 'removed';
 
 interface TracklistSectionProps {
   albumId: string;
@@ -42,14 +46,32 @@ export function TracklistSection({
     return initial;
   });
 
+  const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
   const [pendingTrackIds, setPendingTrackIds] = useState<Record<string, boolean>>({});
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [rowFeedback, setRowFeedback] = useState<Record<string, RowFeedback>>({});
+  const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
     (a, b) => a - b,
   );
   const showDiscHeadings = discNumbers.length > 1;
+
+  const derivedFavorite = useMemo(
+    () =>
+      deriveViewerFavoriteTrack(
+        tracks.map((track) => ({
+          id: track.id,
+          title: track.title,
+          discNumber: track.disc_number,
+          position: track.position,
+        })),
+        viewerScores,
+      ),
+    [tracks, viewerScores],
+  );
 
   function setTrackPending(trackId: string, pending: boolean) {
     setPendingTrackIds((prev) => {
@@ -62,50 +84,56 @@ export function TracklistSection({
     });
   }
 
-  async function handleSelectChange(track: TrackRow, rawValue: string) {
+  function closePicker(trackId: string, restoreFocus: boolean) {
+    setExpandedTrackId(null);
+    if (restoreFocus) {
+      triggerRefs.current[trackId]?.focus();
+    }
+  }
+
+  function handlePickerKeyDown(event: KeyboardEvent<HTMLDivElement>, trackId: string) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePicker(trackId, true);
+    }
+  }
+
+  async function handleSaveScore(track: TrackRow, nextScore: number) {
+    const displayTitle = formatTrackDisplayTitle(track.title);
     setErrorMessage(null);
-    setStatusMessage(null);
 
     const previousScore = viewerScores[track.id] ?? null;
-
-    if (rawValue === '') {
-      if (previousScore === null) {
-        return;
-      }
-      await handleRemove(track);
-      return;
-    }
-
-    const parsed = parseScoreInput(rawValue);
-    if (parsed === null) {
-      setErrorMessage('Escolha uma nota entre 0 e 10, em passos de 0.5.');
-      return;
-    }
-
-    setViewerScores((prev) => ({ ...prev, [track.id]: parsed }));
+    setViewerScores((prev) => ({ ...prev, [track.id]: nextScore }));
     setTrackPending(track.id, true);
+    setRowFeedback((prev) => ({ ...prev, [track.id]: 'saving' }));
 
     const result = await saveTrackRatingAction({
       albumId,
       trackId: track.id,
-      score: parsed,
+      score: nextScore,
     });
 
     setTrackPending(track.id, false);
 
     if (!result.ok) {
       setViewerScores((prev) => ({ ...prev, [track.id]: previousScore }));
+      setRowFeedback((prev) => {
+        const next = { ...prev };
+        delete next[track.id];
+        return next;
+      });
       setErrorMessage(result.error);
       return;
     }
 
-    setStatusMessage(`Nota ${formatScore(result.score)} salva para ${track.title}.`);
+    setRowFeedback((prev) => ({ ...prev, [track.id]: 'saved' }));
+    setLiveAnnouncement(`Nota ${formatScore(result.score)} salva para ${displayTitle}.`);
     router.refresh();
   }
 
   async function handleRemove(track: TrackRow) {
+    const displayTitle = formatTrackDisplayTitle(track.title);
     setErrorMessage(null);
-    setStatusMessage(null);
 
     const previousScore = viewerScores[track.id] ?? null;
     if (previousScore === null) {
@@ -114,6 +142,7 @@ export function TracklistSection({
 
     setViewerScores((prev) => ({ ...prev, [track.id]: null }));
     setTrackPending(track.id, true);
+    setRowFeedback((prev) => ({ ...prev, [track.id]: 'saving' }));
 
     const result = await deleteTrackRatingAction({
       albumId,
@@ -124,23 +153,40 @@ export function TracklistSection({
 
     if (!result.ok) {
       setViewerScores((prev) => ({ ...prev, [track.id]: previousScore }));
+      setRowFeedback((prev) => {
+        const next = { ...prev };
+        delete next[track.id];
+        return next;
+      });
       setErrorMessage(result.error);
       return;
     }
 
-    setStatusMessage(`Nota removida de ${track.title}.`);
+    setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
+    setLiveAnnouncement(`Nota removida de ${displayTitle}.`);
+    setExpandedTrackId((current) => (current === track.id ? null : current));
     router.refresh();
   }
 
   return (
-    <section aria-labelledby="album-tracks-heading" className="space-y-4 border-t border-linha pt-6">
+    <section
+      aria-labelledby="album-tracks-heading"
+      className="space-y-4 border-t border-linha pt-6"
+    >
       <div className="space-y-1">
         <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
           Faixas
         </h2>
         {canRate && tracks.length > 0 ? (
           <p className="text-caption text-encarte">
-            Notas por faixa são opcionais e independentes da nota do disco.
+            Notas por faixa são opcionais. A maior nota define sua faixa favorita.
+          </p>
+        ) : null}
+        {canRate && derivedFavorite ? (
+          <p data-testid="derived-favorite-track" className="text-caption text-encarte">
+            Sua faixa favorita:{' '}
+            <span className="font-semibold text-papel">{derivedFavorite.title}</span>{' '}
+            <span className="tabular-nums text-agulha">({formatScore(derivedFavorite.score)})</span>
           </p>
         ) : null}
       </div>
@@ -154,8 +200,8 @@ export function TracklistSection({
         </p>
       ) : null}
 
-      <p role="status" aria-live="polite" className="sr-only">
-        {statusMessage ?? ''}
+      <p aria-live="polite" className="sr-only">
+        {liveAnnouncement}
       </p>
 
       {tracks.length === 0 ? (
@@ -172,6 +218,7 @@ export function TracklistSection({
 
                 <ol className="divide-y divide-linha">
                   {discTracks.map((track) => {
+                    const displayTitle = formatTrackDisplayTitle(track.title);
                     const summary = initialRatings[track.id];
                     const viewerScore = viewerScores[track.id] ?? null;
                     const { averageScore, ratingCount } = computeTrackVisibleStats(
@@ -180,90 +227,203 @@ export function TracklistSection({
                       viewerScore,
                     );
                     const isPending = Boolean(pendingTrackIds[track.id]);
+                    const isExpanded = expandedTrackId === track.id;
+                    const feedback = rowFeedback[track.id];
                     const formattedAvg =
                       averageScore !== null ? formatAverageScore(averageScore) : null;
-                    const selectValue = viewerScore !== null ? formatScore(viewerScore) : '';
+                    const activeInteger = viewerScore !== null ? Math.floor(viewerScore) : null;
+                    const hasHalfStep = viewerScore !== null && viewerScore % 1 !== 0;
 
                     return (
-                      <li
-                        key={track.id}
-                        data-track-id={track.id}
-                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
-                      >
-                        <div className="flex min-w-0 flex-1 items-baseline gap-3">
-                          <span className="w-7 shrink-0 text-right text-caption tabular-nums text-encarte">
-                            {track.position}
-                          </span>
-                          <span className="min-w-0 break-words text-body text-papel">
-                            {track.title}
-                          </span>
-                          <span className="shrink-0 text-caption tabular-nums text-encarte">
-                            {formatTrackDuration(track.duration_s)}
-                          </span>
-                        </div>
-
-                        <div className="ml-auto flex shrink-0 items-center gap-2">
-                          {formattedAvg !== null && ratingCount > 0 ? (
-                            <span
-                              data-testid={`track-average-${track.id}`}
-                              className="inline-flex items-baseline gap-1 px-1.5 text-caption tabular-nums"
-                            >
-                              <span className="sr-only">
-                                Média {formattedAvg} de 10 em {ratingCount}{' '}
-                                {ratingCount === 1 ? 'avaliação' : 'avaliações'}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                className="display-condensed text-body font-bold text-papel"
-                              >
-                                {formattedAvg}
-                              </span>
-                              <span aria-hidden="true" className="text-encarte">
-                                ({ratingCount})
-                              </span>
+                      <li key={track.id} data-track-id={track.id} className="py-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+                            <span className="w-6 shrink-0 text-right text-caption tabular-nums text-encarte">
+                              {track.position}
                             </span>
-                          ) : null}
+                            <span className="min-w-0 break-words text-body text-papel">
+                              {displayTitle}
+                            </span>
+                            <span className="shrink-0 text-caption tabular-nums text-encarte">
+                              {formatTrackDuration(track.duration_s)}
+                            </span>
+                          </div>
 
-                          {canRate ? (
-                            <div className="flex items-center gap-1">
-                              <select
-                                aria-label={`Sua nota para ${track.title}`}
-                                value={selectValue}
-                                disabled={isPending}
-                                onChange={(event) => handleSelectChange(track, event.target.value)}
-                                className={[
-                                  'min-h-11 min-w-[4.75rem] cursor-pointer rounded-control border px-2.5 py-2 text-caption tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha disabled:cursor-not-allowed disabled:opacity-60',
+                          <div className="flex shrink-0 items-center gap-2">
+                            {feedback === 'saving' ? (
+                              <span className="text-caption text-encarte">Salvando…</span>
+                            ) : feedback === 'saved' ? (
+                              <span
+                                role="status"
+                                data-testid={`track-saved-${track.id}`}
+                                className="text-caption font-semibold text-agulha"
+                              >
+                                Salvo
+                              </span>
+                            ) : feedback === 'removed' ? (
+                              <span
+                                role="status"
+                                data-testid={`track-removed-${track.id}`}
+                                className="text-caption text-encarte"
+                              >
+                                Removida
+                              </span>
+                            ) : null}
+
+                            {formattedAvg !== null && ratingCount > 0 ? (
+                              <span
+                                data-testid={`track-average-${track.id}`}
+                                className="inline-flex items-baseline gap-1 px-1 text-caption tabular-nums"
+                              >
+                                <span className="sr-only">
+                                  Média {formattedAvg} de 10 em {ratingCount}{' '}
+                                  {ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="display-condensed text-body font-bold text-papel"
+                                >
+                                  {formattedAvg}
+                                </span>
+                                <span aria-hidden="true" className="text-encarte">
+                                  ({ratingCount})
+                                </span>
+                              </span>
+                            ) : null}
+
+                            {canRate ? (
+                              <button
+                                ref={(node) => {
+                                  triggerRefs.current[track.id] = node;
+                                }}
+                                type="button"
+                                data-testid={`track-rate-trigger-${track.id}`}
+                                aria-expanded={isExpanded}
+                                aria-controls={`track-picker-${track.id}`}
+                                aria-label={
                                   viewerScore !== null
-                                    ? 'display-condensed border-agulha/60 bg-capa text-body font-bold text-agulha'
-                                    : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                                    ? `Sua nota para ${displayTitle}: ${formatScore(viewerScore)} de 10`
+                                    : `Nota para ${displayTitle}`
+                                }
+                                disabled={isPending}
+                                onClick={() =>
+                                  setExpandedTrackId((current) =>
+                                    current === track.id ? null : track.id,
+                                  )
+                                }
+                                className={[
+                                  'inline-flex min-h-11 min-w-[4.25rem] cursor-pointer items-center justify-center rounded-control border px-2.5 py-2 tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                                  viewerScore !== null
+                                    ? 'display-condensed border-agulha/60 bg-capa text-body font-bold text-agulha hover:border-agulha'
+                                    : isExpanded
+                                      ? 'border-papel bg-capa text-caption font-semibold text-papel'
+                                      : 'border-borda-controle bg-vinil text-caption text-encarte hover:border-encarte hover:text-papel',
                                 ].join(' ')}
                               >
-                                <option value="">Sem nota</option>
-                                {SCORE_STEPS.map((step) => {
-                                  const label = formatScore(step);
-                                  return (
-                                    <option key={label} value={label}>
-                                      {label}
-                                    </option>
-                                  );
-                                })}
-                              </select>
+                                {viewerScore !== null ? formatScore(viewerScore) : 'Nota'}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
 
-                              {viewerScore !== null ? (
+                        {canRate && isExpanded ? (
+                          <div
+                            id={`track-picker-${track.id}`}
+                            data-testid={`track-picker-${track.id}`}
+                            onKeyDown={(event) => handlePickerKeyDown(event, track.id)}
+                            className="mt-2.5 space-y-2 rounded-control border border-linha bg-capa p-2.5"
+                          >
+                            <div
+                              role="group"
+                              aria-label={`Escolher nota de 0 a 10 para ${displayTitle}`}
+                              className="grid grid-cols-11 gap-0.5 sm:gap-1"
+                            >
+                              {INTEGER_SCORES.map((value) => {
+                                const isActiveBase = activeInteger === value;
+                                const isExact = isActiveBase && !hasHalfStep;
+                                const isHalfBase = isActiveBase && hasHalfStep;
+
+                                return (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    aria-pressed={isActiveBase}
+                                    aria-label={`Nota ${value} para ${displayTitle}`}
+                                    disabled={isPending}
+                                    onClick={() => handleSaveScore(track, value)}
+                                    className={[
+                                      'display-condensed flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control border text-caption transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:text-body',
+                                      isExact
+                                        ? 'border-agulha bg-agulha text-vinil'
+                                        : isHalfBase
+                                          ? 'border-agulha bg-vinil text-agulha ring-1 ring-agulha/60'
+                                          : 'border-borda-controle bg-vinil text-papel hover:border-papel/70 hover:bg-linha/50',
+                                    ].join(' ')}
+                                  >
+                                    {value}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
                                 <button
                                   type="button"
-                                  disabled={isPending}
-                                  onClick={() => handleRemove(track)}
-                                  aria-label={`Remover nota de ${track.title}`}
-                                  title={`Remover nota de ${track.title}`}
-                                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-2 text-caption text-encarte transition-colors hover:border-atrito/60 hover:text-atrito focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha disabled:cursor-not-allowed disabled:opacity-60"
+                                  disabled={
+                                    isPending || viewerScore === null || viewerScore <= MIN_SCORE
+                                  }
+                                  aria-label={`Diminuir nota de ${displayTitle} em 0.5`}
+                                  onClick={() => {
+                                    if (viewerScore !== null) {
+                                      handleSaveScore(track, stepScore(viewerScore, -1));
+                                    }
+                                  }}
+                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-3 text-caption font-semibold tabular-nums text-papel transition-colors hover:bg-linha/60 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
-                                  <span aria-hidden="true">×</span>
+                                  −0.5
                                 </button>
-                              ) : null}
+                                <button
+                                  type="button"
+                                  disabled={
+                                    isPending || viewerScore === null || viewerScore >= MAX_SCORE
+                                  }
+                                  aria-label={`Aumentar nota de ${displayTitle} em 0.5`}
+                                  onClick={() => {
+                                    if (viewerScore !== null) {
+                                      handleSaveScore(track, stepScore(viewerScore, 1));
+                                    }
+                                  }}
+                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-3 text-caption font-semibold tabular-nums text-papel transition-colors hover:bg-linha/60 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  +0.5
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                {viewerScore !== null ? (
+                                  <button
+                                    type="button"
+                                    disabled={isPending}
+                                    aria-label={`Remover nota de ${displayTitle}`}
+                                    onClick={() => handleRemove(track)}
+                                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-atrito transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    Remover
+                                  </button>
+                                ) : null}
+
+                                <button
+                                  type="button"
+                                  onClick={() => closePicker(track.id, true)}
+                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-encarte transition-colors hover:bg-vinil/60 hover:text-papel"
+                                >
+                                  Fechar
+                                </button>
+                              </div>
                             </div>
-                          ) : null}
-                        </div>
+                          </div>
+                        ) : null}
                       </li>
                     );
                   })}
