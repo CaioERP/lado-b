@@ -68,7 +68,7 @@ test('unauthenticated visit to /como-funciona redirects to /login?next=%2Fcomo-f
 test('reopening tour from footer supports Próximo, Voltar, keyboard arrows, and Começar', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/login');
   await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
 
   await page.getByRole('button', { name: /Nina/i }).click();

@@ -14,6 +14,7 @@ import type { Database } from './database.types';
 import { createResilientFetch, getSupabaseEnv } from './env';
 
 const PUBLIC_EXACT_PATHS = new Set([
+  '/conheca',
   '/login',
   '/privacidade',
   '/manifest.webmanifest',
@@ -64,6 +65,25 @@ function redirectWithCookies(destination: URL, sourceResponse: NextResponse): Ne
   return redirectResponse;
 }
 
+function rewriteWithCookies(
+  destination: URL,
+  sourceResponse: NextResponse,
+  init?: { status?: number },
+): NextResponse {
+  const rewriteResponse = NextResponse.rewrite(destination, init);
+  for (const cookie of sourceResponse.cookies.getAll()) {
+    rewriteResponse.cookies.set(cookie);
+  }
+  return rewriteResponse;
+}
+
+function buildLandingRewrite(request: NextRequest, sourceResponse: NextResponse): NextResponse {
+  const landingUrl = request.nextUrl.clone();
+  landingUrl.pathname = '/conheca';
+  landingUrl.search = '';
+  return rewriteWithCookies(landingUrl, sourceResponse);
+}
+
 function buildLoginRedirect(request: NextRequest, sourceResponse: NextResponse): NextResponse {
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = '/login';
@@ -106,6 +126,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const env = getSupabaseEnv();
 
   if (!env) {
+    if (pathname === '/') {
+      return buildLandingRewrite(request, response);
+    }
     if (!publicRoute) {
       return buildLoginRedirect(request, response);
     }
@@ -153,6 +176,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   if (!user && !publicRoute) {
+    if (pathname === '/') {
+      return buildLandingRewrite(request, response);
+    }
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
     }
@@ -163,11 +189,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const notFoundUrl = request.nextUrl.clone();
     notFoundUrl.pathname = '/_not-found';
     notFoundUrl.search = '';
-    const notFoundResponse = NextResponse.rewrite(notFoundUrl, { status: 404 });
-    for (const cookie of response.cookies.getAll()) {
-      notFoundResponse.cookies.set(cookie);
-    }
-    return notFoundResponse;
+    return rewriteWithCookies(notFoundUrl, response, { status: 404 });
   }
 
   if (user && pathname === '/login') {
