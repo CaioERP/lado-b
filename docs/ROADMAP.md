@@ -240,6 +240,15 @@ Prêmios da temporada, recomendações por match, cards compartilháveis (imagem
 ### M8a — Pré-lançamento (sem deploy)
 Decidido em 13/12: desempenho (sessão local via JWT, consultas paralelas, telas de carregamento), nota com ponto decimal, ano original via MusicBrainz (com backfill), exportar dados e excluir conta, perfis públicos para visitantes, auditoria de acessibilidade (WCAG AA), avaliação opcional por faixa, perfil reorganizado (Top 4 em destaque, gêneros e avaliações antigas recolhidos), **Descobrir** (recomendações de discos fora do mainstream: grafo de artistas relacionados do Deezer + amigos com match alto, com desconto por fama e controle "Conhecido ↔ Lado B"; ver `docs/specs/descobrir.md`), interface em inglês, e2e dos fluxos críticos.
 
+### M8d — Painel de admin *(aprovado em 14/12)*
+Tela `/admin` só para o dono, com números agregados de uso (sem listar e-mails nem conteúdo privado).
+- **Acesso:** lista de IDs de admin numa variável de ambiente (`ADMIN_USER_IDS`); para qualquer outra pessoa a rota responde 404, como se não existisse. Link discreto só no menu do admin.
+- **Dados:** uma função SQL `admin_usage_stats()` que devolve tudo de uma vez, executável só pela chave de serviço (nunca pelo navegador). Precisa de migração em dev e prod.
+- **Blocos da tela:** visão geral (usuários, novos e ativos em 7/30 dias), funil de ativação, grupos, rodadas, avaliações, social, gráfico semanal (12 semanas), discos e gêneros mais avaliados, uso do free tier do Supabase.
+- **Ativo** = fez qualquer ação (avaliação, nota por faixa, comentário, reação, entrou em grupo, escolheu disco) no período, porque `last_sign_in_at` não muda quando a sessão só é renovada.
+- **Lista de usuários** (aprovada): nome, @, cadastro, última atividade e nº de avaliações, sem e-mail; 20 por página, paginada no banco, com o total de usuários sempre visível.
+- **Privacidade:** acrescentar na página de privacidade que usamos números agregados para entender o uso do app.
+
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
