@@ -6,12 +6,14 @@ import {
   getProfileManualTopAlbumsCount,
   resolveFallbackDisplayName,
 } from '@/lib/data/profiles';
+import { getUserPushSettings } from '@/lib/data/push';
 import { hasEmailPasswordIdentity } from '@/lib/domain/auth';
 import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
 import { AccountDataSection } from './account-data-section';
 import { EditProfileForm } from './edit-profile-form';
 import { PasswordSettingsSection } from './password-settings-section';
 import { ProfileSettingsSection } from './profile-settings-section';
+import { PushSettingsSection } from './push-settings-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,10 +32,11 @@ export default async function EditProfilePage() {
     redirect('/bem-vindo?next=/perfil/editar');
   }
 
-  const [displayName, manualTopAlbumsCount, authUserResult] = await Promise.all([
+  const [displayName, manualTopAlbumsCount, authUserResult, pushSettings] = await Promise.all([
     Promise.resolve(resolveFallbackDisplayName(session.user, session.profile)),
     getProfileManualTopAlbumsCount(session.supabase, session.user.id),
     session.supabase.auth.getUser(),
+    getUserPushSettings(session.supabase, session.user.id),
   ]);
 
   const authUser = authUserResult.data.user;
@@ -41,6 +44,7 @@ export default async function EditProfilePage() {
   const accountEmail = authUser?.email ?? session.user.email ?? null;
   const topAlbumsMode = resolveTopAlbumsMode(session.profile?.top_albums_mode);
   const isPublic = session.profile?.is_public ?? true;
+  const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
 
   return (
     <div className="space-y-6">
@@ -56,7 +60,7 @@ export default async function EditProfilePage() {
         <div>
           <h1 className="display-condensed text-headline text-papel">Editar perfil</h1>
           <p className="mt-1 text-caption text-encarte">
-            Atualize seu nome, @username, bio, foto, Top 4, privacidade e senha.
+            Atualize seu nome, @username, bio, foto, Top 4, privacidade, notificações e senha.
           </p>
         </div>
       </header>
@@ -75,6 +79,13 @@ export default async function EditProfilePage() {
         initialTopAlbumsMode={topAlbumsMode}
         initialIsPublic={isPublic}
         manualTopAlbumsCount={manualTopAlbumsCount}
+      />
+
+      <PushSettingsSection
+        initialSubscribedEndpoints={pushSettings.subscribedEndpoints}
+        initialSubscriptionCount={pushSettings.subscriptionCount}
+        initialDisabledKinds={pushSettings.disabledKinds}
+        vapidPublicKey={vapidPublicKey}
       />
 
       <PasswordSettingsSection email={accountEmail} initialHasPassword={hasPassword} />

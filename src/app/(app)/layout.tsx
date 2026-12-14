@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
+import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
 import { Avatar } from '@/components/ui/avatar';
@@ -81,6 +82,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
 
   return (
     <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1040px] lg:grid-cols-[200px_minmax(0,680px)] lg:gap-10 lg:px-6">
+      <ServiceWorkerRegistrar />
       <SkipLink />
 
       {/* Mobile top header */}

@@ -15,6 +15,8 @@ const PUBLIC_EXACT_PATHS = new Set([
   '/login',
   '/privacidade',
   '/manifest.webmanifest',
+  '/sw.js',
+  '/api/push/dispatch',
   '/favicon.ico',
   '/robots.txt',
   '/sitemap.xml',
