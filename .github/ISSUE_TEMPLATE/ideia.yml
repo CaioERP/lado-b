@@ -1,0 +1,19 @@
+name: Tenho uma ideia
+description: Sugira uma função nova ou uma melhoria no Lado B.
+title: '[Ideia] '
+labels: ['ideia']
+body:
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Qual é a ideia?
+      placeholder: Seria legal se dava para...
+    validations:
+      required: true
+  - type: textarea
+    id: por-que
+    attributes:
+      label: Por que isso ajudaria?
+      description: Que situação no grupo ou no app te fez pensar nisso?
+    validations:
+      required: false

@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
@@ -119,11 +120,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
           <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
             <Wordmark size="sm" />
           </Link>
-          <AppNav
-            username={username}
-            variant="sidebar"
-            unreadNotifications={unreadNotifications}
-          />
+          <AppNav username={username} variant="sidebar" unreadNotifications={unreadNotifications} />
         </div>
 
         <div className="space-y-3 border-t border-linha pt-4">
@@ -160,6 +157,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         className="mx-auto w-full max-w-[680px] px-5 pb-24 pt-6 focus:outline-none lg:mx-0 lg:px-0 lg:py-10"
       >
         {children}
+        <AppFooter />
       </main>
 
       {/* Mobile bottom navigation */}

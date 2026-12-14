@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Wordmark } from '@/components/ui/wordmark';
+import { ExternalLink, GITHUB_FEEDBACK_URL } from './app-footer';
 import { SkipLink } from './skip-link';
 import { VisitorLoginLink } from './visitor-login-link';
 
@@ -57,6 +58,12 @@ export function VisitorShell({ initialPath, children }: VisitorShellProps) {
             >
               Privacidade e termos
             </Link>
+            <ExternalLink
+              href={GITHUB_FEEDBACK_URL}
+              className="inline-flex min-h-11 items-center transition-colors hover:text-papel"
+            >
+              Bugs e ideias
+            </ExternalLink>
           </div>
         </div>
       </footer>

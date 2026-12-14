@@ -1,0 +1,43 @@
+name: Encontrei um bug
+description: Algo no Lado B não funcionou como deveria.
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: textarea
+    id: o-que-aconteceu
+    attributes:
+      label: O que aconteceu?
+      description: Conte o que você estava fazendo e o que deu errado.
+      placeholder: Tentei escolher o disco da rodada e apareceu uma mensagem de erro...
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava?
+    validations:
+      required: false
+  - type: input
+    id: pagina
+    attributes:
+      label: Em qual página?
+      placeholder: https://lado-b-app.vercel.app/...
+    validations:
+      required: false
+  - type: dropdown
+    id: dispositivo
+    attributes:
+      label: Onde você estava usando?
+      options:
+        - Celular
+        - Computador
+        - Tablet
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Algo mais?
+      description: Prints ajudam muito. Pode arrastar a imagem para cá.
+    validations:
+      required: false
