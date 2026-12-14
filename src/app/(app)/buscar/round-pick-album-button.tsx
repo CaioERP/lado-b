@@ -14,6 +14,8 @@ interface RoundPickAlbumButtonProps {
   deezerId: number;
   albumTitle: string;
   albumArtist: string;
+  /** e.g. "Ana e Bruno já avaliaram" — their existing reviews count for the round. */
+  membersRatedLabel?: string | null;
 }
 
 export function RoundPickAlbumButton({
@@ -24,6 +26,7 @@ export function RoundPickAlbumButton({
   deezerId,
   albumTitle,
   albumArtist,
+  membersRatedLabel = null,
 }: RoundPickAlbumButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -70,6 +73,13 @@ export function RoundPickAlbumButton({
         description={`"${albumTitle}" (${albumArtist}) será o disco da Rodada ${roundNumber} de ${groupName}. As notas ficam às cegas até cada membro avaliar ou o prazo fechar.`}
       >
         <div className="space-y-4 pt-2">
+          {membersRatedLabel ? (
+            <p className="rounded-control border border-linha bg-capa px-3.5 py-2.5 text-caption text-papel">
+              {membersRatedLabel} este disco. Essas notas já contam para a rodada, sem precisar
+              avaliar de novo.
+            </p>
+          ) : null}
+
           {error ? (
             <p role="alert" className="text-caption text-atrito">
               {error}
@@ -85,12 +95,7 @@ export function RoundPickAlbumButton({
             >
               Cancelar
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={isPending}
-              onClick={handleConfirmPick}
-            >
+            <Button type="button" variant="primary" loading={isPending} onClick={handleConfirmPick}>
               Confirmar escolha
             </Button>
           </div>

@@ -9,15 +9,15 @@ import { List, ListRow } from '@/components/ui/list-row';
 import { searchDeezerAlbums } from '@/lib/catalog/deezer';
 import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
-import {
-  getGroupExistingDeezerIds,
-  getGroupRow,
-  type GroupSearchContext,
-} from '@/lib/data/groups';
+import { getGroupExistingDeezerIds, getGroupRow, type GroupSearchContext } from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
-import { getRoundPickContext, type RoundPickContext } from '@/lib/data/rounds';
+import {
+  getMembersWhoRatedByDeezerIds,
+  getRoundPickContext,
+  type RoundPickContext,
+} from '@/lib/data/rounds';
 import { resolveAlbumYear } from '@/lib/domain/album';
-import { formatTimeLeftPtBr } from '@/lib/domain/round';
+import { formatMembersAlreadyRatedLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -88,6 +88,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
 
   let albumResults: DeezerAlbumSearchItem[] = [];
   let albumMatches = new Map<number, ViewerSearchMatch>();
+  let membersWhoRated = new Map<number, string[]>();
   let albumErrorMessage: string | null = null;
   let groupContext: GroupSearchContext | null = null;
   let roundPickContext: RoundPickContext | null = null;
@@ -109,12 +110,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
       query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
       candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
       candidateGroupId && candidateRoundId
-        ? getRoundPickContext(
-            session.supabase,
-            candidateGroupId,
-            candidateRoundId,
-            session.user.id,
-          )
+        ? getRoundPickContext(session.supabase, candidateGroupId, candidateRoundId, session.user.id)
         : Promise.resolve(null),
     ]);
 
@@ -127,14 +123,24 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         albumResults = searchRes.data;
         if (albumResults.length > 0) {
           const deezerIds = albumResults.map((album) => album.deezerId);
-          // Wave 2: viewer's reviews and which search results are already in the group.
-          const [matches, existingDeezerIds] = await Promise.all([
+          // Wave 2: viewer's reviews, which search results are already in the group and, when
+          // picking a round album, which other members already rated each result.
+          const [matches, existingDeezerIds, ratedByMembers] = await Promise.all([
             getViewerMatchesByDeezerIds(session.supabase, session.user.id, deezerIds),
             groupRow
               ? getGroupExistingDeezerIds(session.supabase, groupRow.id, deezerIds)
               : Promise.resolve(new Set<number>()),
+            loadedRoundPickContext
+              ? getMembersWhoRatedByDeezerIds(
+                  session.supabase,
+                  loadedRoundPickContext.groupId,
+                  session.user.id,
+                  deezerIds,
+                )
+              : Promise.resolve(new Map<number, string[]>()),
           ]);
           albumMatches = matches;
+          membersWhoRated = ratedByMembers;
           if (groupRow) {
             groupContext = {
               id: groupRow.id,
@@ -255,9 +261,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
         {activeRoundId ? <input type="hidden" name="rodada" value={activeRoundId} /> : null}
         <label htmlFor="search-input" className="sr-only">
-          {activeTab === 'albuns'
-            ? 'Buscar por álbum ou artista'
-            : 'Buscar por nome ou @username'}
+          {activeTab === 'albuns' ? 'Buscar por álbum ou artista' : 'Buscar por nome ou @username'}
         </label>
         <input
           id="search-input"
@@ -325,9 +329,10 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                 const href = match?.albumId
                   ? `/album/${match.albumId}`
                   : `/album/deezer/${album.deezerId}`;
-                const alreadyInGroup = Boolean(
-                  groupContext?.existingDeezerIds.has(album.deezerId),
-                );
+                const alreadyInGroup = Boolean(groupContext?.existingDeezerIds.has(album.deezerId));
+                const membersRatedLabel = roundPickContext
+                  ? formatMembersAlreadyRatedLabel(membersWhoRated.get(album.deezerId) ?? [])
+                  : null;
 
                 if (groupContext) {
                   return (
@@ -358,6 +363,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                               Você já avaliou · {formatScore(match.score)}
                             </p>
                           ) : null}
+                          {membersRatedLabel ? (
+                            <p className="mt-0.5 text-caption text-encarte">{membersRatedLabel}</p>
+                          ) : null}
                         </div>
                       </Link>
 
@@ -370,6 +378,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                           deezerId={album.deezerId}
                           albumTitle={album.title}
                           albumArtist={album.artist}
+                          membersRatedLabel={membersRatedLabel}
                         />
                       ) : (
                         <GroupAddAlbumButton

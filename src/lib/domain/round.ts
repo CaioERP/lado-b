@@ -18,10 +18,7 @@ export const POLEMICA_STDDEV_THRESHOLD = 1.8;
  * - open: albumId is set and now < closesAt
  * - closed: albumId is set and now >= closesAt
  */
-export function deriveRoundState(
-  round: RoundTimestamps,
-  nowMs: number = Date.now(),
-): RoundState {
+export function deriveRoundState(round: RoundTimestamps, nowMs: number = Date.now()): RoundState {
   if (!round.albumId || !round.opensAt || !round.closesAt) {
     return 'awaiting_pick';
   }
@@ -93,10 +90,7 @@ export function formatPickerTurnHeadline(
   return `${who} · prazo em ${timeLeft}`;
 }
 
-export function formatRoundClosesLabel(
-  closesAtIso: string,
-  nowMs: number = Date.now(),
-): string {
+export function formatRoundClosesLabel(closesAtIso: string, nowMs: number = Date.now()): string {
   const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs);
   if (timeLeft === 'agora') {
     return 'Rodada encerrada';
@@ -108,6 +102,23 @@ export function formatRoundProgressLabel(ratedCount: number, memberCount: number
   const safeRated = Math.max(0, Math.trunc(ratedCount));
   const safeMembers = Math.max(0, Math.trunc(memberCount));
   return `${safeRated} de ${safeMembers} já avaliaram`;
+}
+
+/**
+ * Hint shown while picking a round album: which other members already rated it
+ * (their existing review counts for the round, so they won't need to rate again).
+ */
+export function formatMembersAlreadyRatedLabel(names: readonly string[]): string | null {
+  if (names.length === 0) {
+    return null;
+  }
+  if (names.length === 1) {
+    return `${names[0]} já avaliou`;
+  }
+  if (names.length <= 3) {
+    return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]} já avaliaram`;
+  }
+  return `${names[0]}, ${names[1]} e mais ${names.length - 2} já avaliaram`;
 }
 
 export interface RevealTimingItem {
@@ -166,10 +177,7 @@ export function getRevealStorageKey(viewerId: string, roundId: string): string {
   return `ladob:round-reveal:${viewerId}:${roundId}`;
 }
 
-export function isRoundControversial(
-  ratingCount: number,
-  stdDev: number | null,
-): boolean {
+export function isRoundControversial(ratingCount: number, stdDev: number | null): boolean {
   return (
     ratingCount >= POLEMICA_MIN_RATINGS &&
     stdDev !== null &&

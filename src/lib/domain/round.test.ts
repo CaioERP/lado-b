@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeRevealStagger,
   deriveRoundState,
+  formatMembersAlreadyRatedLabel,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
   formatRoundProgressLabel,
@@ -77,12 +78,12 @@ describe('round domain helpers', () => {
     });
 
     it('formats picker turn, round close, and progress labels', () => {
-      expect(
-        formatPickerTurnHeadline('Nina', false, '2026-12-14T19:00:00.000Z', BASE_MS),
-      ).toBe('Vez de Nina escolher · prazo em 31 h');
-      expect(
-        formatPickerTurnHeadline('Você', true, '2026-12-14T19:00:00.000Z', BASE_MS),
-      ).toBe('Sua vez de escolher · prazo em 31 h');
+      expect(formatPickerTurnHeadline('Nina', false, '2026-12-14T19:00:00.000Z', BASE_MS)).toBe(
+        'Vez de Nina escolher · prazo em 31 h',
+      );
+      expect(formatPickerTurnHeadline('Você', true, '2026-12-14T19:00:00.000Z', BASE_MS)).toBe(
+        'Sua vez de escolher · prazo em 31 h',
+      );
       expect(formatRoundClosesLabel('2026-12-18T12:00:00.000Z', BASE_MS)).toBe('Fecha em 5 dias');
       expect(formatRoundClosesLabel('2026-12-13T11:00:00.000Z', BASE_MS)).toBe('Rodada encerrada');
       expect(formatRoundProgressLabel(4, 6)).toBe('4 de 6 já avaliaram');
@@ -135,6 +136,29 @@ describe('round domain helpers', () => {
       expect(isRoundControversial(4, 1.2)).toBe(false);
       expect(isRoundControversial(4, null)).toBe(false);
       expect(isRoundControversial(4, 2.1)).toBe(true);
+    });
+  });
+
+  describe('formatMembersAlreadyRatedLabel', () => {
+    it('returns null when nobody rated', () => {
+      expect(formatMembersAlreadyRatedLabel([])).toBeNull();
+    });
+
+    it('uses singular for one member', () => {
+      expect(formatMembersAlreadyRatedLabel(['Ana'])).toBe('Ana já avaliou');
+    });
+
+    it('joins two or three names with "e"', () => {
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno'])).toBe('Ana e Bruno já avaliaram');
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio'])).toBe(
+        'Ana, Bruno e Caio já avaliaram',
+      );
+    });
+
+    it('collapses longer lists into "mais N"', () => {
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio', 'Duda'])).toBe(
+        'Ana, Bruno e mais 2 já avaliaram',
+      );
     });
   });
 });

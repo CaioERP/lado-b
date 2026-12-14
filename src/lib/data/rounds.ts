@@ -579,6 +579,72 @@ export async function getOpenRoundsForAlbum(
 }
 
 /**
+ * For round-pick mode: which OTHER current members already rated each searched album
+ * (Deezer id → display names in rotation order). Only `user_id` is read from reviews, never
+ * scores, and reviews RLS still applies, so blind reviews elsewhere stay hidden.
+ */
+export async function getMembersWhoRatedByDeezerIds(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  viewerId: string,
+  deezerIds: readonly number[],
+): Promise<Map<number, string[]>> {
+  const result = new Map<number, string[]>();
+  const uniqueIds = Array.from(
+    new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+  );
+  if (!isUuid(groupId) || uniqueIds.length === 0) {
+    return result;
+  }
+
+  const { data: memberRows, error: membersError } = await supabase
+    .from('group_members')
+    .select(
+      'user_id, rotation_order, joined_at, profile:profiles!group_members_user_id_fkey(display_name)',
+    )
+    .eq('group_id', groupId)
+    .neq('user_id', viewerId)
+    .order('rotation_order', { ascending: true })
+    .order('joined_at', { ascending: true });
+
+  if (membersError || !memberRows || memberRows.length === 0) {
+    return result;
+  }
+
+  const otherMembers = memberRows.flatMap((m) =>
+    m.profile ? [{ userId: m.user_id, displayName: m.profile.display_name }] : [],
+  );
+  if (otherMembers.length === 0) {
+    return result;
+  }
+
+  const { data: albumRows, error: albumsError } = await supabase
+    .from('albums')
+    .select('deezer_id, reviews(user_id)')
+    .in('deezer_id', uniqueIds)
+    .in(
+      'reviews.user_id',
+      otherMembers.map((m) => m.userId),
+    );
+
+  if (albumsError || !albumRows) {
+    return result;
+  }
+
+  for (const row of albumRows) {
+    const raterIds = new Set(
+      (Array.isArray(row.reviews) ? row.reviews : []).map((rev) => rev.user_id),
+    );
+    const names = otherMembers.filter((m) => raterIds.has(m.userId)).map((m) => m.displayName);
+    if (names.length > 0) {
+      result.set(row.deezer_id, names);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Validates round-pick mode in `/buscar?grupo=<id>&rodada=<roundId>`.
  * Advances the group's rounds first so an expired picker loses their turn immediately.
  */
