@@ -1,0 +1,79 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { ReviewComposer } from '@/app/(app)/album/[id]/review-composer';
+import { Button } from '@/components/ui/button';
+import { Sheet } from '@/components/ui/sheet';
+
+interface RoundRatingSheetProps {
+  groupId: string;
+  groupName: string;
+  roundNumber: number;
+  albumId: string;
+  albumTitle: string;
+  initialOpen?: boolean;
+}
+
+export function RoundRatingSheet({
+  groupId,
+  groupName,
+  roundNumber,
+  albumId,
+  albumTitle,
+  initialOpen = false,
+}: RoundRatingSheetProps) {
+  const router = useRouter();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(initialOpen);
+
+  const cleanRoundPath = `/grupos/${groupId}/rodadas/${roundNumber}`;
+
+  function handleClose() {
+    setOpen(false);
+    if (typeof window !== 'undefined' && window.location.search.includes('avaliar=')) {
+      window.history.replaceState(null, '', cleanRoundPath);
+    }
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === document.body) {
+          triggerRef.current?.focus();
+        }
+      });
+    }
+  }
+
+  function handlePublished() {
+    setOpen(false);
+    if (typeof window !== 'undefined' && window.location.search.includes('avaliar=')) {
+      router.replace(cleanRoundPath);
+    } else {
+      router.refresh();
+    }
+  }
+
+  return (
+    <>
+      <Button ref={triggerRef} type="button" variant="primary" onClick={() => setOpen(true)}>
+        Avaliar
+      </Button>
+
+      <Sheet
+        open={open}
+        onClose={handleClose}
+        title={`Avaliar ${albumTitle}`}
+        description={`Rodada ${roundNumber} em ${groupName}. Ao publicar, as notas dos amigos viram.`}
+      >
+        {open ? (
+          <ReviewComposer
+            albumId={albumId}
+            albumTitle={albumTitle}
+            initialReview={null}
+            embedded
+            onPublished={handlePublished}
+          />
+        ) : null}
+      </Sheet>
+    </>
+  );
+}

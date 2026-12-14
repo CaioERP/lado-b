@@ -66,9 +66,7 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       await expect(resultsList).toBeVisible();
 
       // Open Discovery by Daft Punk (already seeded in catalog to minimize flakiness)
-      const discoveryRow = resultsList
-        .getByRole('link', { name: /Discovery.*Daft Punk/i })
-        .first();
+      const discoveryRow = resultsList.getByRole('link', { name: /Discovery.*Daft Punk/i }).first();
       await expect(discoveryRow).toBeVisible();
       await discoveryRow.click();
 
@@ -89,24 +87,41 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       const statsSection = page.locator('section', {
         has: page.getByRole('heading', { name: 'Estatísticas' }),
       });
-      const initialCountText = (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';
+      const initialCountText =
+        (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';
       const initialReviewCount = Number.parseInt(initialCountText.trim(), 10);
 
-      // Return to Discovery and publish a review (default 8.0 + 0.5 => 8.5)
+      // Return to Discovery: verify empty initial state (F4), large 0-10 control + ±0.5 (F5),
+      // compact "Ouvir em…" menu (F16), and no duplicate favorite-track select (F17).
       await page.goto(albumUrl);
-      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
-      await expect(page.getByText('Nota 8.5 de 10').first()).toBeVisible();
+      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
+      const publishBtn = reviewRegion.getByRole('button', { name: 'Publicar nota' });
+      await expect(publishBtn).toBeDisabled();
+      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText(
+        'Escolha uma nota de 0 a 10',
+      );
+      await expect(
+        reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }),
+      ).toBeDisabled();
+      await expect(reviewRegion.locator('#review-favorite-track')).toHaveCount(0);
 
-      // Select favorite track
-      const trackSelect = page.getByLabel('Faixa favorita');
-      await expect(trackSelect).toBeVisible();
-      const firstTrackValue = await trackSelect
-        .locator('option')
-        .nth(1)
-        .getAttribute('value');
-      if (firstTrackValue) {
-        await trackSelect.selectOption(firstTrackValue);
-      }
+      // Verify "Ouvir em…" disclosure toggles streaming links cleanly
+      const listenBtn = page.getByRole('button', { name: 'Ouvir em…' });
+      await expect(listenBtn).toHaveAttribute('aria-expanded', 'false');
+      await listenBtn.click();
+      await expect(listenBtn).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('link', { name: 'Deezer' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Spotify' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'YouTube Music' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(listenBtn).toHaveAttribute('aria-expanded', 'false');
+
+      // Pick 8, then +0.5 => 8.5, unlocking "Publicar nota"
+      const scoreGroup = reviewRegion.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
+      await scoreGroup.getByRole('radio', { name: 'Nota 8', exact: true }).click();
+      await expect(publishBtn).toBeEnabled();
+      await reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
 
       // Toggle two quick tags
       await page.getByRole('button', { name: 'Viciante', exact: true }).click();
@@ -116,22 +131,23 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       const initialBody = `Som impecável do começo ao fim (e2e ${Date.now()}).`;
       await page.getByLabel('Comentário').fill(initialBody);
 
-      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-
       // Publish
-      await page.getByRole('button', { name: 'Publicar nota' }).click();
+      await publishBtn.click();
       reviewPublished = true;
 
       await expect(reviewRegion.getByRole('status')).toContainText('Nota publicada');
       await expect(page.getByText(initialBody)).toBeVisible();
-      await expect(page.getByRole('list', { name: 'Suas tags' }).getByText('Viciante')).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Suas tags' }).getByText('Viciante'),
+      ).toBeVisible();
       await expect(
         page.getByRole('list', { name: 'Suas tags' }).getByText('Produção impecável'),
       ).toBeVisible();
 
       // Verify on Nina's profile: review count incremented and Discovery appears in her reviews
       await page.goto('/u/nina');
-      const updatedCountText = (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';
+      const updatedCountText =
+        (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';
       expect(Number.parseInt(updatedCountText.trim(), 10)).toBe(initialReviewCount + 1);
       await expect(
         page
@@ -139,10 +155,13 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
           .getByRole('link', { name: /Discovery/i }),
       ).toBeVisible();
 
-      // Return to Discovery, edit review to 9.0 with updated comment
+      // Return to Discovery, edit review (starts at saved 8.5) to 9.0 with updated comment
       await page.goto(albumUrl);
       await page.getByRole('button', { name: 'Editar avaliação' }).click();
-      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
+      await expect(reviewRegion.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
+      await reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 9.0 de 10');
       const editedBody = `Ainda melhor na segunda ouvida (e2e ${Date.now()}).`;
       await page.getByLabel('Comentário').fill(editedBody);
       await page.getByRole('button', { name: 'Salvar alterações' }).click();
@@ -150,14 +169,14 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       await expect(reviewRegion.getByRole('status')).toContainText('Avaliação atualizada');
       await expect(page.getByText(editedBody)).toBeVisible();
 
-      // Delete review via confirmation Sheet
+      // Delete review via confirmation Sheet -> returns to empty state with Publish disabled
       await page.getByRole('button', { name: 'Excluir', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Excluir avaliação?' })).toBeVisible();
       await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
       reviewPublished = false;
 
       await expect(reviewRegion.getByRole('status')).toContainText('Avaliação excluída');
-      await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible();
+      await expect(reviewRegion.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
     } finally {
       if (reviewPublished && albumUrl) {
         try {

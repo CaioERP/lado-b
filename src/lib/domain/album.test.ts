@@ -3,6 +3,8 @@ import { resolveAlbumYear } from './album';
 import {
   computeGroupFavoriteTrack,
   computeTrackVisibleStats,
+  deriveViewerFavoriteTrack,
+  formatTrackDisplayTitle,
   summarizeAlbumTrackRatings,
 } from './track-rating';
 
@@ -95,5 +97,34 @@ describe('track-rating aggregation helpers', () => {
 
     // Returns null when no track has >= 2 ratings
     expect(computeGroupFavoriteTrack([{ trackId: 't1', score: 10 }], tracks)).toBeNull();
+  });
+
+  it('strips trailing remaster/edition suffixes from track display titles while preserving real subtitles', () => {
+    expect(formatTrackDisplayTitle('Miserere Nobis (Remastered)')).toBe('Miserere Nobis');
+    expect(formatTrackDisplayTitle('Baby (Remastered 2003)')).toBe('Baby');
+    expect(formatTrackDisplayTitle('Três Caravelas (Las Tres Carabelas) (Remastered)')).toBe(
+      'Três Caravelas (Las Tres Carabelas)',
+    );
+    expect(formatTrackDisplayTitle('One More Time - Deluxe Edition')).toBe('One More Time');
+    expect(formatTrackDisplayTitle('   ')).toBe('');
+  });
+
+  it('derives viewer favorite track from highest per-track score with deterministic tie-breaking', () => {
+    const tracks = [
+      { id: 't1', title: 'Miserere Nobis (Remastered)', discNumber: 1, position: 1 },
+      { id: 't2', title: 'Coração Materno (Remastered)', discNumber: 1, position: 2 },
+      { id: 't3', title: 'Baby (Remastered)', discNumber: 1, position: 3 },
+    ];
+
+    expect(deriveViewerFavoriteTrack(tracks, {})).toBeNull();
+    expect(deriveViewerFavoriteTrack(tracks, { t1: null, t2: undefined })).toBeNull();
+
+    expect(deriveViewerFavoriteTrack(tracks, { t1: 8.5, t2: 9.5, t3: 9.5 })).toEqual({
+      trackId: 't2',
+      title: 'Coração Materno',
+      score: 9.5,
+      discNumber: 1,
+      position: 2,
+    });
   });
 });

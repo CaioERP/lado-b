@@ -1,4 +1,27 @@
+import { stripEditionSuffixes } from '@/lib/catalog/musicbrainz-core.mjs';
 import { isValidScore } from './score';
+
+/**
+ * Cleans trailing reissue/remaster/edition suffixes from a track title for display
+ * while preserving real subtitles and falling back to the original title if empty.
+ */
+export function formatTrackDisplayTitle(title: string): string {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  const cleaned = stripEditionSuffixes(trimmed);
+  return cleaned || trimmed;
+}
+
+export interface ViewerFavoriteTrack {
+  trackId: string;
+  title: string;
+  score: number;
+  discNumber: number;
+  position: number;
+}
 
 export interface TrackRatingRowLike {
   trackId: string;
@@ -170,6 +193,49 @@ export function computeGroupFavoriteTrack(
       ) {
         best = candidate;
       }
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Derives the viewer's favorite track on an album from their highest per-track rating.
+ * Tie-breaks deterministically by earlier disc number, then earlier track position.
+ * Returns null if the viewer has not rated any track on the album.
+ */
+export function deriveViewerFavoriteTrack(
+  tracks: readonly TrackSummaryInput[],
+  viewerScores: Readonly<Record<string, number | null | undefined>>,
+): ViewerFavoriteTrack | null {
+  let best: ViewerFavoriteTrack | null = null;
+
+  for (const track of tracks) {
+    const score = viewerScores[track.id];
+    if (typeof score !== 'number' || !isValidScore(score)) {
+      continue;
+    }
+
+    const candidate: ViewerFavoriteTrack = {
+      trackId: track.id,
+      title: formatTrackDisplayTitle(track.title),
+      score,
+      discNumber: track.discNumber,
+      position: track.position,
+    };
+
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+
+    if (
+      candidate.score > best.score ||
+      (candidate.score === best.score &&
+        (candidate.discNumber < best.discNumber ||
+          (candidate.discNumber === best.discNumber && candidate.position < best.position)))
+    ) {
+      best = candidate;
     }
   }
 

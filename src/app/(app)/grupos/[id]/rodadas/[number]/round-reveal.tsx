@@ -32,6 +32,7 @@ import {
   type RevealTimingItem,
 } from '@/lib/domain/round';
 import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 
 export interface RoundRevealEntry {
   reviewId: string;
@@ -509,7 +510,9 @@ export function RoundReveal({
                   {review.favoriteTrackTitle ? (
                     <p className="text-caption text-encarte">
                       Faixa favorita:{' '}
-                      <span className="text-papel">{review.favoriteTrackTitle}</span>
+                      <span className="text-papel">
+                        {formatTrackDisplayTitle(review.favoriteTrackTitle)}
+                      </span>
                     </p>
                   ) : null}
 

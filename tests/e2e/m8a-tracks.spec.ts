@@ -8,7 +8,7 @@ async function devLoginAsNina(page: Page): Promise<void> {
 }
 
 test.describe.serial('M8a optional per-track ratings on album page', () => {
-  test('Nina rates a track on an album outside an open round, sees the average, persists across reload, and removes it', async ({
+  test('Nina rates a track via compact chips, sees visible "Salvo" per row, derived favorite, persists across reload, and removes it', async ({
     page,
   }) => {
     await devLoginAsNina(page);
@@ -30,35 +30,53 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
     });
     await expect(tracksSection).toBeVisible();
 
+    // F17: compact chips instead of <select> dropdowns
+    await expect(tracksSection.locator('select')).toHaveCount(0);
+
     const firstTrackRow = tracksSection.locator('ol li[data-track-id]').first();
     await expect(firstTrackRow).toBeVisible();
     const trackId = await firstTrackRow.getAttribute('data-track-id');
     expect(trackId).toBeTruthy();
 
-    const scoreSelect = firstTrackRow.locator('select');
-    await expect(scoreSelect).toBeVisible();
+    const triggerBtn = firstTrackRow.getByTestId(`track-rate-trigger-${trackId}`);
+    await expect(triggerBtn).toBeVisible();
 
     // Clean start in case a previous interrupted run left a track rating for Nina.
-    const existingValue = await scoreSelect.inputValue();
-    if (existingValue !== '') {
+    if ((await triggerBtn.textContent())?.trim() !== 'Nota') {
+      await triggerBtn.click();
       await firstTrackRow.getByRole('button', { name: /Remover nota de/i }).click();
-      await expect(tracksSection.getByRole('status')).toContainText('Nota removida de');
-      await expect(scoreSelect).toHaveValue('');
+      await expect(triggerBtn).toHaveText('Nota');
     }
 
     let ratedTrack = false;
 
     try {
-      // Rate track 1 as 9.0 (completely independent from album review).
-      await scoreSelect.selectOption('9.0');
+      // Expand inline chips and rate track 1 as 9.0, then nudge +0.5 => 9.5
+      await triggerBtn.click();
+      const picker = firstTrackRow.getByTestId(`track-picker-${trackId}`);
+      await expect(picker).toBeVisible();
+
+      await picker.getByRole('button', { name: /^Nota 9 para /i }).click();
       ratedTrack = true;
 
-      await expect(tracksSection.getByRole('status')).toContainText('Nota 9.0 salva para');
-      await expect(scoreSelect).toHaveValue('9.0');
+      // Visible "Salvo" confirmation on that track row
+      const savedStatus = firstTrackRow.getByRole('status');
+      await expect(savedStatus).toBeVisible();
+      await expect(savedStatus).toHaveText('Salvo');
+      await expect(triggerBtn).toHaveText('9.0');
+
+      // Half-step adjustment works via +0.5 -> 9.5
+      await picker.getByRole('button', { name: /Aumentar nota de .* em 0\.5/i }).click();
+      await expect(triggerBtn).toHaveText('9.5');
+      await expect(savedStatus).toHaveText('Salvo');
+
       const avgBadge = firstTrackRow.getByTestId(`track-average-${trackId}`);
       await expect(avgBadge).toBeVisible();
-      await expect(avgBadge).toContainText('9.0');
+      await expect(avgBadge).toContainText('9.5');
       await expect(avgBadge).toContainText('(1)');
+
+      // Favorite track is derived from highest track rating
+      await expect(tracksSection.getByTestId('derived-favorite-track')).toContainText('9.5');
 
       // Reload page to verify persistence from Supabase.
       await page.reload();
@@ -67,25 +85,26 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
         has: page.getByRole('heading', { name: 'Faixas' }),
       });
       const reloadedRow = reloadedTracksSection.locator(`li[data-track-id="${trackId}"]`);
-      const reloadedSelect = reloadedRow.locator('select');
-      await expect(reloadedSelect).toHaveValue('9.0');
+      const reloadedTrigger = reloadedRow.getByTestId(`track-rate-trigger-${trackId}`);
+      await expect(reloadedTrigger).toHaveText('9.5');
       const reloadedAvg = reloadedRow.getByTestId(`track-average-${trackId}`);
       await expect(reloadedAvg).toBeVisible();
-      await expect(reloadedAvg).toContainText('9.0');
+      await expect(reloadedAvg).toContainText('9.5');
       await expect(reloadedAvg).toContainText('(1)');
 
-      // Remove the rating via the accessible clear button and verify cleanup.
+      // Remove the rating via the expanded strip and verify cleanup.
+      await reloadedTrigger.click();
       await reloadedRow.getByRole('button', { name: /Remover nota de/i }).click();
       ratedTrack = false;
 
-      await expect(reloadedTracksSection.getByRole('status')).toContainText('Nota removida de');
-      await expect(reloadedSelect).toHaveValue('');
+      await expect(reloadedRow.getByRole('status')).toHaveText('Removida');
+      await expect(reloadedTrigger).toHaveText('Nota');
       await expect(reloadedAvg).toHaveCount(0);
 
       // Reload once more to verify deletion persisted in DB (leaving demo data unchanged).
       await page.reload();
       const finalRow = page.locator(`li[data-track-id="${trackId}"]`);
-      await expect(finalRow.locator('select')).toHaveValue('');
+      await expect(finalRow.getByTestId(`track-rate-trigger-${trackId}`)).toHaveText('Nota');
       await expect(finalRow.getByTestId(`track-average-${trackId}`)).toHaveCount(0);
     } finally {
       if (ratedTrack) {
@@ -93,11 +112,14 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
           has: page.getByRole('heading', { name: 'Faixas' }),
         });
         const cleanupRow = cleanupSection.locator(`li[data-track-id="${trackId}"]`);
-        const removeBtn = cleanupRow.getByRole('button', { name: /Remover nota de/i });
-        if (await removeBtn.isVisible().catch(() => false)) {
-          await removeBtn.click();
-          await expect(cleanupSection.getByRole('status')).toContainText('Nota removida de');
-          await expect(cleanupRow.locator('select')).toHaveValue('');
+        const cleanupTrigger = cleanupRow.getByTestId(`track-rate-trigger-${trackId}`);
+        if ((await cleanupTrigger.textContent().catch(() => 'Nota'))?.trim() !== 'Nota') {
+          await cleanupTrigger.click();
+          const removeBtn = cleanupRow.getByRole('button', { name: /Remover nota de/i });
+          if (await removeBtn.isVisible().catch(() => false)) {
+            await removeBtn.click();
+            await expect(cleanupTrigger).toHaveText('Nota');
+          }
         }
       }
     }

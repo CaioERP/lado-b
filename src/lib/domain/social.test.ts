@@ -98,7 +98,7 @@ describe('notification rendering (pt-BR)', () => {
     expect(fallback.href).toBe('/retrospectiva?periodo=semana');
   });
 
-  it('renders round_opened with group, round number, album title, and round link', () => {
+  it('renders round_opened with group, round number, album title, and direct rating round link', () => {
     const rendered = renderNotification('round_opened', {
       round_number: 6,
       group_id: 'g-1',
@@ -107,8 +107,14 @@ describe('notification rendering (pt-BR)', () => {
     });
 
     expect(rendered.text).toBe('Rodada 6 aberta em Domingo de Disco: Transa');
-    expect(rendered.href).toBe('/grupos/g-1/rodadas/6');
+    expect(rendered.href).toBe('/grupos/g-1/rodadas/6?avaliar=1');
     expect(rendered.iconKind).toBe('round');
+
+    const fallback = renderNotification('round_opened', {
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+    });
+    expect(fallback.href).toBe('/grupos/g-1');
   });
 
   it('renders your_turn_to_pick with group name and round link', () => {
@@ -129,9 +135,7 @@ describe('notification rendering (pt-BR)', () => {
       group_id: 'g-1',
       group_name: 'Domingo de Disco',
     });
-    expect(pickSoon.text).toBe(
-      'Falta pouco para escolher o disco da Rodada 6 em Domingo de Disco',
-    );
+    expect(pickSoon.text).toBe('Falta pouco para escolher o disco da Rodada 6 em Domingo de Disco');
     expect(pickSoon.href).toBe('/grupos/g-1/rodadas/6');
     expect(pickSoon.iconKind).toBe('clock');
 
@@ -144,7 +148,7 @@ describe('notification rendering (pt-BR)', () => {
     expect(closeSoon.text).toBe(
       'Rodada 5 em Domingo de Disco fecha em breve: falta sua nota em Acabou Chorare',
     );
-    expect(closeSoon.href).toBe('/grupos/g-1/rodadas/5');
+    expect(closeSoon.href).toBe('/grupos/g-1/rodadas/5?avaliar=1');
     expect(closeSoon.iconKind).toBe('clock');
   });
 
@@ -156,9 +160,7 @@ describe('notification rendering (pt-BR)', () => {
       album_title: 'Acabou Chorare',
     });
 
-    expect(rendered.text).toBe(
-      'Notas reveladas na Rodada 5 em Domingo de Disco: Acabou Chorare',
-    );
+    expect(rendered.text).toBe('Notas reveladas na Rodada 5 em Domingo de Disco: Acabou Chorare');
     expect(rendered.href).toBe('/grupos/g-1/rodadas/5');
     expect(rendered.iconKind).toBe('reveal');
   });
@@ -235,9 +237,7 @@ describe('notification rendering (pt-BR)', () => {
       album_id: 'alb-1',
       review_id: 'rev-1',
     });
-    expect(toThreadPeer.text).toBe(
-      'Bia também comentou na avaliação de Rafa sobre Blonde',
-    );
+    expect(toThreadPeer.text).toBe('Bia também comentou na avaliação de Rafa sobre Blonde');
     expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
   });
 });
