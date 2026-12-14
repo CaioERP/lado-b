@@ -24,8 +24,12 @@ export function ExternalLink({ href, className, children }: ExternalLinkProps) {
 const footerLinkClass =
   'inline-flex min-h-11 items-center text-encarte underline-offset-4 transition-colors hover:text-papel hover:underline';
 
+export interface AppFooterProps {
+  isAdmin?: boolean;
+}
+
 /** Footer at the end of the signed-in content column (above the mobile bottom nav). */
-export function AppFooter() {
+export function AppFooter({ isAdmin = false }: AppFooterProps) {
   return (
     <footer className="mt-16 border-t border-linha pt-4 text-caption text-encarte">
       <p className="pt-2">Achou um bug ou tem uma ideia para o Lado B?</p>
@@ -39,10 +43,15 @@ export function AppFooter() {
         <ExternalLink href={GITHUB_REPO_URL} className={footerLinkClass}>
           Código aberto
         </ExternalLink>
-        {/* Desktop already shows this link in the sidebar. */}
+        {/* Desktop already shows these links in the sidebar. */}
         <Link href="/privacidade" className={`${footerLinkClass} lg:hidden`}>
           Privacidade e termos
         </Link>
+        {isAdmin ? (
+          <Link href="/admin" className={`${footerLinkClass} lg:hidden`}>
+            Admin
+          </Link>
+        ) : null}
       </div>
     </footer>
   );

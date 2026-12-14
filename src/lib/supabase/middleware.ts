@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isAdminUser } from '@/lib/admin/access';
 import {
   PROXY_CURRENT_PATH_HEADER,
   PROXY_PATHNAME_HEADER,
@@ -153,6 +154,17 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
       return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
     }
     return buildLoginRedirect(request, response);
+  }
+
+  if (user && (pathname === '/admin' || pathname.startsWith('/admin/')) && !isAdminUser(user.id)) {
+    const notFoundUrl = request.nextUrl.clone();
+    notFoundUrl.pathname = '/_not-found';
+    notFoundUrl.search = '';
+    const notFoundResponse = NextResponse.rewrite(notFoundUrl, { status: 404 });
+    for (const cookie of response.cookies.getAll()) {
+      notFoundResponse.cookies.set(cookie);
+    }
+    return notFoundResponse;
   }
 
   if (user && pathname === '/login') {

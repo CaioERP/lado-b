@@ -10,6 +10,7 @@ import { VisitorShell } from '@/components/app/visitor-shell';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
+import { isAdminUser } from '@/lib/admin/access';
 import {
   PROXY_CURRENT_PATH_HEADER,
   PROXY_PATHNAME_HEADER,
@@ -79,6 +80,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
   const displayName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
   const avatarColor = session.profile?.avatar_color?.trim() || null;
+  const isAdmin = isAdminUser(session.user.id);
 
   return (
     <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1040px] lg:grid-cols-[200px_minmax(0,680px)] lg:gap-10 lg:px-6">
@@ -143,12 +145,22 @@ export default async function AppShellLayout({ children }: { children: ReactNode
             </Button>
           </form>
 
-          <Link
-            href="/privacidade"
-            className="inline-flex min-h-11 items-center px-1 text-caption text-encarte transition-colors hover:text-papel"
-          >
-            Privacidade e termos
-          </Link>
+          <div className="flex flex-col">
+            {isAdmin ? (
+              <Link
+                href="/admin"
+                className="inline-flex min-h-11 items-center px-1 text-caption font-semibold text-encarte transition-colors hover:text-papel"
+              >
+                Admin
+              </Link>
+            ) : null}
+            <Link
+              href="/privacidade"
+              className="inline-flex min-h-11 items-center px-1 text-caption text-encarte transition-colors hover:text-papel"
+            >
+              Privacidade e termos
+            </Link>
+          </div>
         </div>
       </aside>
 
@@ -159,7 +171,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         className="mx-auto w-full max-w-[680px] px-5 pb-24 pt-6 focus:outline-none lg:mx-0 lg:px-0 lg:py-10"
       >
         {children}
-        <AppFooter />
+        <AppFooter isAdmin={isAdmin} />
       </main>
 
       {/* Mobile bottom navigation */}

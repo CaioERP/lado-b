@@ -1424,6 +1424,22 @@ export type Database = {
           group_id: string;
         }[];
       };
+      admin_list_users: {
+        Args: { page_offset?: number; page_size?: number };
+        Returns: {
+          avatar_color: string;
+          avatar_url: string | null;
+          created_at: string;
+          display_name: string;
+          group_count: number;
+          last_activity_at: string | null;
+          review_count: number;
+          total_count: number;
+          user_id: string;
+          username: string | null;
+        }[];
+      };
+      admin_usage_stats: { Args: Record<PropertyKey, never>; Returns: Json };
       advance_all_rounds: { Args: Record<PropertyKey, never>; Returns: number };
       advance_group_rounds: { Args: { group_id: string }; Returns: string };
       album_group_comparison: {

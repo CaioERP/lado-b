@@ -81,7 +81,11 @@ export default async function PrivacidadePage() {
             <p className="max-w-[68ch] text-body text-encarte">
               Usamos esses dados apenas para o funcionamento do Lado B: manter você autenticado,
               mostrar seu perfil e suas avaliações para outros usuários logados, calcular afinidade
-              de gosto musical (match) e organizar grupos e rodadas entre amigos.
+              de gosto musical (match) e organizar grupos e rodadas entre amigos. Também
+              acompanhamos números agregados de uso (como quantas pessoas e grupos usam o app) para
+              entender e melhorar o Lado B, e o responsável pelo aplicativo pode ver dados básicos
+              de atividade da conta (nome, @username, data de entrada e última atividade) para esse
+              fim.
             </p>
           </section>
 
