@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeRevealStagger,
+  computeRevealTotalDurationMs,
   deriveRoundState,
+  formatBlindMemberStatus,
   formatMembersAlreadyRatedLabel,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
+  formatRoundPickerLabel,
   formatRoundProgressLabel,
   formatTimeLeftPtBr,
   getRevealStorageKey,
   isPickerDeadlineExpired,
   isRoundControversial,
+  isScoreStrongDisagreement,
+  POLEMICA_STDDEV_THRESHOLD,
+  resolveRoundScoreTone,
   REVEAL_CARD_DURATION_MS,
-  REVEAL_TOTAL_BUDGET_MS,
+  REVEAL_CARD_STEP_MS,
+  sortRevealEntriesAscending,
 } from './round';
 
 describe('round domain helpers', () => {
@@ -87,31 +94,45 @@ describe('round domain helpers', () => {
       expect(formatRoundClosesLabel('2026-12-18T12:00:00.000Z', BASE_MS)).toBe('Fecha em 5 dias');
       expect(formatRoundClosesLabel('2026-12-13T11:00:00.000Z', BASE_MS)).toBe('Rodada encerrada');
       expect(formatRoundProgressLabel(4, 6)).toBe('4 de 6 já avaliaram');
+      expect(formatRoundPickerLabel('Bia', false, 'closed')).toBe('Escolhido por Bia');
+      expect(formatRoundPickerLabel('Bia', true, 'closed')).toBe('Você escolheu');
+      expect(formatRoundPickerLabel('Bia', true, 'open')).toBe('Você escolheu');
+      expect(formatRoundPickerLabel('Bia', false, 'awaiting_pick')).toBe('Escolha com Bia');
+      expect(formatRoundPickerLabel('Bia', true, 'awaiting_pick')).toBe('Sua vez de escolher');
+      expect(formatBlindMemberStatus('Bia', true)).toBe('Bia já avaliou');
+      expect(formatBlindMemberStatus('Léo', false)).toBe('Léo ainda não');
     });
   });
 
-  describe('computeRevealStagger', () => {
+  describe('computeRevealStagger and reveal ordering', () => {
     it('returns empty array for count <= 0', () => {
       expect(computeRevealStagger(0)).toEqual([]);
       expect(computeRevealStagger(-3)).toEqual([]);
+      expect(computeRevealTotalDurationMs([])).toBe(0);
     });
 
-    it('finishes within the ~600ms budget for 1, 2, 4, 6, and 20 scores', () => {
+    it('uses deliberate 350–450ms card flips and 300–500ms step between cards', () => {
+      expect(REVEAL_CARD_DURATION_MS).toBeGreaterThanOrEqual(350);
+      expect(REVEAL_CARD_DURATION_MS).toBeLessThanOrEqual(450);
+      expect(REVEAL_CARD_STEP_MS).toBeGreaterThanOrEqual(300);
+      expect(REVEAL_CARD_STEP_MS).toBeLessThanOrEqual(500);
+
       const single = computeRevealStagger(1);
       expect(single).toEqual([{ index: 0, delayMs: 0, durationMs: REVEAL_CARD_DURATION_MS }]);
+      expect(computeRevealTotalDurationMs(single)).toBe(REVEAL_CARD_DURATION_MS);
 
-      for (const count of [2, 4, 6, 12, 20]) {
-        const timings = computeRevealStagger(count);
-        expect(timings).toHaveLength(count);
-        expect(timings[0]!.delayMs).toBe(0);
+      const five = computeRevealStagger(5);
+      expect(five).toHaveLength(5);
+      expect(five[0]).toEqual({ index: 0, delayMs: 0, durationMs: REVEAL_CARD_DURATION_MS });
 
-        for (let i = 1; i < timings.length; i += 1) {
-          expect(timings[i]!.delayMs).toBeGreaterThanOrEqual(timings[i - 1]!.delayMs);
-        }
-
-        const last = timings[timings.length - 1]!;
-        expect(last.delayMs + last.durationMs).toBe(REVEAL_TOTAL_BUDGET_MS);
+      for (let i = 1; i < five.length; i += 1) {
+        expect(five[i]!.delayMs - five[i - 1]!.delayMs).toBe(REVEAL_CARD_STEP_MS);
+        expect(five[i]!.durationMs).toBe(REVEAL_CARD_DURATION_MS);
       }
+
+      expect(computeRevealTotalDurationMs(five)).toBe(
+        4 * REVEAL_CARD_STEP_MS + REVEAL_CARD_DURATION_MS,
+      );
     });
 
     it('collapses all delays and durations to 0ms under prefers-reduced-motion', () => {
@@ -123,10 +144,27 @@ describe('round domain helpers', () => {
         { index: 3, delayMs: 0, durationMs: 0 },
         { index: 4, delayMs: 0, durationMs: 0 },
       ]);
+      expect(computeRevealTotalDurationMs(timings)).toBe(0);
+    });
+
+    it('sorts reveal entries in ascending score order while keeping ties stable', () => {
+      const input = [
+        { id: 'nina', score: 9.5 },
+        { id: 'rafa', score: 9.5 },
+        { id: 'leo', score: 9.5 },
+        { id: 'theo', score: 9.0 },
+        { id: 'voce', score: 9.0 },
+        { id: 'bia', score: 5.0 },
+      ];
+
+      const sorted = sortRevealEntriesAscending(input);
+      expect(sorted.map((item) => item.id)).toEqual(['bia', 'theo', 'voce', 'nina', 'rafa', 'leo']);
+      // Does not mutate the original array.
+      expect(input[0]!.id).toBe('nina');
     });
   });
 
-  describe('reveal storage key and controversy hint', () => {
+  describe('reveal storage key, controversy, and strong disagreement tone', () => {
     it('namespaces reveal storage key per viewer and round', () => {
       expect(getRevealStorageKey('user-a', 'round-1')).toBe('ladob:round-reveal:user-a:round-1');
     });
@@ -136,6 +174,44 @@ describe('round domain helpers', () => {
       expect(isRoundControversial(4, 1.2)).toBe(false);
       expect(isRoundControversial(4, null)).toBe(false);
       expect(isRoundControversial(4, 2.1)).toBe(true);
+    });
+
+    it('flags individual strong disagreement using the exact polêmica threshold', () => {
+      // Below min ratings (< 3): never conflict
+      expect(isScoreStrongDisagreement(2.0, 6.0, 2)).toBe(false);
+      expect(isScoreStrongDisagreement(2.0, null, 6)).toBe(false);
+
+      // Exact boundary at POLEMICA_STDDEV_THRESHOLD (1.8)
+      expect(isScoreStrongDisagreement(7.0 - POLEMICA_STDDEV_THRESHOLD, 7.0, 3)).toBe(true);
+      expect(isScoreStrongDisagreement(7.0 + POLEMICA_STDDEV_THRESHOLD, 7.0, 3)).toBe(true);
+      expect(isScoreStrongDisagreement(7.0 - POLEMICA_STDDEV_THRESHOLD + 0.01, 7.0, 3)).toBe(false);
+
+      // Round 4 (In Rainbows): mean ~8.583, Bia 5.0 is conflict, Nina 9.5 is mine, Rafa 9.5 is other
+      const r4Mean = (9.5 + 9.5 + 9.5 + 9.0 + 9.0 + 5.0) / 6;
+      expect(
+        resolveRoundScoreTone({ score: 5.0, mean: r4Mean, ratingCount: 6, isViewer: false }),
+      ).toBe('conflict');
+      expect(
+        resolveRoundScoreTone({ score: 9.5, mean: r4Mean, ratingCount: 6, isViewer: true }),
+      ).toBe('mine');
+      expect(
+        resolveRoundScoreTone({ score: 9.5, mean: r4Mean, ratingCount: 6, isViewer: false }),
+      ).toBe('other');
+
+      // Round 3 (BRAT): mean ~6.333, Léo 3.5 and Bia 9.5 are both conflict
+      const r3Mean = (9.5 + 7.5 + 7.0 + 5.5 + 5.0 + 3.5) / 6;
+      expect(
+        resolveRoundScoreTone({ score: 3.5, mean: r3Mean, ratingCount: 6, isViewer: false }),
+      ).toBe('conflict');
+      expect(
+        resolveRoundScoreTone({ score: 9.5, mean: r3Mean, ratingCount: 6, isViewer: false }),
+      ).toBe('conflict');
+      expect(
+        resolveRoundScoreTone({ score: 5.0, mean: r3Mean, ratingCount: 6, isViewer: false }),
+      ).toBe('other');
+      expect(
+        resolveRoundScoreTone({ score: 7.5, mean: r3Mean, ratingCount: 6, isViewer: true }),
+      ).toBe('mine');
     });
   });
 

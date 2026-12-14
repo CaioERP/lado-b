@@ -2,30 +2,27 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { DotPlot } from '@/components/match/dot-plot';
-import { GroupScoreBadge } from '@/components/social/group-score-badge';
-import { PolemicaBlock } from '@/components/social/polemica-block';
-import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
-import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getRoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
-import { getSessionIdentity } from '@/lib/supabase/server';
 import { canManageGroup } from '@/lib/domain/group';
 import { formatMissingForGroupScore, toGroupScoreSummary } from '@/lib/domain/group-score';
 import { formatStdDev } from '@/lib/domain/match';
-import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
+  formatBlindMemberStatus,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
+  formatRoundPickerLabel,
   formatRoundProgressLabel,
   isRoundControversial,
 } from '@/lib/domain/round';
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
+import { getSessionIdentity } from '@/lib/supabase/server';
 import { RoundReveal } from './round-reveal';
 
 export const dynamic = 'force-dynamic';
@@ -129,10 +126,12 @@ export default async function RoundPage({ params }: RoundPageProps) {
         ])
       : [{} as Record<string, ReviewSocialData>, null];
 
-  const showRoundPolemica =
+  const visibleRoundPolemica =
     round.state === 'closed' &&
     roundPolemica !== null &&
-    isRoundControversial(roundPolemica.ratingCount, roundPolemica.stdDev);
+    isRoundControversial(roundPolemica.ratingCount, roundPolemica.stdDev)
+      ? roundPolemica
+      : null;
 
   return (
     <div className="space-y-8">
@@ -153,10 +152,8 @@ export default async function RoundPage({ params }: RoundPageProps) {
           <p className="text-body text-encarte">{group.name}</p>
 
           {round.picker ? (
-            <p className="text-caption text-encarte">
-              {round.state === 'awaiting_pick'
-                ? `Escolha com ${round.picker.displayName}`
-                : `Escolhido por ${round.picker.displayName}`}
+            <p data-testid="round-picker-label" className="text-caption text-encarte">
+              {formatRoundPickerLabel(round.picker.displayName, isViewerPicker, round.state)}
             </p>
           ) : null}
         </header>
@@ -249,307 +246,217 @@ export default async function RoundPage({ params }: RoundPageProps) {
                 </div>
               </Surface>
 
-              <section aria-labelledby="blind-discs-heading" className="space-y-4">
-                <h2 id="blind-discs-heading" className="text-sub font-semibold text-papel">
-                  Notas ocultas
+              <section aria-labelledby="blind-progress-heading" className="space-y-3">
+                <h2 id="blind-progress-heading" className="text-caption font-semibold text-encarte">
+                  Quem já avaliou
                 </h2>
 
                 <ul
-                  aria-label="Notas ocultas da rodada"
-                  data-testid="blind-round-cards"
-                  className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                  aria-label="Participação dos membros na rodada"
+                  data-testid="blind-round-progress"
+                  className="flex flex-wrap gap-2"
                 >
                   {progress.map((member) => {
                     const isViewer = member.userId === session.user.id;
                     return (
                       <li
                         key={member.userId}
-                        data-blind-card={member.hasReviewed ? 'hidden-score' : 'pending'}
-                        className="flex min-h-[11.5rem] flex-col justify-between rounded-control border border-linha bg-capa p-4"
+                        data-blind-member={member.hasReviewed ? 'rated' : 'pending'}
+                        className="inline-flex items-center gap-2 rounded-pill border border-linha bg-capa/70 py-1.5 pl-1.5 pr-3"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Avatar
-                            name={member.displayName}
-                            src={member.avatarUrl}
-                            color={member.avatarColor}
-                            size="sm"
-                            decorative
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-body font-semibold text-papel">
-                              {member.displayName}
-                              {isViewer ? (
-                                <span className="ml-1.5 text-caption font-normal text-agulha">
-                                  (você)
-                                </span>
-                              ) : null}
-                            </p>
-                            <p className="truncate text-caption text-encarte">@{member.username}</p>
-                          </div>
-                        </div>
-
-                        {member.hasReviewed ? (
-                          <div className="flex items-center justify-between gap-3 pt-3">
-                            <span className="text-caption font-semibold text-papel">
-                              <span className="sr-only">{member.displayName} já avaliou — </span>
-                              Nota oculta
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-pill border border-linha bg-vinil"
-                            >
-                              <span className="h-11 w-11 rounded-pill border border-linha/70" />
-                              <span className="absolute h-4 w-4 rounded-pill border border-agulha/50 bg-capa" />
-                            </span>
-                          </div>
-                        ) : (
-                          <p className="pt-3 text-caption text-encarte">
-                            {isViewer ? 'Falta a sua nota' : 'Ainda não avaliou'}
-                          </p>
-                        )}
+                        <Avatar
+                          name={member.displayName}
+                          src={member.avatarUrl}
+                          color={member.avatarColor}
+                          size="sm"
+                          decorative
+                        />
+                        <span aria-hidden="true" className="text-caption font-medium text-papel">
+                          {member.displayName}
+                          {isViewer ? (
+                            <span className="ml-1 font-normal text-agulha">(você)</span>
+                          ) : null}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={
+                            member.hasReviewed
+                              ? 'h-2.5 w-2.5 shrink-0 rounded-pill bg-contraponto'
+                              : 'h-2.5 w-2.5 shrink-0 rounded-pill border-[1.5px] border-borda-controle bg-transparent'
+                          }
+                        />
+                        <span className="sr-only">
+                          {formatBlindMemberStatus(member.displayName, member.hasReviewed)}
+                        </span>
                       </li>
                     );
                   })}
                 </ul>
+
+                <p
+                  aria-hidden="true"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-encarte"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-pill bg-contraponto" />
+                    Já avaliou
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-pill border-[1.5px] border-borda-controle bg-transparent" />
+                    Ainda não
+                  </span>
+                </p>
               </section>
             </div>
           ) : (
             /* State 3: Revealed (open + viewer rated, OR closed) */
             <div className="space-y-8">
-              {groupScoreSummary ? (
-                <GroupScoreBadge groupScore={groupScoreSummary} variant="prominent" />
-              ) : null}
-
-              {showRoundPolemica && roundPolemica ? (
-                <PolemicaBlock polemica={roundPolemica} groupId={group.id} variant="round" />
-              ) : null}
-
               {comparison && comparison.ratings.length > 0 ? (
-                <>
-                  <RoundReveal
-                    roundId={round.id}
-                    viewerId={session.user.id}
-                    entries={comparison.ratings.map((item) => ({
-                      reviewId: item.reviewId,
-                      userId: item.userId,
-                      username: item.username,
-                      displayName: item.displayName,
-                      avatarUrl: item.avatarUrl,
-                      avatarColor: item.avatarColor,
-                      score: item.score,
-                    }))}
-                  />
-
-                  {/* Round summary stats + M4 DotPlot */}
-                  <section
-                    aria-labelledby="round-stats-heading"
-                    className="space-y-5 border-t border-linha pt-6"
-                  >
-                    <h2 id="round-stats-heading" className="text-sub font-semibold text-papel">
-                      Resumo da rodada
-                    </h2>
-
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                        <p className="text-caption tabular-nums text-encarte">
-                          {comparison.ratingCount} de {groupScore?.memberCount ?? progress.length}{' '}
-                          avaliaram
-                        </p>
-
-                        {stdDevText ? (
-                          <p className="text-caption tabular-nums text-papel/90">{stdDevText}</p>
-                        ) : (
-                          <p className="text-caption text-encarte">Só 1 nota até agora</p>
-                        )}
-                      </div>
-
-                      {missingGroupScoreHint ? (
-                        <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
-                      ) : null}
-                    </div>
-
-                    <DotPlot
-                      points={comparison.ratings.map((item) => ({
-                        id: item.reviewId,
-                        userId: item.userId,
-                        username: item.username,
-                        displayName: item.displayName,
-                        avatarUrl: item.avatarUrl,
-                        avatarColor: item.avatarColor,
-                        score: item.score,
-                        isViewer: item.userId === session.user.id,
-                      }))}
-                      mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
-                      stdDev={comparison.stdDev}
-                      groupName={group.name}
-                    />
-
-                    {favoriteTrack ? (
-                      <div
-                        data-testid="round-favorite-track"
-                        className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
+                <RoundReveal
+                  roundId={round.id}
+                  roundNumber={round.number}
+                  groupId={group.id}
+                  albumId={round.album.id}
+                  viewerId={session.user.id}
+                  canModerate={canModerate}
+                  mean={comparison.mean}
+                  ratingCount={comparison.ratingCount}
+                  groupScoreSummary={groupScoreSummary}
+                  roundPolemica={visibleRoundPolemica}
+                  entries={comparison.ratings.map((item) => ({
+                    reviewId: item.reviewId,
+                    userId: item.userId,
+                    username: item.username,
+                    displayName: item.displayName,
+                    avatarUrl: item.avatarUrl,
+                    avatarColor: item.avatarColor,
+                    score: item.score,
+                    body: item.body,
+                    favoriteTrackTitle: item.favoriteTrackTitle,
+                    tags: item.tags,
+                    createdAt: item.createdAt,
+                    social: socialByReviewId[item.reviewId] ?? {
+                      reactions: REACTION_KINDS.map((kind) => ({
+                        kind,
+                        count: 0,
+                        reactedByViewer: false,
+                      })),
+                      comments: [],
+                    },
+                  }))}
+                  afterReveal={
+                    <>
+                      {/* Round summary stats + M4 DotPlot */}
+                      <section
+                        aria-labelledby="round-stats-heading"
+                        className="space-y-5 border-t border-linha pt-6"
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="text-caption font-semibold text-encarte">
-                            Faixa favorita do grupo
-                          </p>
-                          <p className="break-words text-body font-semibold text-papel">
-                            {favoriteTrack.title}
-                          </p>
-                          <p className="text-caption tabular-nums text-encarte">
-                            {favoriteTrack.ratingCount}{' '}
-                            {favoriteTrack.ratingCount === 1 ? 'avaliação' : 'avaliações'}
-                          </p>
+                        <h2 id="round-stats-heading" className="text-sub font-semibold text-papel">
+                          Resumo da rodada
+                        </h2>
+
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                            <p className="text-caption tabular-nums text-encarte">
+                              {comparison.ratingCount} de{' '}
+                              {groupScore?.memberCount ?? progress.length} avaliaram
+                            </p>
+
+                            {stdDevText ? (
+                              <p className="text-caption tabular-nums text-papel/90">
+                                {stdDevText}
+                              </p>
+                            ) : (
+                              <p className="text-caption text-encarte">Só 1 nota até agora</p>
+                            )}
+                          </div>
+
+                          {missingGroupScoreHint ? (
+                            <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
+                          ) : null}
                         </div>
 
-                        <Score
-                          value={Math.round(favoriteTrack.averageScore * 10) / 10}
-                          size="md"
-                          tone="contraponto"
-                          className="shrink-0"
+                        <DotPlot
+                          points={comparison.ratings.map((item) => ({
+                            id: item.reviewId,
+                            userId: item.userId,
+                            username: item.username,
+                            displayName: item.displayName,
+                            avatarUrl: item.avatarUrl,
+                            avatarColor: item.avatarColor,
+                            score: item.score,
+                            isViewer: item.userId === session.user.id,
+                          }))}
+                          mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
+                          stdDev={comparison.stdDev}
+                          groupName={group.name}
                         />
-                      </div>
-                    ) : null}
-                  </section>
 
-                  {/* Pending members (if any) */}
-                  {pendingMembers.length > 0 ? (
-                    <section
-                      aria-label={
-                        round.state === 'open' ? 'Ainda não avaliaram' : 'Não avaliaram na rodada'
-                      }
-                      className="space-y-2.5 border-t border-linha pt-5"
-                    >
-                      <h2 className="text-caption font-semibold text-encarte">
-                        {round.state === 'open' ? 'Ainda faltam avaliar' : 'Não avaliaram'}
-                      </h2>
-                      <ul className="flex flex-wrap gap-2">
-                        {pendingMembers.map((member) => (
-                          <li
-                            key={member.userId}
-                            className="inline-flex items-center gap-2 rounded-pill border border-linha bg-vinil px-3 py-1.5"
+                        {favoriteTrack ? (
+                          <div
+                            data-testid="round-favorite-track"
+                            className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
                           >
-                            <Avatar
-                              name={member.displayName}
-                              src={member.avatarUrl}
-                              color={member.avatarColor}
-                              size="sm"
-                              decorative
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="text-caption font-semibold text-encarte">
+                                Faixa favorita do grupo
+                              </p>
+                              <p className="break-words text-body font-semibold text-papel">
+                                {favoriteTrack.title}
+                              </p>
+                              <p className="text-caption tabular-nums text-encarte">
+                                {favoriteTrack.ratingCount}{' '}
+                                {favoriteTrack.ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                              </p>
+                            </div>
+
+                            <Score
+                              value={Math.round(favoriteTrack.averageScore * 10) / 10}
+                              size="md"
+                              tone="contraponto"
+                              className="shrink-0"
                             />
-                            <span className="text-caption text-encarte">{member.displayName}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ) : null}
+                          </div>
+                        ) : null}
+                      </section>
 
-                  {/* Full reviews list */}
-                  <section
-                    aria-labelledby="round-reviews-heading"
-                    className="space-y-3 border-t border-linha pt-6"
-                  >
-                    <h2 id="round-reviews-heading" className="text-sub font-semibold text-papel">
-                      Avaliações
-                    </h2>
-
-                    <List aria-label={`Avaliações da Rodada ${round.number}`}>
-                      {comparison.ratings.map((review) => {
-                        const isViewer = review.userId === session.user.id;
-                        return (
-                          <li
-                            key={review.reviewId}
-                            id={`review-${review.reviewId}`}
-                            className="space-y-2.5 py-4"
-                          >
-                            <div className="flex items-center justify-between gap-3">
-                              <Link
-                                href={`/u/${review.username}`}
-                                className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
+                      {/* Pending members (if any) */}
+                      {pendingMembers.length > 0 ? (
+                        <section
+                          aria-label={
+                            round.state === 'open'
+                              ? 'Ainda não avaliaram'
+                              : 'Não avaliaram na rodada'
+                          }
+                          className="space-y-2.5 border-t border-linha pt-5"
+                        >
+                          <h2 className="text-caption font-semibold text-encarte">
+                            {round.state === 'open' ? 'Ainda faltam avaliar' : 'Não avaliaram'}
+                          </h2>
+                          <ul className="flex flex-wrap gap-2">
+                            {pendingMembers.map((member) => (
+                              <li
+                                key={member.userId}
+                                className="inline-flex items-center gap-2 rounded-pill border border-linha bg-vinil px-3 py-1.5"
                               >
                                 <Avatar
-                                  name={review.displayName}
-                                  src={review.avatarUrl}
-                                  color={review.avatarColor}
+                                  name={member.displayName}
+                                  src={member.avatarUrl}
+                                  color={member.avatarColor}
                                   size="sm"
                                   decorative
                                 />
-                                <div className="min-w-0">
-                                  <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                                    {review.displayName}
-                                    {isViewer ? (
-                                      <span className="ml-1.5 text-caption font-normal text-agulha">
-                                        (você)
-                                      </span>
-                                    ) : null}
-                                  </p>
-                                  <p className="truncate text-caption text-encarte">
-                                    @{review.username}
-                                  </p>
-                                  <p className="text-caption text-encarte/80">
-                                    {formatReviewDatePtBr(review.createdAt)}
-                                  </p>
-                                </div>
-                              </Link>
-
-                              <Score
-                                value={review.score}
-                                size="md"
-                                tone={isViewer ? 'mine' : 'other'}
-                                className="shrink-0"
-                              />
-                            </div>
-
-                            {review.favoriteTrackTitle ? (
-                              <p className="text-caption text-encarte">
-                                Faixa favorita:{' '}
-                                <span className="text-papel">{review.favoriteTrackTitle}</span>
-                              </p>
-                            ) : null}
-
-                            {review.tags.length > 0 ? (
-                              <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-                                {review.tags.map((tag) => (
-                                  <li
-                                    key={tag}
-                                    className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                                  >
-                                    {tag}
-                                  </li>
-                                ))}
-                              </ul>
-                            ) : null}
-
-                            {review.body ? (
-                              <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                                {review.body}
-                              </p>
-                            ) : null}
-
-                            <ReviewSocialBar
-                              key={`${group.id}-${review.reviewId}`}
-                              groupId={group.id}
-                              reviewId={review.reviewId}
-                              viewerId={session.user.id}
-                              canModerate={canModerate}
-                              albumId={round.album?.id}
-                              roundNumber={round.number}
-                              initialSocial={
-                                socialByReviewId[review.reviewId] ?? {
-                                  reactions: REACTION_KINDS.map((kind) => ({
-                                    kind,
-                                    count: 0,
-                                    reactedByViewer: false,
-                                  })),
-                                  comments: [],
-                                }
-                              }
-                            />
-                          </li>
-                        );
-                      })}
-                    </List>
-                  </section>
-                </>
+                                <span className="text-caption text-encarte">
+                                  {member.displayName}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null}
+                    </>
+                  }
+                />
               ) : (
                 <section className="space-y-4 border-t border-linha pt-6">
                   <p className="max-w-[56ch] text-body text-encarte">

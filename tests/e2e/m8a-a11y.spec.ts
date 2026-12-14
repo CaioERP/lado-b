@@ -357,7 +357,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
 
         const openRoundRoute = `${groupHref!}/rodadas/5`;
         const { failure } = await auditRoute(page, openRoundRoute, vp.name);
-        await expect(page.getByTestId('blind-round-cards')).toBeVisible();
+        await expect(page.getByTestId('blind-round-progress')).toBeVisible();
 
         const failures = failure ? [failure] : [];
         expect(failures, formatFailures(failures)).toEqual([]);
@@ -402,7 +402,10 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toBeVisible();
       const sheetFailure = await runAxe(page, '/grupos (CreateGroupSheet open)', 'desktop');
-      expect(sheetFailure ? [sheetFailure] : [], formatFailures(sheetFailure ? [sheetFailure] : [])).toEqual([]);
+      expect(
+        sheetFailure ? [sheetFailure] : [],
+        formatFailures(sheetFailure ? [sheetFailure] : []),
+      ).toEqual([]);
 
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
@@ -415,7 +418,11 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       await expect(commentsBtn).toBeVisible();
       await commentsBtn.click();
       await expect(page.getByTestId('review-comments-panel').first()).toBeVisible();
-      const commentsFailure = await runAxe(page, `${groupHref}/rodadas/1 (comments open)`, 'desktop');
+      const commentsFailure = await runAxe(
+        page,
+        `${groupHref}/rodadas/1 (comments open)`,
+        'desktop',
+      );
       expect(
         commentsFailure ? [commentsFailure] : [],
         formatFailures(commentsFailure ? [commentsFailure] : []),

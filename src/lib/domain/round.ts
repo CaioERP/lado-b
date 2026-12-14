@@ -7,8 +7,9 @@ export interface RoundTimestamps {
   closesAt: string | null;
 }
 
-export const REVEAL_TOTAL_BUDGET_MS = 600;
-export const REVEAL_CARD_DURATION_MS = 320;
+export const REVEAL_CARD_DURATION_MS = 400;
+export const REVEAL_CARD_STEP_MS = 380;
+export const REVEAL_FINALE_DELAY_MS = 350;
 export const POLEMICA_MIN_RATINGS = 3;
 export const POLEMICA_STDDEV_THRESHOLD = 1.8;
 
@@ -105,6 +106,28 @@ export function formatRoundProgressLabel(ratedCount: number, memberCount: number
 }
 
 /**
+ * Formats the round picker line in the header, switching to "Você escolheu"
+ * when the signed-in viewer is the picker.
+ */
+export function formatRoundPickerLabel(
+  pickerDisplayName: string,
+  isViewerPicker: boolean,
+  state: RoundState,
+): string {
+  if (state === 'awaiting_pick') {
+    return isViewerPicker ? 'Sua vez de escolher' : `Escolha com ${pickerDisplayName}`;
+  }
+  return isViewerPicker ? 'Você escolheu' : `Escolhido por ${pickerDisplayName}`;
+}
+
+/**
+ * Accessible status text for each member in the compact blind-round avatar strip.
+ */
+export function formatBlindMemberStatus(displayName: string, hasReviewed: boolean): string {
+  return hasReviewed ? `${displayName} já avaliou` : `${displayName} ainda não`;
+}
+
+/**
  * Hint shown while picking a round album: which other members already rated it
  * (their existing review counts for the round, so they won't need to rate again).
  */
@@ -128,14 +151,24 @@ export interface RevealTimingItem {
 }
 
 /**
- * Computes staggered flip timing for "virar o disco" so the entire sequence finishes
- * in ~600ms total regardless of member count. Under reduced motion, all delays and
- * durations collapse to 0ms.
+ * Orders reveal entries in ascending score order (lowest first, highest last),
+ * preserving input order on ties (stable sort).
+ */
+export function sortRevealEntriesAscending<T extends { score: number }>(
+  entries: readonly T[],
+): T[] {
+  return [...entries].sort((a, b) => a.score - b.score);
+}
+
+/**
+ * Computes deliberate staggered flip timings for "virar o disco" (400ms per card,
+ * 380ms between cards by default). Under reduced motion, all delays and durations
+ * collapse to 0ms.
  */
 export function computeRevealStagger(
   count: number,
   options?: {
-    totalMs?: number;
+    stepMs?: number;
     cardDurationMs?: number;
     reducedMotion?: boolean;
   },
@@ -153,24 +186,32 @@ export function computeRevealStagger(
     }));
   }
 
-  const totalMs = Math.max(100, Math.trunc(options?.totalMs ?? REVEAL_TOTAL_BUDGET_MS));
-  const durationMs = Math.min(
-    totalMs,
-    Math.max(100, Math.trunc(options?.cardDurationMs ?? REVEAL_CARD_DURATION_MS)),
-  );
-
-  if (safeCount === 1) {
-    return [{ index: 0, delayMs: 0, durationMs }];
-  }
-
-  const maxDelayMs = Math.max(0, totalMs - durationMs);
-  const stepMs = maxDelayMs / (safeCount - 1);
+  const stepMs = Math.max(0, Math.trunc(options?.stepMs ?? REVEAL_CARD_STEP_MS));
+  const durationMs = Math.max(100, Math.trunc(options?.cardDurationMs ?? REVEAL_CARD_DURATION_MS));
 
   return Array.from({ length: safeCount }, (_, index) => ({
     index,
-    delayMs: Math.round(index * stepMs),
+    delayMs: index * stepMs,
     durationMs,
   }));
+}
+
+/**
+ * Returns the elapsed milliseconds until the last card in `timings` finishes flipping.
+ */
+export function computeRevealTotalDurationMs(timings: readonly RevealTimingItem[]): number {
+  if (timings.length === 0) {
+    return 0;
+  }
+
+  let maxEndMs = 0;
+  for (const item of timings) {
+    const endMs = item.delayMs + item.durationMs;
+    if (endMs > maxEndMs) {
+      maxEndMs = endMs;
+    }
+  }
+  return maxEndMs;
 }
 
 export function getRevealStorageKey(viewerId: string, roundId: string): string {
@@ -184,4 +225,38 @@ export function isRoundControversial(ratingCount: number, stdDev: number | null)
     Number.isFinite(stdDev) &&
     stdDev >= POLEMICA_STDDEV_THRESHOLD
   );
+}
+
+/**
+ * Flags an individual score as strong disagreement when it departs from the group mean
+ * by at least the existing polêmica threshold (`POLEMICA_STDDEV_THRESHOLD` = 1.8) with
+ * at least `POLEMICA_MIN_RATINGS` (3) ratings.
+ */
+export function isScoreStrongDisagreement(
+  score: number,
+  mean: number | null,
+  ratingCount: number,
+): boolean {
+  if (
+    ratingCount < POLEMICA_MIN_RATINGS ||
+    mean === null ||
+    !Number.isFinite(mean) ||
+    !Number.isFinite(score)
+  ) {
+    return false;
+  }
+
+  return Math.abs(score - mean) + 1e-9 >= POLEMICA_STDDEV_THRESHOLD;
+}
+
+export function resolveRoundScoreTone(options: {
+  score: number;
+  mean: number | null;
+  ratingCount: number;
+  isViewer: boolean;
+}): 'mine' | 'other' | 'conflict' {
+  if (isScoreStrongDisagreement(options.score, options.mean, options.ratingCount)) {
+    return 'conflict';
+  }
+  return options.isViewer ? 'mine' : 'other';
 }

@@ -124,6 +124,17 @@
   }
 }
 
+@keyframes lado-b-finale-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .vinyl-flip-scene {
   perspective: 900px;
 }
@@ -134,9 +145,13 @@
   transform: rotateY(0deg);
 }
 
+.vinyl-flip-card--facedown {
+  transform: rotateY(180deg);
+}
+
 .vinyl-flip-card--animate {
   animation-name: lado-b-vinyl-flip;
-  animation-duration: var(--flip-duration, 320ms);
+  animation-duration: var(--flip-duration, 400ms);
   animation-delay: var(--flip-delay, 0ms);
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   animation-fill-mode: both;
@@ -151,6 +166,10 @@
   transform: rotateY(180deg);
 }
 
+.round-reveal-finale--enter {
+  animation: lado-b-finale-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -161,8 +180,15 @@
     scroll-behavior: auto !important;
   }
 
-  .vinyl-flip-card--animate {
+  .vinyl-flip-card--animate,
+  .vinyl-flip-card--facedown {
     animation: none !important;
     transform: rotateY(0deg) !important;
+  }
+
+  .round-reveal-finale--enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

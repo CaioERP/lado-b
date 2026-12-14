@@ -7,6 +7,8 @@ export interface GroupScoreBadgeProps {
   variant: 'prominent' | 'compact';
   /** Optional secondary label shown in the metadata row (e.g. "média do grupo"). */
   subtitle?: string;
+  /** Whether to show the inline "Polêmica" pill on the prominent variant (default true). */
+  showPolemicaBadge?: boolean;
   className?: string;
 }
 
@@ -19,6 +21,7 @@ export function GroupScoreBadge({
   groupScore,
   variant,
   subtitle,
+  showPolemicaBadge = true,
   className = '',
 }: GroupScoreBadgeProps) {
   const ariaLabel = formatGroupScoreAriaLabel(groupScore.score);
@@ -66,7 +69,7 @@ export function GroupScoreBadge({
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-body font-semibold text-papel">Nota do grupo</span>
-          {groupScore.isControversial ? (
+          {showPolemicaBadge && groupScore.isControversial ? (
             <span
               data-testid="group-score-polemica"
               className="inline-flex items-center rounded-pill border border-atrito/40 bg-vinil px-2.5 py-0.5 text-[0.75rem] font-semibold leading-none text-atrito"

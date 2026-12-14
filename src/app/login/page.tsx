@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PushSignedOutCleanup } from '@/components/app/push-signed-out-cleanup';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
 import { isDevLoginEnabled } from '@/lib/auth/dev-login';
@@ -44,6 +45,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+      <PushSignedOutCleanup />
       <div className="mx-auto w-full max-w-[440px]">
         <header className="mb-8">
           <Wordmark size="lg" />

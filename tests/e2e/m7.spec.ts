@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { scrollRevealIntoView } from './support/round-reveal';
 
 async function devLoginAs(page: Page, userName: 'Você' | 'Nina' | 'Theo' | 'Léo'): Promise<void> {
   await page.goto('/login');
@@ -16,7 +17,8 @@ async function getGroupHrefByName(page: Page, name: string): Promise<string> {
   return href!;
 }
 
-test.describe.serial('M7 retention: recommendations, awards, retrospectives, and shareable cards', () => {
+test.describe
+  .serial('M7 retention: recommendations, awards, retrospectives, and shareable cards', () => {
   test('home shows match recommendations and "Quero ouvir" adds to /fila (then cleans up)', async ({
     page,
   }) => {
@@ -48,7 +50,10 @@ test.describe.serial('M7 retention: recommendations, awards, retrospectives, and
       await expect(addedRow).toContainText(/Indicado por @/);
 
       // Remove it right away and verify it disappears cleanly.
-      await addedRow.first().getByRole('button', { name: /Remover/i }).click();
+      await addedRow
+        .first()
+        .getByRole('button', { name: /Remover/i })
+        .click();
       await expect(addedRow).toHaveCount(0);
       addedToQueue = false;
     } finally {
@@ -58,7 +63,10 @@ test.describe.serial('M7 retention: recommendations, awards, retrospectives, and
         const queueList = page.getByRole('list', { name: 'Sua fila para ouvir' });
         const addedRow = queueList.locator('> li').filter({ hasText: albumTitle });
         if ((await addedRow.count()) > 0) {
-          await addedRow.first().getByRole('button', { name: /Remover/i }).click();
+          await addedRow
+            .first()
+            .getByRole('button', { name: /Remover/i })
+            .click();
           await expect(addedRow).toHaveCount(0);
         }
       }
@@ -96,9 +104,7 @@ test.describe.serial('M7 retention: recommendations, awards, retrospectives, and
 
     // Weekly retro notification exists in /notificacoes and links to /retrospectiva?periodo=semana
     await page.goto('/notificacoes');
-    const weeklyLink = page
-      .getByRole('link', { name: /Sua retrospectiva da semana/i })
-      .first();
+    const weeklyLink = page.getByRole('link', { name: /Sua retrospectiva da semana/i }).first();
     await expect(weeklyLink).toBeVisible();
     await expect(weeklyLink).toHaveAttribute('href', '/retrospectiva?periodo=semana');
 
@@ -138,6 +144,7 @@ test.describe.serial('M7 retention: recommendations, awards, retrospectives, and
       const clubeId = clubeHref.split('/').pop()!;
 
       await ninaPage.goto(`${domingoHref}/rodadas/5`);
+      await scrollRevealIntoView(ninaPage);
       const ninaRound5Item = ninaPage
         .getByRole('list', { name: 'Avaliações da Rodada 5' })
         .locator('> li')
@@ -169,6 +176,7 @@ test.describe.serial('M7 retention: recommendations, awards, retrospectives, and
 
       // Find Você's own visible review ID on closed Round 1 (Clube Da Esquina)
       await page.goto(`${domingoHref}/rodadas/1`);
+      await scrollRevealIntoView(page);
       const voceRound1Item = page
         .getByRole('list', { name: 'Avaliações da Rodada 1' })
         .locator('> li')

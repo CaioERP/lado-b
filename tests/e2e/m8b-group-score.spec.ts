@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { scrollRevealIntoView } from './support/round-reveal';
 
 async function devLoginAs(page: Page, userName: 'Nina' | 'Léo' | 'Theo' | 'Você'): Promise<void> {
   await page.goto('/login');
@@ -75,6 +76,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
 
     // 3. Round reveal views: closed complete Round 1 (9.0), closed controversial Round 3 (6.3), open partial Round 5 (none)
     await page.goto(`${domingoHref}/rodadas/1`);
+    await scrollRevealIntoView(page);
     const r1Badge = page.getByTestId('group-score-badge');
     await expect(r1Badge).toBeVisible();
     await expect(r1Badge).toHaveAttribute('data-group-score', '9.0');
@@ -82,13 +84,17 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(r1Badge).toContainText('6 de 6 avaliaram');
 
     await page.goto(`${domingoHref}/rodadas/3`);
+    await scrollRevealIntoView(page);
     const r3Badge = page.getByTestId('group-score-badge');
     await expect(r3Badge).toBeVisible();
     await expect(r3Badge).toHaveAttribute('data-group-score', '6.3');
-    await expect(r3Badge.getByTestId('group-score-polemica')).toBeVisible();
+    // Round page keeps the full PolemicaBlock and omits the duplicate pill inside GroupScoreBadge (F26)
+    await expect(r3Badge.getByTestId('group-score-polemica')).toHaveCount(0);
+    await expect(page.getByTestId('round-polemica')).toBeVisible();
     await expect(r3Badge).toContainText('as notas variam ±1.9');
 
     await page.goto(`${domingoHref}/rodadas/5`);
+    await scrollRevealIntoView(page);
     await expect(page.getByTestId('round-reveal')).toBeVisible();
     await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
     await expect(page.getByText('4 de 6 avaliaram')).toBeVisible();
@@ -149,7 +155,8 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
 
     // Round 5 page: blind state must not contain Nota do grupo or any hidden average
     await page.goto(`${domingoHref}/rodadas/5`);
-    await expect(page.getByTestId('blind-round-cards')).toBeVisible();
+    await scrollRevealIntoView(page);
+    await expect(page.getByTestId('blind-round-progress')).toBeVisible();
     await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
     const blindRoundHtml = await page.content();
     expect(blindRoundHtml).not.toContain('data-testid="group-score-badge"');

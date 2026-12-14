@@ -114,13 +114,9 @@ export function PushSettingsSection({
       }
 
       try {
-        const existingRegistration =
-          (await navigator.serviceWorker.getRegistration('/')) ??
-          (await navigator.serviceWorker.register('/sw.js', {
-            scope: '/',
-            updateViaCache: 'none',
-          }));
-        const sub = await existingRegistration.pushManager.getSubscription();
+        // Only inspect: the service worker is registered when the user turns notifications on.
+        const existingRegistration = await navigator.serviceWorker.getRegistration('/');
+        const sub = (await existingRegistration?.pushManager.getSubscription()) ?? null;
         if (cancelled) {
           return;
         }
