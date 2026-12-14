@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
 import { isDevLoginEnabled } from '@/lib/auth/dev-login';
+import { isGoogleLoginEnabled } from '@/lib/auth/google-login';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { DevLoginPanel } from './dev-login-panel';
+import { EmailAuthForm } from './email-auth-form';
 import { GoogleLoginButton } from './google-login-button';
 
 export const metadata: Metadata = {
@@ -38,6 +40,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const noticeKey = firstParam(params.aviso);
   const noticeMessage = noticeKey ? NOTICE_MESSAGES[noticeKey] : undefined;
   const showDevLogin = isDevLoginEnabled();
+  const showGoogleLogin = isGoogleLoginEnabled();
 
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
@@ -71,7 +74,19 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </div>
           ) : null}
 
-          <GoogleLoginButton nextPath={nextPath} />
+          {showGoogleLogin ? (
+            <>
+              <GoogleLoginButton nextPath={nextPath} />
+
+              <div className="my-6 flex items-center gap-3">
+                <span aria-hidden="true" className="h-px flex-1 bg-linha" />
+                <span className="text-caption text-encarte">ou</span>
+                <span aria-hidden="true" className="h-px flex-1 bg-linha" />
+              </div>
+            </>
+          ) : null}
+
+          <EmailAuthForm nextPath={nextPath} primary={!showGoogleLogin} />
 
           {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
         </Surface>

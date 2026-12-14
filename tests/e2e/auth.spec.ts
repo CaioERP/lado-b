@@ -1,28 +1,22 @@
 import { expect, test } from '@playwright/test';
 
-test('login page renders Google sign-in button and handles disabled provider gracefully', async ({
+test('login page offers e-mail + password and hides Google while ENABLE_GOOGLE_LOGIN is off', async ({
   page,
 }) => {
   await page.goto('/login');
 
   await expect(page.getByText('Lado')).toBeVisible();
-  const googleButton = page.getByRole('button', { name: /entrar com google/i });
-  await expect(googleButton).toBeVisible();
-  await expect(googleButton).toBeEnabled();
-
-  await googleButton.click();
-
-  await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
-  await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    /google ainda não está ativado/i,
-  );
+  await expect(page.getByRole('button', { name: /entrar com google/i })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Entrar' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Criar conta' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
 });
 
 test('unauthenticated visit to home redirects to /login with next param', async ({ page }) => {
   await page.goto('/');
 
   await expect(page).toHaveURL(/\/login\?next=%2F$/);
-  await expect(page.getByRole('button', { name: /entrar com google/i })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Entrar' })).toBeVisible();
 });
 
 test('dev login as Nina authenticates against cloud Supabase and signout returns to /login', async ({
@@ -44,7 +38,7 @@ test('dev login as Nina authenticates against cloud Supabase and signout returns
   await page.getByRole('button', { name: 'Sair' }).click();
 
   await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
-  await expect(page.getByRole('button', { name: /entrar com google/i })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Entrar' })).toBeVisible();
 
   // After signout, visiting / must redirect to /login again
   await page.goto('/');

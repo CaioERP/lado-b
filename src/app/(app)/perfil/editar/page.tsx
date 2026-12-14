@@ -6,9 +6,11 @@ import {
   getProfileManualTopAlbumsCount,
   resolveFallbackDisplayName,
 } from '@/lib/data/profiles';
+import { hasEmailPasswordIdentity } from '@/lib/domain/auth';
 import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
 import { AccountDataSection } from './account-data-section';
 import { EditProfileForm } from './edit-profile-form';
+import { PasswordSettingsSection } from './password-settings-section';
 import { ProfileSettingsSection } from './profile-settings-section';
 
 export const dynamic = 'force-dynamic';
@@ -28,11 +30,15 @@ export default async function EditProfilePage() {
     redirect('/bem-vindo?next=/perfil/editar');
   }
 
-  const [displayName, manualTopAlbumsCount] = await Promise.all([
+  const [displayName, manualTopAlbumsCount, authUserResult] = await Promise.all([
     Promise.resolve(resolveFallbackDisplayName(session.user, session.profile)),
     getProfileManualTopAlbumsCount(session.supabase, session.user.id),
+    session.supabase.auth.getUser(),
   ]);
 
+  const authUser = authUserResult.data.user;
+  const hasPassword = hasEmailPasswordIdentity(authUser);
+  const accountEmail = authUser?.email ?? session.user.email ?? null;
   const topAlbumsMode = resolveTopAlbumsMode(session.profile?.top_albums_mode);
   const isPublic = session.profile?.is_public ?? true;
 
@@ -50,7 +56,7 @@ export default async function EditProfilePage() {
         <div>
           <h1 className="display-condensed text-headline text-papel">Editar perfil</h1>
           <p className="mt-1 text-caption text-encarte">
-            Atualize seu nome, @username, bio, foto, Top 4 e privacidade.
+            Atualize seu nome, @username, bio, foto, Top 4, privacidade e senha.
           </p>
         </div>
       </header>
@@ -70,6 +76,8 @@ export default async function EditProfilePage() {
         initialIsPublic={isPublic}
         manualTopAlbumsCount={manualTopAlbumsCount}
       />
+
+      <PasswordSettingsSection email={accountEmail} initialHasPassword={hasPassword} />
 
       <AccountDataSection username={username} />
     </div>
