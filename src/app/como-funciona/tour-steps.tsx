@@ -14,7 +14,7 @@ import {
   isLastTourStep,
   TOUR_STEPS,
 } from '@/lib/domain/tour';
-import { TourIllustration } from './tour-illustrations';
+import { TourIllustration } from '@/components/marketing/tour-illustrations';
 
 interface TourStepsProps {
   nextPath: string;

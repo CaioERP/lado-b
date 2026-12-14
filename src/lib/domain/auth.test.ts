@@ -4,6 +4,7 @@ import {
   hasEmailPasswordIdentity,
   isRateLimitAuthError,
   mapSupabaseAuthError,
+  parseLoginMode,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   validateCurrentPassword,
@@ -218,5 +219,21 @@ describe('hasEmailPasswordIdentity', () => {
     ).toBe(false);
     expect(hasEmailPasswordIdentity(null)).toBe(false);
     expect(hasEmailPasswordIdentity({})).toBe(false);
+  });
+});
+
+describe('parseLoginMode', () => {
+  it('returns signup only for "criar" (case-insensitive and trimmed)', () => {
+    expect(parseLoginMode('criar')).toBe('signup');
+    expect(parseLoginMode('  CRIAR  ')).toBe('signup');
+  });
+
+  it('defaults to signin for missing or unrecognized values', () => {
+    expect(parseLoginMode(undefined)).toBe('signin');
+    expect(parseLoginMode(null)).toBe('signin');
+    expect(parseLoginMode('')).toBe('signin');
+    expect(parseLoginMode('entrar')).toBe('signin');
+    expect(parseLoginMode('signup')).toBe('signin');
+    expect(parseLoginMode('criar-conta')).toBe('signin');
   });
 });

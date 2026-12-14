@@ -8,12 +8,16 @@ import {
   signUpWithEmailAction,
   type EmailAuthActionState,
 } from '@/lib/actions/auth';
-import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/domain/auth';
-
-type AuthMode = 'signin' | 'signup';
+import {
+  EMAIL_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type AuthMode,
+} from '@/lib/domain/auth';
 
 interface EmailAuthFormProps {
   nextPath: string;
+  initialMode?: AuthMode;
   /** Primary styling when e-mail is the main login method (Google disabled). */
   primary?: boolean;
 }
@@ -136,8 +140,12 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
   );
 }
 
-export function EmailAuthForm({ nextPath, primary = false }: EmailAuthFormProps) {
-  const [mode, setMode] = useState<AuthMode>('signin');
+export function EmailAuthForm({
+  nextPath,
+  initialMode = 'signin',
+  primary = false,
+}: EmailAuthFormProps) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
 
   const signInTabRef = useRef<HTMLButtonElement>(null);

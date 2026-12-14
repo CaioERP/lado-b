@@ -4,6 +4,19 @@ export const EMAIL_MAX_LENGTH = 254;
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 72;
 
+export type AuthMode = 'signin' | 'signup';
+
+/**
+ * Parses the `/login?modo=...` query parameter into an `AuthMode`.
+ * Only `'criar'` opens the sign-up tab; any other value defaults to `'signin'`.
+ */
+export function parseLoginMode(raw: string | null | undefined): AuthMode {
+  if (typeof raw !== 'string') {
+    return 'signin';
+  }
+  return raw.trim().toLowerCase() === 'criar' ? 'signup' : 'signin';
+}
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export const AUTH_ERROR_MESSAGES = {

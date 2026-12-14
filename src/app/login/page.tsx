@@ -6,6 +6,7 @@ import { Wordmark } from '@/components/ui/wordmark';
 import { isDevLoginEnabled } from '@/lib/auth/dev-login';
 import { isGoogleLoginEnabled } from '@/lib/auth/google-login';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import { parseLoginMode } from '@/lib/domain/auth';
 import { DevLoginPanel } from './dev-login-panel';
 import { EmailAuthForm } from './email-auth-form';
 import { GoogleLoginButton } from './google-login-button';
@@ -36,6 +37,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const nextPath = sanitizeNextPath(firstParam(params.next));
+  const initialMode = parseLoginMode(firstParam(params.modo));
   const errorKey = firstParam(params.error);
   const errorMessage = errorKey ? ERROR_MESSAGES[errorKey] : undefined;
   const noticeKey = firstParam(params.aviso);
@@ -88,12 +90,18 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </>
           ) : null}
 
-          <EmailAuthForm nextPath={nextPath} primary={!showGoogleLogin} />
+          <EmailAuthForm nextPath={nextPath} initialMode={initialMode} primary={!showGoogleLogin} />
 
           {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
         </Surface>
 
-        <footer className="mt-6 text-center">
+        <footer className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
+          <Link
+            href="/conheca"
+            className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
+          >
+            Conheça o Lado B
+          </Link>
           <Link
             href="/privacidade"
             className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"

@@ -312,6 +312,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
 
       try {
         const routes = [
+          '/',
           '/login',
           '/u/nina',
           '/u/nina/seguidores',
