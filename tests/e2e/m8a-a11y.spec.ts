@@ -359,7 +359,16 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
         const { failure } = await auditRoute(page, openRoundRoute, vp.name);
         await expect(page.getByTestId('blind-round-progress')).toBeVisible();
 
-        const failures = failure ? [failure] : [];
+        // Also audit the in-place round rating sheet (F8)
+        await page.getByRole('button', { name: 'Avaliar', exact: true }).click();
+        await expect(page.locator('dialog[open]')).toBeVisible();
+        const sheetFailure = await runAxe(page, `${openRoundRoute} (rating sheet open)`, vp.name);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('dialog[open]')).toBeHidden();
+
+        const failures = [failure, sheetFailure].filter(
+          (item): item is RouteViolationSummary => item !== null,
+        );
         expect(failures, formatFailures(failures)).toEqual([]);
       } finally {
         await context.close();
@@ -428,21 +437,24 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
         formatFailures(commentsFailure ? [commentsFailure] : []),
       ).toEqual([]);
 
-      // 5. Album page: ReviewComposer in edit mode (slider keyboard control + axe) and per-track select focus
+      // 5. Album page: ReviewComposer in edit mode (radiogroup keyboard control + axe) and per-track chips focus
       await page.goto(albumHref);
       const editBtn = page.getByRole('button', { name: 'Editar avaliação' });
-      const slider = page.getByRole('slider', { name: 'Nota de 0 a 10' });
-      await expect(editBtn.or(slider)).toBeVisible();
+      const scoreGroup = page.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
+      await expect(editBtn.or(scoreGroup)).toBeVisible();
       if (await editBtn.isVisible()) {
         await editBtn.click();
       }
-      await expect(slider).toBeVisible();
-      const initialVal = Number(await slider.inputValue());
-      await slider.focus();
-      await expect(slider).toBeFocused();
-      await page.keyboard.press(initialVal >= 10 ? 'ArrowLeft' : 'ArrowRight');
-      const updatedVal = Number(await slider.inputValue());
-      expect(updatedVal).not.toBe(initialVal);
+      await expect(scoreGroup).toBeVisible();
+      const checkedRadio = scoreGroup.locator('[role="radio"][aria-checked="true"]');
+      const initialLabel = await checkedRadio.getAttribute('aria-label');
+      await checkedRadio.focus();
+      await expect(checkedRadio).toBeFocused();
+      await page.keyboard.press(initialLabel === 'Nota 10' ? 'ArrowLeft' : 'ArrowRight');
+      const updatedLabel = await scoreGroup
+        .locator('[role="radio"][aria-checked="true"]')
+        .getAttribute('aria-label');
+      expect(updatedLabel).not.toBe(initialLabel);
 
       const composerFailure = await runAxe(page, `${albumHref} (composer edit mode)`, 'desktop');
       expect(
@@ -450,11 +462,25 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
         formatFailures(composerFailure ? [composerFailure] : []),
       ).toEqual([]);
 
-      // Verify per-track rating select receives keyboard focus with visible outline
-      const firstTrackSelect = page.locator('section ol li[data-track-id] select').first();
-      await expect(firstTrackSelect).toBeVisible();
-      await firstTrackSelect.focus();
-      await expect(firstTrackSelect).toBeFocused();
+      // Verify per-track rating trigger & expanded chip picker pass axe and keyboard focus
+      const firstTrackTrigger = page
+        .locator('section ol li[data-track-id] button[data-testid^="track-rate-trigger-"]')
+        .first();
+      await expect(firstTrackTrigger).toBeVisible();
+      await firstTrackTrigger.focus();
+      await expect(firstTrackTrigger).toBeFocused();
+      await page.keyboard.press('Enter');
+      const trackPickerFailure = await runAxe(
+        page,
+        `${albumHref} (track picker expanded)`,
+        'desktop',
+      );
+      expect(
+        trackPickerFailure ? [trackPickerFailure] : [],
+        formatFailures(trackPickerFailure ? [trackPickerFailure] : []),
+      ).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(firstTrackTrigger).toBeFocused();
     } finally {
       await context.close();
     }

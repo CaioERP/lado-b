@@ -92,29 +92,42 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       expect(blindHtml).not.toContain('Samba-rock com energia solar');
       expect(blindHtml).not.toContain('data-testid="round-reveal"');
 
-      // Click "Avaliar" to go to Acabou Chorare album page
-      await page.getByRole('link', { name: 'Avaliar', exact: true }).click();
-      await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+      // F8: Clicking "Avaliar" on the open round opens an accessible rating Sheet in-place;
+      // Esc closes it, and publishing reloads directly into the reveal.
+      const rateBtn = page.getByRole('button', { name: 'Avaliar', exact: true });
+      await expect(rateBtn).toBeVisible();
+      await rateBtn.click();
 
-      // Publish Você's rating (8.5)
-      await page.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
-      await page.getByRole('button', { name: 'Publicar nota' }).click();
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+      await expect(
+        ratingDialog.getByRole('heading', { name: /Avaliar Acabou Chorare/i }),
+      ).toBeVisible();
+      await expect(ratingDialog.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
+
+      // Esc closes the sheet cleanly
+      await page.keyboard.press('Escape');
+      await expect(ratingDialog).toBeHidden();
+
+      // Open again and publish Você's rating (8.5) directly from the round sheet
+      await rateBtn.click();
+      await expect(ratingDialog).toBeVisible();
+      await ratingDialog
+        .getByRole('radiogroup', { name: 'Nota de 0 a 10' })
+        .getByRole('radio', { name: 'Nota 8', exact: true })
+        .click();
+      await ratingDialog.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(ratingDialog.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
+      await ratingDialog.getByRole('button', { name: 'Publicar nota' }).click();
       publishedReview = true;
 
-      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-      await expect(reviewRegion.getByRole('status')).toContainText('Nota publicada');
-
-      // CTA offers direct link to the round reveal
-      const revealLink = reviewRegion.getByRole('link', { name: 'Ver as notas da rodada' });
-      await expect(revealLink).toBeVisible();
-      await revealLink.click();
-
+      await expect(ratingDialog).toBeHidden();
       await expect(page).toHaveURL(new RegExp(`${groupHref}/rodadas/5$`));
-      await scrollRevealIntoView(page);
 
       // First view plays THE REVEAL ("virar o disco") in ascending score order
       const revealSection = page.getByTestId('round-reveal');
       await expect(revealSection).toBeVisible();
+      await scrollRevealIntoView(page);
       // The server renders 'static'; 'animating' appears after hydration + IntersectionObserver.
       await expect(revealSection).toHaveAttribute('data-reveal-mode', 'animating', {
         timeout: 15_000,
@@ -151,10 +164,62 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await expect(page.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
       await expect(page.getByTestId('round-reveal-cards')).toHaveCount(0);
       await expect(page.getByTestId('round-reviews-list')).toBeVisible();
+
+      // F32: ?avaliar=1 is ignored when the viewer has already rated the open round
+      await page.goto(`${groupHref}/rodadas/5?avaliar=1`);
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
+      await expect(page.getByTestId('round-reveal')).toBeVisible();
     } finally {
       if (publishedReview && groupHref) {
         // Not swallowed: a failed cleanup must fail the run instead of silently
         // leaving the shared demo round at "5 de 6".
+        await removeOwnRoundReview(page, groupHref);
+      }
+    }
+  });
+
+  test('F6: album page shows open-round banner at top of composer and redirects straight to round reveal on publish', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Você');
+
+    let groupHref: string | null = null;
+    let publishedReview = false;
+
+    try {
+      groupHref = await openDomingoDeDisco(page);
+      const albumUrl = await removeOwnRoundReview(page, groupHref);
+
+      await page.goto(albumUrl);
+      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
+      const banner = reviewRegion.getByTestId('composer-open-round-banner');
+      await expect(banner).toBeVisible();
+      await expect(banner).toContainText(
+        'Conta para a Rodada 5 em Domingo de Disco. Ao publicar, as notas dos amigos viram.',
+      );
+
+      // Banner sits above the score picker inside the composer
+      const bannerBox = await banner.boundingBox();
+      const scoreGroupBox = await reviewRegion
+        .getByRole('radiogroup', { name: 'Nota de 0 a 10' })
+        .boundingBox();
+      expect(bannerBox).not.toBeNull();
+      expect(scoreGroupBox).not.toBeNull();
+      expect(bannerBox!.y).toBeLessThan(scoreGroupBox!.y);
+
+      // Publish redirects directly to Round 5 reveal
+      await reviewRegion
+        .getByRole('radiogroup', { name: 'Nota de 0 a 10' })
+        .getByRole('radio', { name: 'Nota 9', exact: true })
+        .click();
+      await reviewRegion.getByRole('button', { name: 'Publicar nota' }).click();
+      publishedReview = true;
+
+      await expect(page).toHaveURL(new RegExp(`${groupHref}/rodadas/5$`));
+      await scrollRevealIntoView(page);
+      await expect(page.getByTestId('round-reveal')).toBeVisible();
+    } finally {
+      if (publishedReview && groupHref) {
         await removeOwnRoundReview(page, groupHref);
       }
     }
