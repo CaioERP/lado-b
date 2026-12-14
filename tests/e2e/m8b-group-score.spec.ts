@@ -25,7 +25,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
     // 1. Group page — Álbuns tab
-    await page.goto(domingoHref);
+    await page.goto(`${domingoHref}?aba=albuns`);
     const albumsList = page.getByRole('list', { name: 'Discos do grupo' });
     await expect(albumsList).toBeVisible();
 
@@ -91,7 +91,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     // Round page keeps the full PolemicaBlock and omits the duplicate pill inside GroupScoreBadge (F26)
     await expect(r3Badge.getByTestId('group-score-polemica')).toHaveCount(0);
     await expect(page.getByTestId('round-polemica')).toBeVisible();
-    await expect(r3Badge).toContainText('as notas variam ±1.9');
+    await expect(r3Badge).toContainText('grupo dividido');
 
     await page.goto(`${domingoHref}/rodadas/5`);
     await scrollRevealIntoView(page);
@@ -101,7 +101,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(page.getByText('Faltam 2 membros para a nota do grupo')).toBeVisible();
 
     // 4. Album page group comparison — Blonde switches between Domingo de Disco (8.2) and Clube do vinil (8.8)
-    await page.goto(domingoHref);
+    await page.goto(`${domingoHref}?aba=albuns`);
     await page
       .getByRole('list', { name: 'Discos do grupo' })
       .getByRole('link', { name: /Blonde/i })
@@ -123,7 +123,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(clubeBlondeBadge).toContainText('3 de 3 avaliaram');
 
     // 5. Album page for incomplete album (Kind Of Blue: 5/6 in Domingo de Disco) hides Nota do grupo
-    await page.goto(domingoHref);
+    await page.goto(`${domingoHref}?aba=albuns`);
     await page
       .getByRole('list', { name: 'Discos do grupo' })
       .getByRole('link', { name: /Kind Of Blue/i })
@@ -143,7 +143,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
     // Group page album list: Acabou Chorare shows hidden notice and zero group score badge
-    await page.goto(domingoHref);
+    await page.goto(`${domingoHref}?aba=albuns`);
     const acabRow = page
       .getByRole('list', { name: 'Discos do grupo' })
       .locator('> li')
@@ -197,7 +197,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
 
       // Add Kind Of Blue (Nina = 8.5, Theo = 10.0, Você = unrated) to the temporary group
       const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
-      await page.goto(domingoHref);
+      await page.goto(`${domingoHref}?aba=albuns`);
       await page
         .getByRole('list', { name: 'Discos do grupo' })
         .getByRole('link', { name: /Kind Of Blue/i })
@@ -215,7 +215,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await expect(tempGroupRow.getByText('Já está no grupo')).toBeVisible();
 
       // 1-member group: NO Nota do grupo badge yet
-      await page.goto(`/grupos/${createdGroupId}`);
+      await page.goto(`/grupos/${createdGroupId}?aba=albuns`);
       await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
 
       // Create an invite link
@@ -236,6 +236,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await theoPage.goto(invitePath!);
       await theoPage.getByRole('button', { name: 'Entrar no grupo' }).click();
       await expect(theoPage).toHaveURL(new RegExp(`/grupos/${createdGroupId}$`));
+      await theoPage.goto(`/grupos/${createdGroupId}?aba=albuns`);
 
       const groupBadgeAfterTheo = theoPage.getByTestId('group-score-badge');
       await expect(groupBadgeAfterTheo).toBeVisible();
@@ -252,6 +253,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await vocePage.goto(invitePath!);
       await vocePage.getByRole('button', { name: 'Entrar no grupo' }).click();
       await expect(vocePage).toHaveURL(new RegExp(`/grupos/${createdGroupId}$`));
+      await vocePage.goto(`/grupos/${createdGroupId}?aba=albuns`);
       await expect(vocePage.getByTestId('group-score-badge')).toHaveCount(0);
 
       await page.goto(`${kindOfBlueUrl}?grupo=${createdGroupId}`);
@@ -265,7 +267,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await vocePage.locator('dialog[open]').getByRole('button', { name: 'Sair do grupo' }).click();
       await expect(vocePage).toHaveURL(/\/grupos$/);
 
-      await page.goto(`/grupos/${createdGroupId}`);
+      await page.goto(`/grupos/${createdGroupId}?aba=albuns`);
       const restoredBadge = page.getByTestId('group-score-badge');
       await expect(restoredBadge).toBeVisible();
       await expect(restoredBadge).toHaveAttribute('data-group-score', '9.3');

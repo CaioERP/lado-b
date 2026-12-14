@@ -20,6 +20,7 @@ import {
 import { isPublicProfilePath } from '@/lib/auth/public-routes';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
+import { getViewerActiveRounds } from '@/lib/data/rounds';
 import { getUnreadNotificationCount } from '@/lib/data/social';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
@@ -61,9 +62,10 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
-  const [session, unreadNotifications] = await Promise.all([
+  const [session, unreadNotifications, activeRounds] = await Promise.all([
     getCurrentSession(),
     getUnreadNotificationCount(identity.supabase, identity.user.id),
+    getViewerActiveRounds(identity.supabase, identity.user.id),
   ]);
   if (!session) {
     redirect('/login');
@@ -74,6 +76,9 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     redirect('/bem-vindo');
   }
 
+  const pendingRoundRatings = activeRounds.filter(
+    (round) => round.actionState === 'needs_rating',
+  ).length;
   const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
   const unreadSuffix = unreadNotifications === 1 ? 'não lida' : 'não lidas';
 
@@ -83,7 +88,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
   const isAdmin = isAdminUser(session.user.id);
 
   return (
-    <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1040px] lg:grid-cols-[200px_minmax(0,680px)] lg:gap-10 lg:px-6">
+    <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1080px] lg:grid-cols-[240px_minmax(0,680px)] lg:gap-10 lg:px-6">
       <ServiceWorkerRegistrar />
       <SkipLink />
 
@@ -109,12 +114,6 @@ export default async function AppShellLayout({ children }: { children: ReactNode
               </span>
             ) : null}
           </Link>
-
-          <form action="/auth/signout" method="post">
-            <Button type="submit" variant="secondary">
-              Sair
-            </Button>
-          </form>
         </div>
       </header>
 
@@ -124,10 +123,15 @@ export default async function AppShellLayout({ children }: { children: ReactNode
           <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
             <Wordmark size="sm" />
           </Link>
-          <AppNav username={username} variant="sidebar" unreadNotifications={unreadNotifications} />
+          <AppNav
+            username={username}
+            variant="sidebar"
+            unreadNotifications={unreadNotifications}
+            pendingRoundRatings={pendingRoundRatings}
+          />
         </div>
 
-        <div className="space-y-3 border-t border-linha pt-4">
+        <div className="space-y-2 border-t border-linha pt-4">
           <Link
             href={`/u/${username}`}
             className="flex min-h-11 items-center gap-2.5 rounded-control px-1.5 py-1 transition-colors hover:bg-capa"
@@ -139,27 +143,30 @@ export default async function AppShellLayout({ children }: { children: ReactNode
             </div>
           </Link>
 
-          <form action="/auth/signout" method="post">
-            <Button type="submit" variant="secondary" fullWidth>
-              Sair
-            </Button>
-          </form>
-
           <div className="flex flex-col">
             {isAdmin ? (
               <Link
                 href="/admin"
-                className="inline-flex min-h-11 items-center px-1 text-caption font-semibold text-encarte transition-colors hover:text-papel"
+                className="inline-flex min-h-11 items-center px-1.5 text-caption font-semibold text-encarte transition-colors hover:text-papel"
               >
                 Admin
               </Link>
             ) : null}
             <Link
               href="/privacidade"
-              className="inline-flex min-h-11 items-center px-1 text-caption text-encarte transition-colors hover:text-papel"
+              className="inline-flex min-h-11 items-center px-1.5 text-caption text-encarte transition-colors hover:text-papel"
             >
               Privacidade e termos
             </Link>
+            <form action="/auth/signout" method="post">
+              <Button
+                type="submit"
+                variant="ghost"
+                className="w-full justify-start px-1.5! text-caption! font-normal! text-encarte! hover:text-papel!"
+              >
+                Sair
+              </Button>
+            </form>
           </div>
         </div>
       </aside>
@@ -175,7 +182,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
       </main>
 
       {/* Mobile bottom navigation */}
-      <AppNav username={username} variant="bottom" />
+      <AppNav username={username} variant="bottom" pendingRoundRatings={pendingRoundRatings} />
     </div>
   );
 }

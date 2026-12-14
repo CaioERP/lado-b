@@ -30,10 +30,7 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       const groupNameInput = page.getByLabel('Nome do grupo');
       await expect(groupNameInput).toBeVisible();
       await groupNameInput.fill(groupName);
-      await page
-        .locator('dialog[open]')
-        .getByRole('button', { name: 'Criar grupo' })
-        .click();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Criar grupo' }).click();
 
       await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?criado=1$/);
       const match = page.url().match(/\/grupos\/([0-9a-f-]+)/);
@@ -43,7 +40,8 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await expect(page.getByRole('heading', { name: groupName })).toBeVisible();
       await expect(page.getByRole('main').getByRole('status')).toContainText('Grupo criado');
 
-      // Open settings -> Invites manager, create an invite link, and copy it
+      // Open Gerenciar menu -> Configurações -> Invites manager, create an invite link, and copy it
+      await page.getByRole('button', { name: 'Gerenciar' }).click();
       await page.getByRole('link', { name: 'Configurações' }).click();
       await expect(page).toHaveURL(new RegExp(`/grupos/${createdGroupId}/configuracoes$`));
 
@@ -51,8 +49,13 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await invitesSection.getByRole('button', { name: 'Criar link de convite' }).click();
       await expect(invitesSection.getByRole('status')).toContainText('Link de convite criado');
 
-      const inviteItem = page.getByRole('list', { name: 'Links de convite ativos' }).getByRole('listitem').first();
-      const invitePath = await inviteItem.locator('[data-invite-path]').getAttribute('data-invite-path');
+      const inviteItem = page
+        .getByRole('list', { name: 'Links de convite ativos' })
+        .getByRole('listitem')
+        .first();
+      const invitePath = await inviteItem
+        .locator('[data-invite-path]')
+        .getAttribute('data-invite-path');
       expect(invitePath).toMatch(/^\/convite\/.+/);
 
       await inviteItem.getByRole('button', { name: 'Copiar link' }).click();
@@ -70,7 +73,9 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
 
       // Dev login as Theo -> returns directly to /convite/...
       await theoPage.getByRole('button', { name: /Theo/i }).click();
-      await expect(theoPage).toHaveURL(new RegExp(`${invitePath!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      await expect(theoPage).toHaveURL(
+        new RegExp(`${invitePath!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+      );
 
       // Accept invite -> lands inside the group as a member
       await theoPage.getByRole('button', { name: 'Entrar no grupo' }).click();
@@ -82,10 +87,7 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await theoPage.getByRole('link', { name: 'Membros' }).click();
       await expect(theoPage.getByRole('list', { name: 'Lista de membros' })).toContainText('Theo');
       await theoPage.getByRole('button', { name: 'Sair do grupo' }).click();
-      await theoPage
-        .locator('dialog[open]')
-        .getByRole('button', { name: 'Sair do grupo' })
-        .click();
+      await theoPage.locator('dialog[open]').getByRole('button', { name: 'Sair do grupo' }).click();
 
       await expect(theoPage).toHaveURL(/\/grupos$/);
 
@@ -93,7 +95,10 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await page.goto(`/grupos/${createdGroupId}/configuracoes`);
       await page.getByRole('button', { name: 'Excluir grupo' }).click();
       await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(groupName);
-      await page.locator('dialog[open]').getByRole('button', { name: 'Confirmar exclusão' }).click();
+      await page
+        .locator('dialog[open]')
+        .getByRole('button', { name: 'Confirmar exclusão' })
+        .click();
       groupDeleted = true;
 
       await expect(page).toHaveURL(/\/grupos$/);
@@ -140,7 +145,10 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await page.goto('/buscar?q=Rumours+Fleetwood+Mac');
       const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
       await expect(resultsList).toBeVisible();
-      await resultsList.getByRole('link', { name: /Rumours/i }).first().click();
+      await resultsList
+        .getByRole('link', { name: /Rumours/i })
+        .first()
+        .click();
 
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       await expect(page.getByRole('heading', { name: /Rumours/i })).toBeVisible();
@@ -167,14 +175,16 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
     } finally {
       if (addedToDomingo && domingoGroupHref) {
         try {
-          await page.goto(domingoGroupHref);
+          await page.goto(`${domingoGroupHref}?aba=albuns`);
           const albumsList = page.getByRole('list', { name: 'Discos do grupo' });
           await expect(albumsList).toBeVisible({ timeout: 5000 });
-          const rumoursItem = albumsList
-            .getByRole('listitem')
-            .filter({ hasText: /Rumours/i });
+          const rumoursItem = albumsList.getByRole('listitem').filter({ hasText: /Rumours/i });
           if ((await rumoursItem.count()) > 0) {
-            await rumoursItem.first().getByRole('button', { name: 'Remover' }).click();
+            await page.getByRole('button', { name: 'Editar lista de discos do grupo' }).click();
+            await rumoursItem
+              .first()
+              .getByRole('button', { name: /Remover/i })
+              .click();
             await page
               .locator('dialog[open]')
               .getByRole('button', { name: 'Remover disco' })
@@ -208,7 +218,9 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       // instead of the HTTP status.
       await theoPage.goto(clubeHref!);
       await expect(theoPage.getByRole('heading', { name: 'Grupo não encontrado' })).toBeVisible();
-      await expect(theoPage.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
+      await expect(
+        theoPage.locator('meta[name="robots"][content*="noindex"]').first(),
+      ).toBeAttached();
       // Nothing about the private group leaks into the page.
       await expect(theoPage.getByText('Clube do vinil')).toHaveCount(0);
     } finally {

@@ -128,12 +128,16 @@ test.describe.serial('M8b e-mail + password login, onboarding, and password chan
     await expect(page).toHaveURL(/\/fila$/);
     await expect(page.getByRole('heading', { name: /Fila/i })).toBeVisible();
 
-    // 4. Sign out → returns to /login
-    await page.getByRole('button', { name: 'Sair' }).first().click();
+    // 4. Sign out via Perfil -> Editar perfil → returns to /login
+    await page.goto('/perfil/editar');
+    await page.getByTestId('edit-profile-signout').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
+    await page.waitForLoadState('networkidle');
 
     // 5. Attempting to sign up again with the same e-mail shows the existing-account message
-    await page.getByRole('tab', { name: 'Criar conta' }).click();
+    const signUpTabAfterSignout = page.getByRole('tab', { name: 'Criar conta' });
+    await signUpTabAfterSignout.click();
+    await expect(signUpTabAfterSignout).toHaveAttribute('aria-selected', 'true');
     await page.getByLabel('E-mail', { exact: true }).fill(testEmail);
     await page.getByLabel('Senha', { exact: true }).fill(initialPassword);
     await page.getByLabel('Confirmar senha', { exact: true }).fill(initialPassword);
@@ -179,8 +183,8 @@ test.describe.serial('M8b e-mail + password login, onboarding, and password chan
 
     await expect(passwordSection.getByText('Senha atualizada com sucesso.')).toBeVisible();
 
-    // 9. Sign out, confirm old password fails, and sign in with the updated password + safe `next`
-    await page.getByRole('button', { name: 'Sair' }).first().click();
+    // 9. Sign out from Editar perfil, confirm old password fails, and sign in with the updated password + safe `next`
+    await page.getByTestId('edit-profile-signout').click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
 
     await page.goto('/login?next=%2Fdescobrir');

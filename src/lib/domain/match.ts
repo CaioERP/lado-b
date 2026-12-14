@@ -1,3 +1,5 @@
+import { getSaoPauloDateParts } from '@/lib/domain/retention';
+import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
 
 export type MatchConfidence = 'preliminar' | 'confiavel' | 'solido';
@@ -71,14 +73,25 @@ export function formatMeanAbsDiff(value: number | null): string | null {
 }
 
 /**
- * Formats the group score standard deviation in pt-BR prose (e.g. "as notas variam ±1.2").
+ * Formats the group score standard deviation in human pt-BR prose:
+ * - < 1.0: "notas parecidas"
+ * - 1.0 .. < POLEMICA_STDDEV_THRESHOLD (1.8): "notas variadas"
+ * - >= POLEMICA_STDDEV_THRESHOLD (1.8): "grupo dividido"
  */
 export function formatStdDev(value: number | null): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) {
     return null;
   }
 
-  return `as notas variam ±${formatDecimal(value)}`;
+  if (value + 1e-9 >= POLEMICA_STDDEV_THRESHOLD) {
+    return 'grupo dividido';
+  }
+
+  if (value < 1.0) {
+    return 'notas parecidas';
+  }
+
+  return 'notas variadas';
 }
 
 export interface DotPlotInputPoint {
@@ -172,8 +185,7 @@ export function computeDotPlotLayout(
     }
   }
 
-  const meanPercent =
-    mean !== null && Number.isFinite(mean) ? scoreToAxisPercent(mean) : null;
+  const meanPercent = mean !== null && Number.isFinite(mean) ? scoreToAxisPercent(mean) : null;
 
   let summaryText: string;
   if (points.length === 0) {
@@ -252,4 +264,84 @@ export function decodeFeedCursor(raw: string | string[] | undefined): FeedCursor
   }
 
   return { createdAt: new Date(parsedDate).toISOString(), id };
+}
+
+export interface GroupableHomeFeedItem {
+  reviewId: string;
+  score: number;
+  createdAt: string;
+  album: { id: string };
+  group: { id: string } | null;
+}
+
+export type HomeFeedEntry<T extends GroupableHomeFeedItem> =
+  | {
+      kind: 'single';
+      key: string;
+      item: T;
+    }
+  | {
+      kind: 'group';
+      key: string;
+      dayKey: string;
+      latestCreatedAt: string;
+      items: T[];
+    };
+
+function getHomeFeedDayKey(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return 'unknown';
+  }
+  const { year, month, day } = getSaoPauloDateParts(date);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Groups home feed items sharing the same album + group + calendar day (America/Sao_Paulo),
+ * preserving first-seen chronological order and keeping singletons ungrouped.
+ * Operates strictly on already RLS-filtered feed items so nothing hidden is ever exposed.
+ */
+export function groupHomeFeedItems<T extends GroupableHomeFeedItem>(
+  items: readonly T[],
+): HomeFeedEntry<T>[] {
+  const buckets = new Map<string, { dayKey: string; items: T[] }>();
+  const order: string[] = [];
+
+  for (const item of items) {
+    const dayKey = getHomeFeedDayKey(item.createdAt);
+    const groupKey = item.group?.id ?? 'solo';
+    const bucketKey = `${item.album.id}|${groupKey}|${dayKey}`;
+
+    const existing = buckets.get(bucketKey);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      buckets.set(bucketKey, { dayKey, items: [item] });
+      order.push(bucketKey);
+    }
+  }
+
+  const entries: HomeFeedEntry<T>[] = [];
+  for (const key of order) {
+    const bucket = buckets.get(key)!;
+    if (bucket.items.length === 1) {
+      const only = bucket.items[0]!;
+      entries.push({
+        kind: 'single',
+        key: `${key}|${only.reviewId}`,
+        item: only,
+      });
+    } else {
+      entries.push({
+        kind: 'group',
+        key,
+        dayKey: bucket.dayKey,
+        latestCreatedAt: bucket.items[0]!.createdAt,
+        items: bucket.items,
+      });
+    }
+  }
+
+  return entries;
 }

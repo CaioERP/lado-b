@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/data/match';
@@ -126,6 +127,21 @@ export interface RoundPickContext {
   groupName: string;
   roundNumber: number;
   pickerDeadline: string;
+}
+
+export type ViewerActiveRoundActionState = 'needs_pick' | 'needs_rating' | 'already_rated';
+
+export interface ViewerActiveRoundCard {
+  roundId: string;
+  groupId: string;
+  groupName: string;
+  roundNumber: number;
+  actionState: ViewerActiveRoundActionState;
+  album: RoundAlbumSummary | null;
+  pickerDeadline: string;
+  closesAt: string | null;
+  ratedCount: number;
+  memberCount: number;
 }
 
 /**
@@ -689,3 +705,142 @@ export async function getRoundPickContext(
     pickerDeadline: data.picker_deadline,
   };
 }
+
+/**
+ * Loads active rounds across all groups the viewer belongs to for the Home round cards
+ * and the mobile "Grupos" navigation pending badge.
+ *
+ * Strictly blind-safe: queries only `rounds` metadata and boolean participation from
+ * `round_progress()` — never reads reviews or scores.
+ * Request-memoized via React `cache()` so `layout.tsx` and `page.tsx` share one load.
+ */
+export const getViewerActiveRounds = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    viewerId: string,
+  ): Promise<ViewerActiveRoundCard[]> => {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    const { data: rows, error } = await supabase
+      .from('rounds')
+      .select(
+        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, group:groups!rounds_group_id_fkey(id, name, rounds_enabled), album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+      )
+      .or(`closes_at.gt.${nowIso},album_id.is.null`)
+      .order('closes_at', { ascending: true, nullsFirst: true });
+
+    if (error || !rows || rows.length === 0) {
+      return [];
+    }
+
+    type Candidate = {
+      row: (typeof rows)[number];
+      state: 'open' | 'awaiting_pick';
+    };
+
+    const candidates: Candidate[] = [];
+    for (const row of rows) {
+      if (!row.group) {
+        continue;
+      }
+
+      const state = deriveRoundState(
+        {
+          albumId: row.album_id,
+          pickerDeadline: row.picker_deadline,
+          opensAt: row.opens_at,
+          closesAt: row.closes_at,
+        },
+        nowMs,
+      );
+
+      if (state === 'open' && row.album !== null) {
+        candidates.push({ row, state: 'open' });
+      } else if (
+        state === 'awaiting_pick' &&
+        row.picker_id === viewerId &&
+        !isPickerDeadlineExpired(row.picker_deadline, nowMs)
+      ) {
+        candidates.push({ row, state: 'awaiting_pick' });
+      }
+    }
+
+    if (candidates.length === 0) {
+      return [];
+    }
+
+    const progressLists = await Promise.all(
+      candidates.map((candidate) =>
+        candidate.state === 'open'
+          ? getRoundProgress(supabase, candidate.row.id)
+          : Promise.resolve<RoundProgressMember[]>([]),
+      ),
+    );
+
+    const cards: ViewerActiveRoundCard[] = [];
+    for (let i = 0; i < candidates.length; i += 1) {
+      const { row, state } = candidates[i]!;
+      const progress = progressLists[i] ?? [];
+      const group = row.group!;
+
+      if (state === 'awaiting_pick') {
+        cards.push({
+          roundId: row.id,
+          groupId: group.id,
+          groupName: group.name,
+          roundNumber: row.number,
+          actionState: 'needs_pick',
+          album: null,
+          pickerDeadline: row.picker_deadline,
+          closesAt: null,
+          ratedCount: 0,
+          memberCount: 0,
+        });
+        continue;
+      }
+
+      const ratedCount = progress.filter((m) => m.hasReviewed).length;
+      const viewerHasReviewed = progress.some((m) => m.userId === viewerId && m.hasReviewed);
+      const album = row.album!;
+
+      cards.push({
+        roundId: row.id,
+        groupId: group.id,
+        groupName: group.name,
+        roundNumber: row.number,
+        actionState: viewerHasReviewed ? 'already_rated' : 'needs_rating',
+        album: {
+          id: album.id,
+          title: album.title,
+          artist: album.artist,
+          year: resolveAlbumYear(album),
+          coverUrl: album.cover_url,
+        },
+        pickerDeadline: row.picker_deadline,
+        closesAt: row.closes_at,
+        ratedCount,
+        memberCount: progress.length,
+      });
+    }
+
+    const priority: Record<ViewerActiveRoundActionState, number> = {
+      needs_pick: 0,
+      needs_rating: 1,
+      already_rated: 2,
+    };
+
+    cards.sort((a, b) => {
+      if (priority[a.actionState] !== priority[b.actionState]) {
+        return priority[a.actionState] - priority[b.actionState];
+      }
+      const aDeadline = Date.parse(a.closesAt ?? a.pickerDeadline);
+      const bDeadline = Date.parse(b.closesAt ?? b.pickerDeadline);
+      return (
+        (Number.isFinite(aDeadline) ? aDeadline : 0) - (Number.isFinite(bDeadline) ? bDeadline : 0)
+      );
+    });
+
+    return cards;
+  },
+);

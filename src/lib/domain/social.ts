@@ -120,7 +120,7 @@ export function validateCommentBody(raw: string | null | undefined): CommentVali
 export function formatCommentCountLabel(count: number): string {
   const safe = Math.max(0, Math.trunc(count));
   if (safe === 0) {
-    return '0 comentários';
+    return 'Comentar';
   }
   return safe === 1 ? '1 comentário' : `${safe} comentários`;
 }

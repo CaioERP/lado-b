@@ -20,7 +20,7 @@ export default async function PrivacidadePage() {
       <SkipLink />
 
       <header className="border-b border-linha">
-        <div className="mx-auto flex max-w-[680px] items-center justify-between px-5 py-4">
+        <div className="mx-auto flex max-w-[70ch] items-center justify-between px-5 py-4">
           <Link href={backHref} className="inline-flex min-h-11 items-center" aria-label="Lado B">
             <Wordmark size="sm" />
           </Link>
@@ -36,7 +36,7 @@ export default async function PrivacidadePage() {
       <main
         id="conteudo-principal"
         tabIndex={-1}
-        className="mx-auto max-w-[680px] space-y-8 px-5 py-8 focus:outline-none sm:py-10"
+        className="mx-auto max-w-[70ch] space-y-8 px-5 py-8 focus:outline-none sm:py-10"
       >
         <Surface as="section" padding="sm" aria-label="Aviso de rascunho">
           <p className="text-caption font-semibold text-papel">Rascunho para revisão</p>

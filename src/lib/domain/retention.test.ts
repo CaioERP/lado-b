@@ -7,6 +7,7 @@ import {
   CARD_WIDTH,
   formatAwardMetric,
   formatRecommendationByline,
+  formatRecommendationLines,
   formatRetroPeriodLabel,
   getAwardMeta,
   getCardTitleFontSize,
@@ -129,9 +130,18 @@ describe('season awards labels, explanations, and metrics', () => {
 });
 
 describe('recommendations and shareable card layout helpers', () => {
-  it('formats recommendation bylines', () => {
+  it('formats recommendation bylines and two-line mobile reasons', () => {
     expect(formatRecommendationByline('Nina', 91.4, 9.5)).toBe('Nina · 91% de match · deu 9.5');
     expect(formatRecommendationByline('Theo', 78.6, 10)).toBe('Theo · 79% de match · deu 10');
+
+    expect(formatRecommendationLines('Nina', 91.4, 9.5)).toEqual({
+      whoLine: 'Nina (91% de match)',
+      scoreLine: 'Deu 9.5',
+    });
+    expect(formatRecommendationLines('Theo', 78.6, 10)).toEqual({
+      whoLine: 'Theo (79% de match)',
+      scoreLine: 'Deu 10',
+    });
   });
 
   it('provides 1080x1350 card dimensions and safe text/filename helpers', () => {

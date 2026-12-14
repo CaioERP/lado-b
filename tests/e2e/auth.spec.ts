@@ -35,7 +35,9 @@ test('dev login as Nina authenticates against cloud Supabase and signout returns
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sair' }).click();
+  // Sign out via Perfil -> Editar perfil (F15)
+  await page.goto('/perfil/editar');
+  await page.getByTestId('edit-profile-signout').click();
 
   await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
   await expect(page.getByRole('tab', { name: 'Entrar' })).toBeVisible();

@@ -423,7 +423,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       // 4. Expanded comments panel passes axe (including author links & textarea)
       const { groupHref, albumHref } = await discoverSeedRoutes(page);
       await page.goto(`${groupHref}/rodadas/1`);
-      const commentsBtn = page.getByRole('button', { name: /comentário/i }).first();
+      const commentsBtn = page.getByTestId('review-comments-toggle').first();
       await expect(commentsBtn).toBeVisible();
       await commentsBtn.click();
       await expect(page.getByTestId('review-comments-panel').first()).toBeVisible();

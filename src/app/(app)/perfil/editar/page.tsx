@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Button } from '@/components/ui/button';
 import {
   getCurrentSession,
   getProfileManualTopAlbumsCount,
@@ -91,6 +92,23 @@ export default async function EditProfilePage() {
       <PasswordSettingsSection email={accountEmail} initialHasPassword={hasPassword} />
 
       <AccountDataSection username={username} />
+
+      <section aria-labelledby="signout-heading" className="space-y-3 border-t border-linha pt-6">
+        <div className="space-y-1">
+          <h2 id="signout-heading" className="text-sub font-semibold text-papel">
+            Sessão
+          </h2>
+          <p className="max-w-[58ch] text-caption text-encarte">
+            Encerra sua sessão neste navegador. Você pode entrar novamente quando quiser.
+          </p>
+        </div>
+
+        <form action="/auth/signout" method="post">
+          <Button type="submit" variant="secondary" data-testid="edit-profile-signout">
+            Sair
+          </Button>
+        </form>
+      </section>
     </div>
   );
 }

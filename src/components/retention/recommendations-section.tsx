@@ -8,7 +8,7 @@ import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
 import type { MatchRecommendationItem } from '@/lib/data/retention';
-import { formatRecommendationByline } from '@/lib/domain/retention';
+import { formatRecommendationLines } from '@/lib/domain/retention';
 
 interface RecommendationsSectionProps {
   items: MatchRecommendationItem[];
@@ -101,7 +101,7 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
         {items.map((item) => {
           const isQueued = Boolean(queuedIds[item.albumId]);
           const isThisPending = isPending && pendingId === item.albumId;
-          const byline = formatRecommendationByline(
+          const { whoLine, scoreLine } = formatRecommendationLines(
             item.recommender.displayName,
             item.matchScore,
             item.recommenderScore,
@@ -114,7 +114,7 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
             >
               <Link
                 href={`/album/${item.albumId}`}
-                className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-0.5 transition-colors hover:text-agulha"
+                className="group flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-control py-0.5 transition-colors hover:text-agulha"
               >
                 <Cover
                   src={item.albumCoverUrl}
@@ -127,9 +127,10 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
                     {item.albumTitle}
                   </p>
                   <p className="truncate text-caption text-encarte">{item.albumArtist}</p>
-                  <p className="mt-0.5 truncate text-caption font-semibold tabular-nums text-contraponto">
-                    {byline}
+                  <p className="mt-0.5 text-caption font-semibold tabular-nums text-contraponto">
+                    {whoLine}
                   </p>
+                  <p className="text-caption tabular-nums text-papel/85">{scoreLine}</p>
                 </div>
               </Link>
 
@@ -140,9 +141,7 @@ export function RecommendationsSection({ items, variant }: RecommendationsSectio
                 loading={isThisPending}
                 onClick={() => handleAddToQueue(item)}
                 aria-label={
-                  isQueued
-                    ? `${item.albumTitle} já está na fila`
-                    : `Quero ouvir ${item.albumTitle}`
+                  isQueued ? `${item.albumTitle} já está na fila` : `Quero ouvir ${item.albumTitle}`
                 }
                 className="shrink-0"
               >

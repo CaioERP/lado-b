@@ -6,12 +6,18 @@ import { useState, useTransition } from 'react';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
+import { EditListToggleButton, RemoveItemButton } from '@/components/ui/list-edit-controls';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Sheet } from '@/components/ui/sheet';
 import { removeAlbumFromGroupAction } from '@/lib/actions/group';
 import type { GroupAlbumItem } from '@/lib/data/groups';
-import { canRemoveGroupAlbum, formatRatedProgress, type GroupRole } from '@/lib/domain/group';
+import {
+  canRemoveGroupAlbum,
+  formatGroupAlbumCount,
+  formatRatedProgress,
+  type GroupRole,
+} from '@/lib/domain/group';
 
 interface GroupAlbumsListProps {
   groupId: string;
@@ -32,10 +38,15 @@ export function GroupAlbumsList({
 }: GroupAlbumsListProps) {
   const router = useRouter();
   const [albums, setAlbums] = useState(initialAlbums);
+  const [editing, setEditing] = useState(false);
   const [albumToRemove, setAlbumToRemove] = useState<GroupAlbumItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const hasAnyRemovable = albums.some((album) =>
+    canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId),
+  );
 
   function handleConfirmRemove() {
     if (!albumToRemove) {
@@ -53,7 +64,13 @@ export function GroupAlbumsList({
         return;
       }
 
-      setAlbums((prev) => prev.filter((item) => item.albumId !== target.albumId));
+      setAlbums((prev) => {
+        const next = prev.filter((item) => item.albumId !== target.albumId);
+        if (next.length === 0) {
+          setEditing(false);
+        }
+        return next;
+      });
       setAlbumToRemove(null);
       setNotice(`"${target.title}" removido do grupo`);
       router.refresh();
@@ -78,6 +95,23 @@ export function GroupAlbumsList({
 
   return (
     <section aria-label="Álbuns do grupo" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-caption tabular-nums text-encarte">
+          {formatGroupAlbumCount(albums.length)}
+        </p>
+        {hasAnyRemovable ? (
+          <EditListToggleButton
+            editing={editing}
+            onToggle={() => {
+              setError(null);
+              setEditing((prev) => !prev);
+            }}
+            editAriaLabel="Editar lista de discos do grupo"
+            doneAriaLabel="Concluir edição dos discos do grupo"
+          />
+        ) : null}
+      </div>
+
       {notice ? (
         <p role="status" aria-live="polite" className="text-caption text-agulha">
           {notice}
@@ -160,18 +194,15 @@ export function GroupAlbumsList({
                 </p>
               ) : null}
 
-              {canRemove ? (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
+              {editing && canRemove ? (
+                <div className="flex justify-end pt-1">
+                  <RemoveItemButton
+                    ariaLabel={`Remover ${album.title} do grupo`}
                     onClick={() => {
                       setError(null);
                       setAlbumToRemove(album);
                     }}
-                    className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 text-caption text-encarte transition-colors hover:bg-capa hover:text-atrito"
-                  >
-                    Remover
-                  </button>
+                  />
                 </div>
               ) : null}
             </li>

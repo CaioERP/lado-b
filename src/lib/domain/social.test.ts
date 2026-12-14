@@ -58,7 +58,7 @@ describe('comment validation and formatting', () => {
   });
 
   it('formats comment counts and polêmica spread', () => {
-    expect(formatCommentCountLabel(0)).toBe('0 comentários');
+    expect(formatCommentCountLabel(0)).toBe('Comentar');
     expect(formatCommentCountLabel(1)).toBe('1 comentário');
     expect(formatCommentCountLabel(4)).toBe('4 comentários');
 

@@ -159,6 +159,12 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
                         ) : null}
                       </div>
 
+                      {item.wildcard ? (
+                        <p className="text-caption text-contraponto/90">
+                          Sugestão mais ousada, fora do seu radar habitual
+                        </p>
+                      ) : null}
+
                       <p className="truncate text-caption text-encarte">
                         {c.artistName}
                         {c.year ? (
