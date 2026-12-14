@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Surface } from '@/components/ui/surface';
 import {
   clampTourStep,
-  formatTourStepAriaLabel,
   formatTourStepIndicator,
   getNextTourStep,
   getPreviousTourStep,
@@ -30,7 +29,6 @@ export function TourSteps({ nextPath }: TourStepsProps) {
   const isFirst = isFirstTourStep(stepIndex);
   const isLast = isLastTourStep(stepIndex);
   const stepIndicator = formatTourStepIndicator(stepIndex);
-  const stepAriaLabel = formatTourStepAriaLabel(stepIndex);
 
   useEffect(() => {
     if (!hasNavigatedRef.current) {
@@ -92,16 +90,9 @@ export function TourSteps({ nextPath }: TourStepsProps) {
 
   return (
     <Surface as="section" padding="lg" aria-labelledby="tour-step-heading" className="space-y-6">
-      <p className="sr-only" aria-live="polite" aria-atomic="true">
-        {stepAriaLabel}: {currentStep.title}
-      </p>
-
-      {/* Step progress: count + clickable dots */}
-      <div
-        role="group"
-        aria-label={stepAriaLabel}
-        className="flex items-center justify-between gap-2"
-      >
+      {/* Step progress: count + clickable dots. Changing step moves focus to the heading, which
+          is what screen readers announce, so there is no separate live region. */}
+      <div className="flex items-center justify-between gap-2">
         <p className="text-caption font-semibold tabular-nums text-encarte">
           <span className="sr-only">Passo </span>
           {stepIndicator}
