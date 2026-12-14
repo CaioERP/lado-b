@@ -120,10 +120,14 @@ test.describe.serial('M8b e-mail + password login, onboarding, and password chan
     await expect(page).toHaveURL(/\/bem-vindo\?next=%2Ffila$/);
     await expect(page.getByRole('heading', { name: 'Escolha seu @username' })).toBeVisible();
 
-    // Complete onboarding by choosing a unique @username → lands on /fila (honoring `next`)
+    // Complete onboarding by choosing a unique @username → shows first-time tour preserving `next`
     const usernameInput = page.getByLabel('Seu @username');
     await usernameInput.fill(testUsername);
     await page.getByRole('button', { name: 'Continuar' }).click();
+
+    await expect(page).toHaveURL(/\/como-funciona\?next=%2Ffila$/);
+    await expect(page.getByRole('heading', { name: 'Como funciona o Lado B' })).toBeVisible();
+    await page.getByRole('link', { name: 'Pular' }).click();
 
     await expect(page).toHaveURL(/\/fila$/);
     await expect(page.getByRole('heading', { name: /Fila/i })).toBeVisible();
