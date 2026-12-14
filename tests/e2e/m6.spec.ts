@@ -57,18 +57,26 @@ test.describe
       const rafaReviewItem = reviewsList.locator('> li').filter({ hasText: '@rafa' });
       await expect(rafaReviewItem).toBeVisible();
 
-      // Toggle a fresh reaction (Risada) on Rafa's review.
-      const risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
-      if ((await risadaBtn.getAttribute('aria-pressed')) === 'true') {
+      // Toggle a fresh reaction (Risada) on Rafa's review via the "Reagir" picker (F13).
+      let risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
+      if (
+        (await risadaBtn.count()) > 0 &&
+        (await risadaBtn.getAttribute('aria-pressed')) === 'true'
+      ) {
         await risadaBtn.click();
-        await expect(risadaBtn).toHaveAttribute('aria-pressed', 'false');
+        await expect(risadaBtn).toHaveCount(0);
       }
-      await risadaBtn.click();
+      await rafaReviewItem.getByRole('button', { name: 'Reagir' }).click();
+      await rafaReviewItem
+        .getByTestId('reaction-picker')
+        .getByRole('button', { name: /^Risada/ })
+        .click();
       reactedRisada = true;
+      risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
       await expect(risadaBtn).toHaveAttribute('aria-pressed', 'true');
 
       // Expand comments and post a new comment on Rafa's review.
-      const commentsToggle = rafaReviewItem.getByRole('button', { name: /comentário/i });
+      const commentsToggle = rafaReviewItem.getByTestId('review-comments-toggle');
       await commentsToggle.click();
       await expect(rafaReviewItem.getByTestId('review-comments-panel')).toBeVisible();
 
@@ -105,7 +113,7 @@ test.describe
         .getByRole('list', { name: 'Avaliações da Rodada 2' })
         .locator('> li')
         .filter({ hasText: '@rafa' });
-      await rafaOnRoundItem.getByRole('button', { name: /comentário/i }).click();
+      await rafaOnRoundItem.getByTestId('review-comments-toggle').click();
       await expect(rafaOnRoundItem.getByText(commentBody)).toBeVisible();
 
       // Clean up Rafa's unread notifications from this test run.
@@ -128,7 +136,7 @@ test.describe
           .filter({ hasText: '@rafa' });
 
         if (postedComment) {
-          const toggle = rafaReviewItem.getByRole('button', { name: /comentário/i });
+          const toggle = rafaReviewItem.getByTestId('review-comments-toggle');
           if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
             await toggle.click();
           }
@@ -151,9 +159,12 @@ test.describe
 
         if (reactedRisada) {
           const risadaBtn = rafaReviewItem.getByRole('button', { name: /^Risada/ });
-          if ((await risadaBtn.getAttribute('aria-pressed')) === 'true') {
+          if (
+            (await risadaBtn.count()) > 0 &&
+            (await risadaBtn.getAttribute('aria-pressed')) === 'true'
+          ) {
             await risadaBtn.click();
-            await expect(risadaBtn).toHaveAttribute('aria-pressed', 'false');
+            await expect(risadaBtn).toHaveCount(0);
           }
         }
       }
@@ -166,8 +177,8 @@ test.describe
     await devLoginAs(page, 'Nina');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // Open Blonde from Domingo de Disco
-    await page.goto(domingoHref);
+    // Open Blonde from Domingo de Disco (Álbuns tab)
+    await page.goto(`${domingoHref}?aba=albuns`);
     await page
       .getByRole('list', { name: 'Discos do grupo' })
       .getByRole('link', { name: /Blonde/i })
@@ -184,7 +195,7 @@ test.describe
       .getByRole('list', { name: 'Avaliações de Domingo de Disco' })
       .locator('> li')
       .filter({ hasText: '@rafa' });
-    await rafaInDomingo.getByRole('button', { name: /comentário/i }).click();
+    await rafaInDomingo.getByTestId('review-comments-toggle').click();
     await expect(
       rafaInDomingo.getByText(
         'No Domingo de Disco esse foi o disco que mais cresceu depois da segunda audição.',
@@ -204,7 +215,7 @@ test.describe
       .getByRole('list', { name: 'Avaliações de Clube do vinil' })
       .locator('> li')
       .filter({ hasText: '@rafa' });
-    await rafaInClube.getByRole('button', { name: /comentário/i }).click();
+    await rafaInClube.getByTestId('review-comments-toggle').click();
     await expect(
       rafaInClube.getByText(
         'Aqui no Clube do vinil essa prensagem merece audição inteira sem pausa.',

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { MatchNumber } from '@/components/match/match-number';
 import { GroupAwardsSection } from '@/components/retention/group-awards-section';
+import { RoundHowItWorks } from '@/components/rounds/round-how-it-works';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
@@ -29,6 +30,7 @@ import {
 } from '@/lib/domain/round';
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
 import { GroupAlbumsList } from './group-albums-list';
+import { GroupManageMenu } from './group-manage-menu';
 import { GroupMembersList } from './group-members-list';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +52,7 @@ function firstParam(value: string | string[] | undefined): string {
 function parseTab(raw: string): GroupTab {
   const normalized = raw.trim().toLowerCase();
   if (
-    normalized === 'rodadas' ||
+    normalized === 'albuns' ||
     normalized === 'atividade' ||
     normalized === 'match' ||
     normalized === 'premios' ||
@@ -58,7 +60,7 @@ function parseTab(raw: string): GroupTab {
   ) {
     return normalized;
   }
-  return 'albuns';
+  return 'rodadas';
 }
 
 export async function generateMetadata({ params }: GroupPageProps): Promise<Metadata> {
@@ -229,22 +231,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               Retrospectiva
             </Link>
 
-            {canManage ? (
-              <>
-                <Link
-                  href={`/grupos/${detail.group.id}/configuracoes#convites`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
-                >
-                  Convidar
-                </Link>
-                <Link
-                  href={`/grupos/${detail.group.id}/configuracoes`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
-                >
-                  Configurações
-                </Link>
-              </>
-            ) : null}
+            {canManage ? <GroupManageMenu groupId={detail.group.id} /> : null}
           </div>
         </header>
       </div>
@@ -438,6 +425,8 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               </div>
             </>
           ) : null}
+
+          <RoundHowItWorks />
         </Surface>
       ) : null}
 
@@ -451,18 +440,6 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
       >
         <Link
           href={`/grupos/${detail.group.id}`}
-          aria-current={activeTab === 'albuns' ? 'page' : undefined}
-          className={[
-            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-            activeTab === 'albuns'
-              ? 'border-agulha text-papel'
-              : 'border-transparent text-encarte hover:text-papel',
-          ].join(' ')}
-        >
-          Álbuns
-        </Link>
-        <Link
-          href={`/grupos/${detail.group.id}?aba=rodadas`}
           aria-current={activeTab === 'rodadas' ? 'page' : undefined}
           className={[
             'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
@@ -472,6 +449,18 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           ].join(' ')}
         >
           Rodadas
+        </Link>
+        <Link
+          href={`/grupos/${detail.group.id}?aba=albuns`}
+          aria-current={activeTab === 'albuns' ? 'page' : undefined}
+          className={[
+            'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
+            activeTab === 'albuns'
+              ? 'border-agulha text-papel'
+              : 'border-transparent text-encarte hover:text-papel',
+          ].join(' ')}
+        >
+          Álbuns
         </Link>
         <Link
           href={`/grupos/${detail.group.id}?aba=atividade`}

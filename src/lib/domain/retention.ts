@@ -395,6 +395,27 @@ export function formatRecommendationByline(
   return `${recommenderDisplayName} · ${pct}% de match · deu ${formatScore(recommenderScore)}`;
 }
 
+export interface RecommendationReasonLines {
+  whoLine: string;
+  scoreLine: string;
+}
+
+/**
+ * Formats a match recommendation reason into two scannable lines (who + match; then score)
+ * so narrow mobile viewports never truncate the reason mid-chain.
+ */
+export function formatRecommendationLines(
+  recommenderDisplayName: string,
+  matchScore: number,
+  recommenderScore: number,
+): RecommendationReasonLines {
+  const pct = Math.max(0, Math.min(100, Math.round(matchScore)));
+  return {
+    whoLine: `${recommenderDisplayName} (${pct}% de match)`,
+    scoreLine: `Deu ${formatScore(recommenderScore)}`,
+  };
+}
+
 // =============================================================================
 // Shareable card layout helpers (1080x1350 PNG)
 // =============================================================================

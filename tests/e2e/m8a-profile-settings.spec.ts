@@ -24,9 +24,7 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       const autoRadio = page.getByRole('radio', { name: 'Minhas maiores notas' });
       const publicSwitch = page.getByRole('switch', { name: 'Perfil público' });
 
-      await expect(
-        page.getByRole('group', { name: 'O que aparece no seu Top 4' }),
-      ).toBeVisible();
+      await expect(page.getByRole('group', { name: 'O que aparece no seu Top 4' })).toBeVisible();
       await expect(
         page.getByText(
           'Quando ativado, qualquer pessoa com o link (e buscadores) pode ver seu perfil e suas avaliações. Reviews de rodadas às cegas abertas e seus grupos nunca aparecem para visitantes.',
@@ -52,6 +50,9 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       const manualList = page.getByRole('list', { name: 'Top 4 discos' });
       await expect(manualList).toBeVisible();
       await expect(manualList.getByRole('listitem')).toHaveCount(4);
+      // F14: Remover buttons stay hidden until edit mode ("Editar") is toggled
+      await expect(manualList.getByRole('button', { name: /Remover .* do Top 4/i })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Editar Top 4' }).click();
       await expect(manualList.getByRole('button', { name: /Remover .* do Top 4/i })).toHaveCount(4);
 
       // 2. Switch Top 4 mode to "Minhas maiores notas" (auto)
@@ -145,7 +146,10 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
           await manualRadio.click();
           await expect(manualRadio).toBeChecked({ timeout: 5000 });
         }
-        if ((await publicSwitch.isVisible({ timeout: 3000 })) && !(await publicSwitch.isChecked())) {
+        if (
+          (await publicSwitch.isVisible({ timeout: 3000 })) &&
+          !(await publicSwitch.isChecked())
+        ) {
           await publicSwitch.click();
           await expect(publicSwitch).toBeChecked({ timeout: 5000 });
         }

@@ -90,7 +90,9 @@ export function GroupScoreBadge({
           {stdDevText ? (
             <>
               <span aria-hidden="true">·</span>
-              <span className="text-papel/90">{stdDevText}</span>
+              <span className={groupScore.isControversial ? 'text-atrito' : 'text-papel/90'}>
+                {stdDevText}
+              </span>
             </>
           ) : null}
         </div>

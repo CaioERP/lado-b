@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { Cover } from '@/components/ui/cover';
+import { EditListToggleButton, RemoveItemButton } from '@/components/ui/list-edit-controls';
 import { Score } from '@/components/ui/score';
 import { unpinTopAlbumAction } from '@/lib/actions/top-albums';
 import { buildLoginHref } from '@/lib/auth/public-routes';
+import { TOP_ALBUMS_MAX } from '@/lib/domain/review';
 import type { ProfileTopAlbumDisplayItem, TopAlbumsMode } from '@/lib/domain/top-albums';
 
 interface TopAlbumsSectionProps {
@@ -21,6 +23,7 @@ export function TopAlbumsSection({
   isOwnProfile,
   isVisitor = false,
 }: TopAlbumsSectionProps) {
+  const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -29,6 +32,9 @@ export function TopAlbumsSection({
   const heading = isAuto ? 'Maiores notas' : 'Top 4';
   const listAriaLabel = isAuto ? 'Maiores notas' : 'Top 4 discos';
   const scoreTone = isOwnProfile ? 'mine' : 'other';
+  const canEdit = !isAuto && isOwnProfile && albums.length > 0;
+  const showAddSlot = !isAuto && isOwnProfile && albums.length < TOP_ALBUMS_MAX;
+  const nextSlotNumber = albums.length + 1;
 
   function handleUnpin(albumId: string) {
     setError(null);
@@ -39,6 +45,10 @@ export function TopAlbumsSection({
       setRemovingId(null);
       if (!result.ok) {
         setError(result.error);
+        return;
+      }
+      if (albums.length <= 1) {
+        setEditing(false);
       }
     });
   }
@@ -70,12 +80,28 @@ export function TopAlbumsSection({
       className="space-y-4 border-t border-linha pt-6"
     >
       <div className="space-y-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
-            {heading}
-          </h2>
-          {!isAuto ? (
-            <span className="text-caption tabular-nums text-encarte">{albums.length} de 4</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
+              {heading}
+            </h2>
+            {!isAuto ? (
+              <span className="text-caption tabular-nums text-encarte">
+                {albums.length} de {TOP_ALBUMS_MAX}
+              </span>
+            ) : null}
+          </div>
+
+          {canEdit ? (
+            <EditListToggleButton
+              editing={editing}
+              onToggle={() => {
+                setError(null);
+                setEditing((prev) => !prev);
+              }}
+              editAriaLabel="Editar Top 4"
+              doneAriaLabel="Concluir edição do Top 4"
+            />
           ) : null}
         </div>
 
@@ -136,20 +162,34 @@ export function TopAlbumsSection({
                 </div>
               </Link>
 
-              {!isAuto && isOwnProfile ? (
-                <button
-                  type="button"
+              {editing && canEdit ? (
+                <RemoveItemButton
                   disabled={isPending}
+                  loading={isRemovingThis}
                   onClick={() => handleUnpin(item.albumId)}
-                  aria-label={`Remover ${item.title} do Top 4`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-1 text-[0.75rem] text-encarte transition-colors sm:px-2.5 sm:text-caption hover:border-atrito/60 hover:text-atrito disabled:opacity-50"
-                >
-                  {isRemovingThis ? 'Removendo…' : 'Remover'}
-                </button>
+                  ariaLabel={`Remover ${item.title} do Top 4`}
+                  fullWidth
+                />
               ) : null}
             </li>
           );
         })}
+
+        {showAddSlot ? (
+          <li data-testid="top4-empty-slot" className="flex flex-col gap-2">
+            <Link href="#profile-reviews-heading" className="group block space-y-2 rounded-control">
+              <div
+                aria-hidden="true"
+                className="flex aspect-square w-full flex-col items-center justify-center rounded-cover border border-dashed border-borda-controle bg-capa/40 text-encarte transition-colors group-hover:border-agulha group-hover:text-agulha"
+              >
+                <span className="text-title leading-none font-normal">+</span>
+              </div>
+              <p className="text-[0.75rem] font-semibold leading-snug text-encarte transition-colors group-hover:text-agulha sm:text-caption">
+                Escolher {nextSlotNumber}º disco
+              </p>
+            </Link>
+          </li>
+        ) : null}
       </ol>
     </section>
   );

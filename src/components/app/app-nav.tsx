@@ -8,6 +8,7 @@ interface AppNavProps {
   username: string;
   variant: 'sidebar' | 'bottom';
   unreadNotifications?: number;
+  pendingRoundRatings?: number;
 }
 
 interface NavItem {
@@ -16,6 +17,7 @@ interface NavItem {
   href: string;
   icon: ReactNode;
   badgeCount?: number;
+  pendingDotCount?: number;
 }
 
 function HomeIcon() {
@@ -196,12 +198,23 @@ function isNavItemActive(
   );
 }
 
-export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavProps) {
+export function AppNav({
+  username,
+  variant,
+  unreadNotifications = 0,
+  pendingRoundRatings = 0,
+}: AppNavProps) {
   const pathname = usePathname() ?? '/';
 
   const bottomItems: NavItem[] = [
     { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
-    { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
+    {
+      key: 'groups',
+      label: 'Grupos',
+      href: '/grupos',
+      icon: <GroupsIcon />,
+      pendingDotCount: pendingRoundRatings,
+    },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
     { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
     { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
@@ -209,7 +222,13 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
 
   const sidebarItems: NavItem[] = [
     { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
-    { key: 'groups', label: 'Grupos', href: '/grupos', icon: <GroupsIcon /> },
+    {
+      key: 'groups',
+      label: 'Grupos',
+      href: '/grupos',
+      icon: <GroupsIcon />,
+      pendingDotCount: pendingRoundRatings,
+    },
     { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
     { key: 'discover', label: 'Descobrir', href: '/descobrir', icon: <DiscoverIcon /> },
     { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
@@ -231,8 +250,11 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
           {sidebarItems.map((item) => {
             const active = isNavItemActive(pathname, item.key, username, 'sidebar');
             const badgeCount = item.badgeCount ?? 0;
+            const pendingDotCount = item.pendingDotCount ?? 0;
             const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
             const badgeSuffix = badgeCount === 1 ? 'não lida' : 'não lidas';
+            const pendingSuffix =
+              pendingDotCount === 1 ? 'rodada aguardando sua nota' : 'rodadas aguardando sua nota';
 
             return (
               <li key={item.key}>
@@ -240,9 +262,14 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
                   data-testid={
-                    item.key === 'notifications' ? 'notifications-bell-desktop' : undefined
+                    item.key === 'notifications'
+                      ? 'notifications-bell-desktop'
+                      : item.key === 'groups'
+                        ? 'nav-groups-desktop'
+                        : undefined
                   }
                   data-unread-count={item.key === 'notifications' ? badgeCount : undefined}
+                  data-pending-rounds={item.key === 'groups' ? pendingDotCount : undefined}
                   className={[
                     'flex min-h-11 items-center gap-3 rounded-control px-3 text-body transition-colors',
                     active
@@ -250,13 +277,24 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
                       : 'text-encarte hover:bg-capa/70 hover:text-papel',
                   ].join(' ')}
                 >
-                  {item.icon}
-                  <span className="flex-1 truncate">{item.label}</span>
+                  <span className="shrink-0">{item.icon}</span>
+                  <span className="flex-1 whitespace-nowrap">{item.label}</span>
                   {badgeCount > 0 ? (
-                    <span className="inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1.5 text-[0.75rem] font-semibold leading-5 tabular-nums text-vinil">
+                    <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-pill bg-agulha px-1.5 text-[0.75rem] font-semibold leading-5 tabular-nums text-vinil">
                       <span className="sr-only"> (</span>
                       {badgeText}
                       <span className="sr-only"> {badgeSuffix})</span>
+                    </span>
+                  ) : null}
+                  {pendingDotCount > 0 ? (
+                    <span
+                      data-testid="nav-groups-pending-dot-desktop"
+                      className="inline-flex h-2.5 w-2.5 shrink-0 rounded-pill bg-agulha"
+                    >
+                      <span className="sr-only">
+                        {' '}
+                        ({pendingDotCount} {pendingSuffix})
+                      </span>
                     </span>
                   ) : null}
                 </Link>
@@ -276,18 +314,39 @@ export function AppNav({ username, variant, unreadNotifications = 0 }: AppNavPro
       <ul className="mx-auto grid max-w-[680px] grid-cols-5">
         {bottomItems.map((item) => {
           const active = isNavItemActive(pathname, item.key, username, 'bottom');
+          const pendingDotCount = item.pendingDotCount ?? 0;
+          const pendingSuffix =
+            pendingDotCount === 1 ? 'rodada aguardando sua nota' : 'rodadas aguardando sua nota';
+
           return (
             <li key={item.key}>
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
+                data-testid={item.key === 'groups' ? 'nav-groups-mobile' : undefined}
+                data-pending-rounds={item.key === 'groups' ? pendingDotCount : undefined}
                 className={[
                   'flex min-h-14 flex-col items-center justify-center gap-1 px-2 py-2 text-[0.75rem] leading-none transition-colors',
                   active ? 'font-semibold text-agulha' : 'text-encarte hover:text-papel',
                 ].join(' ')}
               >
-                {item.icon}
+                <span className="relative inline-flex">
+                  {item.icon}
+                  {pendingDotCount > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      data-testid="nav-groups-pending-dot"
+                      className="absolute -right-1 -top-0.5 h-2 w-2 rounded-pill bg-agulha ring-2 ring-vinil"
+                    />
+                  ) : null}
+                </span>
                 <span>{item.label}</span>
+                {pendingDotCount > 0 ? (
+                  <span className="sr-only">
+                    {' '}
+                    ({pendingDotCount} {pendingSuffix})
+                  </span>
+                ) : null}
               </Link>
             </li>
           );

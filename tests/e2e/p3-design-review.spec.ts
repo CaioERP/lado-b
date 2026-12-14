@@ -1,0 +1,311 @@
+import { expect, test, type Page } from '@playwright/test';
+import { scrollRevealIntoView } from './support/round-reveal';
+
+async function devLoginAs(page: Page, userName: 'Nina' | 'Léo' | 'Rafa'): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+}
+
+test.describe
+  .serial('P3 design review fixes: home rounds, grouped feed, social bar, nav, group tabs, Top 4', () => {
+  test('home open round card covers all 3 states (Avaliar, Ver como está, Escolher o disco) + blind rule + disclosure (F1, F33)', async ({
+    browser,
+    page,
+  }) => {
+    // 1. State "needs_rating": Léo has NOT rated Round 5 (Acabou Chorare) in Domingo de Disco
+    const leoContext = await browser.newContext();
+    const leoPage = await leoContext.newPage();
+
+    const groupName = `Rodada Pick E2E ${Date.now().toString().slice(-6)}`;
+    let createdGroupId: string | null = null;
+    let groupDeleted = false;
+
+    try {
+      await devLoginAs(leoPage, 'Léo');
+
+      const leoRounds = leoPage.getByTestId('home-open-rounds');
+      await expect(leoRounds).toBeVisible();
+
+      const domingoCard = leoRounds
+        .getByTestId('home-round-card')
+        .filter({ hasText: 'Rodada 5 · Domingo de Disco' });
+      await expect(domingoCard).toBeVisible();
+      await expect(domingoCard).toHaveAttribute('data-round-state', 'needs_rating');
+      await expect(domingoCard).toContainText('Acabou Chorare');
+      await expect(domingoCard).toContainText('4 de 6 já avaliaram');
+      await expect(domingoCard).toContainText(/Fecha em /i);
+
+      const avaliarLink = domingoCard.getByRole('link', { name: 'Avaliar', exact: true });
+      await expect(avaliarLink).toBeVisible();
+      await expect(avaliarLink).toHaveAttribute(
+        'href',
+        /^\/grupos\/[0-9a-f-]+\/rodadas\/5\?avaliar=1$/,
+      );
+
+      // F33: short "Como funciona a rodada" disclosure inside card
+      const howItWorks = domingoCard.locator('summary', { hasText: 'Como funciona a rodada' });
+      await expect(howItWorks).toBeVisible();
+      await howItWorks.click();
+      await expect(domingoCard).toContainText(/rodízio/i);
+
+      // Blind rule: NO hidden scores from Round 5 appear in the card
+      const cardText = await domingoCard.textContent();
+      expect(cardText).not.toContain('9.5');
+      expect(cardText).not.toContain('8.5');
+      expect(cardText).not.toContain('9.0');
+
+      // 2. State "already_rated": Nina HAS rated Round 5 (Acabou Chorare)
+      await devLoginAs(page, 'Nina');
+      const ninaRounds = page.getByTestId('home-open-rounds');
+      await expect(ninaRounds).toBeVisible();
+
+      const ninaDomingoCard = ninaRounds
+        .getByTestId('home-round-card')
+        .filter({ hasText: 'Rodada 5 · Domingo de Disco' });
+      await expect(ninaDomingoCard).toBeVisible();
+      await expect(ninaDomingoCard).toHaveAttribute('data-round-state', 'already_rated');
+
+      const verComoEsta = ninaDomingoCard.getByRole('link', {
+        name: 'Ver como está',
+        exact: true,
+      });
+      await expect(verComoEsta).toBeVisible();
+      await expect(verComoEsta).toHaveAttribute('href', /^\/grupos\/[0-9a-f-]+\/rodadas\/5$/);
+
+      // 3. State "needs_pick": Nina creates a temp group, starts rounds -> sees "Escolher o disco" on Home
+      await page.goto('/grupos');
+      await page.getByRole('button', { name: 'Criar grupo' }).click();
+      await page.getByLabel('Nome do grupo').fill(groupName);
+      await page.locator('dialog[open]').getByRole('button', { name: 'Criar grupo' }).click();
+      await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?criado=1$/);
+      createdGroupId = page.url().match(/\/grupos\/([0-9a-f-]+)/)?.[1] ?? null;
+      expect(createdGroupId).toBeTruthy();
+
+      await page.goto(`/grupos/${createdGroupId}/configuracoes`);
+      await page.getByRole('button', { name: 'Iniciar rodadas' }).click();
+      await expect(page.getByText('Rodadas iniciadas')).toBeVisible();
+
+      await page.goto('/');
+      const pickCard = page
+        .getByTestId('home-open-rounds')
+        .getByTestId('home-round-card')
+        .filter({ hasText: `Rodada 1 · ${groupName}` });
+      await expect(pickCard).toBeVisible();
+      await expect(pickCard).toHaveAttribute('data-round-state', 'needs_pick');
+      const pickLink = pickCard.getByRole('link', { name: 'Escolher o disco', exact: true });
+      await expect(pickLink).toBeVisible();
+      await expect(pickLink).toHaveAttribute(
+        'href',
+        new RegExp(`^/buscar\\?grupo=${createdGroupId}&rodada=[0-9a-f-]+$`),
+      );
+
+      // Clean up temporary group
+      await page.goto(`/grupos/${createdGroupId}/configuracoes`);
+      await page.getByRole('button', { name: 'Excluir grupo' }).click();
+      await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(groupName);
+      await page
+        .locator('dialog[open]')
+        .getByRole('button', { name: 'Confirmar exclusão' })
+        .click();
+      groupDeleted = true;
+      await expect(page).toHaveURL(/\/grupos$/);
+    } finally {
+      await leoContext.close();
+      if (createdGroupId && !groupDeleted) {
+        await page.goto(`/grupos/${createdGroupId}/configuracoes`);
+        const deleteBtn = page.getByRole('button', { name: 'Excluir grupo' });
+        if (await deleteBtn.isVisible({ timeout: 3000 })) {
+          await deleteBtn.click();
+          await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(groupName);
+          await page
+            .locator('dialog[open]')
+            .getByRole('button', { name: 'Confirmar exclusão' })
+            .click();
+          await expect(page).toHaveURL(/\/grupos$/, { timeout: 5000 });
+        }
+      }
+    }
+  });
+
+  test('home feed groups same album + group + day and expands to show individual reviews (F12)', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Nina');
+
+    const groupedRows = page.getByTestId('feed-group-item');
+    await expect(groupedRows.first()).toBeVisible();
+
+    const firstGroup = groupedRows.first();
+    await expect(firstGroup).toContainText(/\d+ notas em /);
+
+    const summary = firstGroup.locator('summary');
+    await expect(summary).toContainText(/Ver as \d+ avaliações/);
+
+    // Expand to inspect individual reviews inside the grouped bucket
+    await summary.click();
+    await expect(summary).toContainText('Ocultar avaliações');
+    const nestedItems = firstGroup.locator('details ul > li');
+    expect(await nestedItems.count()).toBeGreaterThanOrEqual(2);
+  });
+
+  test('ReviewSocialBar shows only reactions with count > 0, "Reagir" picker, and discreet "Comentar" (F13)', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Nina');
+    await page.goto('/grupos');
+    const domingoHref = await page
+      .getByRole('link', { name: /Domingo de Disco/i })
+      .first()
+      .getAttribute('href');
+    expect(domingoHref).toMatch(/^\/grupos\/[0-9a-f-]+$/);
+
+    await page.goto(`${domingoHref}/rodadas/1`);
+    await scrollRevealIntoView(page);
+
+    const bars = page.getByTestId('review-social-bar');
+    await expect(bars.first()).toBeVisible();
+    const barCount = await bars.count();
+    expect(barCount).toBeGreaterThan(0);
+
+    // No review should render "0 comentários" anymore
+    await expect(page.getByText('0 comentários')).toHaveCount(0);
+
+    // Inspect first bar: reactions shown outside picker must each have count > 0; clicking "Reagir" opens all 5
+    const firstBar = bars.first();
+    const visibleReactionButtons = firstBar
+      .getByRole('group', { name: 'Reações' })
+      .getByRole('button');
+    const visibleCount = await visibleReactionButtons.count();
+    for (let i = 0; i < visibleCount; i += 1) {
+      await expect(visibleReactionButtons.nth(i)).toContainText(/[1-9]/);
+    }
+
+    const reagirBtn = firstBar.getByRole('button', { name: 'Reagir', exact: true });
+    await expect(reagirBtn).toBeVisible();
+    await reagirBtn.click();
+
+    const picker = firstBar.getByTestId('reaction-picker');
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('button')).toHaveCount(5);
+
+    // Escape closes picker and returns focus to "Reagir"
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(reagirBtn).toBeFocused();
+  });
+
+  test('mobile navigation hides "Sair" in header, shows Grupos pending dot when owing a rating, exposes Descobrir/Retrospectiva, and desktop sidebar fits "Notificações" (F15, F24)', async ({
+    browser,
+  }) => {
+    const mobileLeoCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileLeoPage = await mobileLeoCtx.newPage();
+    const mobileNinaCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileNinaPage = await mobileNinaCtx.newPage();
+    const desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const desktopPage = await desktopCtx.newPage();
+
+    try {
+      // Mobile Léo (owes Round 5 rating)
+      await devLoginAs(mobileLeoPage, 'Léo');
+      await expect(
+        mobileLeoPage.locator('header').first().getByRole('button', { name: 'Sair' }),
+      ).toHaveCount(0);
+      await expect(mobileLeoPage.getByTestId('nav-groups-pending-dot')).toBeVisible();
+
+      const shortcutsNav = mobileLeoPage.getByRole('navigation', { name: 'Atalhos' });
+      await expect(shortcutsNav.getByRole('link', { name: 'Descobrir' })).toBeVisible();
+      await expect(shortcutsNav.getByRole('link', { name: 'Retrospectiva' })).toBeVisible();
+
+      // Mobile Nina (already rated Round 5 -> no pending dot) + Sair works from Editar perfil
+      await devLoginAs(mobileNinaPage, 'Nina');
+      await expect(mobileNinaPage.getByTestId('nav-groups-pending-dot')).toHaveCount(0);
+
+      await mobileNinaPage.goto('/perfil/editar');
+      const signOutBtn = mobileNinaPage.getByTestId('edit-profile-signout');
+      await expect(signOutBtn).toBeVisible();
+      await signOutBtn.click();
+      await expect(mobileNinaPage).toHaveURL(/\/login(?:\?.*)?$/);
+
+      // Desktop 1280px: "Notificações" is never clipped
+      await devLoginAs(desktopPage, 'Nina');
+      const notifLink = desktopPage.getByTestId('notifications-bell-desktop');
+      await expect(notifLink).toBeVisible();
+      const notifLabel = notifLink.locator('span').filter({ hasText: 'Notificações' }).first();
+      const isClipped = await notifLabel.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      expect(isClipped).toBe(false);
+    } finally {
+      await Promise.all([mobileLeoCtx.close(), mobileNinaCtx.close(), desktopCtx.close()]);
+    }
+  });
+
+  test('group page defaults to Rodadas tab first, groups Convidar/Configurações under Gerenciar, and includes round disclosure (F18, F33)', async ({
+    page,
+  }) => {
+    await devLoginAs(page, 'Nina');
+    await page.goto('/grupos');
+    await page
+      .getByRole('link', { name: /Domingo de Disco/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
+
+    // Rodadas is the FIRST tab and active by default
+    const tabsNav = page.getByRole('navigation', { name: 'Seções do grupo' });
+    const firstTab = tabsNav.getByRole('link').first();
+    await expect(firstTab).toHaveText('Rodadas');
+    await expect(firstTab).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('list', { name: 'Histórico de rodadas' })).toBeVisible();
+
+    // Convidar & Configurações are inside the "Gerenciar" menu
+    await expect(page.getByRole('link', { name: 'Convidar', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Configurações', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Gerenciar' }).click();
+    await expect(page.getByRole('link', { name: 'Convidar', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Configurações', exact: true })).toBeVisible();
+
+    // F33: "Como funciona a rodada" disclosure inside featured round block
+    const roundBlock = page.getByRole('region', { name: 'Rodada do grupo' });
+    await expect(
+      roundBlock.locator('summary', { hasText: 'Como funciona a rodada' }),
+    ).toBeVisible();
+  });
+
+  test('Top 4 with 3 albums shows dashed "Escolher 4º disco" slot only for profile owner and hides Remover behind Editar (F29, F14)', async ({
+    browser,
+    page,
+  }) => {
+    const visitorCtx = await browser.newContext();
+    const visitorPage = await visitorCtx.newPage();
+
+    try {
+      await devLoginAs(page, 'Nina');
+      await page.goto('/u/nina');
+
+      const top4List = page.getByRole('list', { name: 'Top 4 discos' });
+      await expect(top4List).toBeVisible();
+
+      // F29: Nina has 3 Top 4 albums -> 4th slot is dashed "Escolher 4º disco"
+      const emptySlot = top4List.getByTestId('top4-empty-slot');
+      await expect(emptySlot).toBeVisible();
+      const emptyLink = emptySlot.getByRole('link', { name: 'Escolher 4º disco' });
+      await expect(emptyLink).toBeVisible();
+      await expect(emptyLink).toHaveAttribute('href', '#profile-reviews-heading');
+
+      // F14: Remover buttons hidden by default, shown on Editar
+      await expect(top4List.getByRole('button', { name: /Remover/i })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Editar Top 4' }).click();
+      await expect(top4List.getByRole('button', { name: /Remover .* do Top 4/i })).toHaveCount(3);
+
+      // Visitor does NOT see the dashed slot or Editar button
+      await visitorPage.goto('/u/nina');
+      const visitorTop4 = visitorPage.getByRole('list', { name: 'Top 4 discos' });
+      await expect(visitorTop4).toBeVisible();
+      await expect(visitorTop4.getByTestId('top4-empty-slot')).toHaveCount(0);
+      await expect(visitorPage.getByRole('button', { name: 'Editar Top 4' })).toHaveCount(0);
+    } finally {
+      await visitorCtx.close();
+    }
+  });
+});

@@ -95,9 +95,7 @@ export function getReactionDefinition(kind: ReactionKind): ReactionDefinition {
 export const COMMENT_BODY_MIN_LENGTH = 1;
 export const COMMENT_BODY_MAX_LENGTH = 1000;
 
-export type CommentValidationResult =
-  | { ok: true; value: string }
-  | { ok: false; error: string };
+export type CommentValidationResult = { ok: true; value: string } | { ok: false; error: string };
 
 export function validateCommentBody(raw: string | null | undefined): CommentValidationResult {
   if (typeof raw !== 'string') {
@@ -122,7 +120,7 @@ export function validateCommentBody(raw: string | null | undefined): CommentVali
 export function formatCommentCountLabel(count: number): string {
   const safe = Math.max(0, Math.trunc(count));
   if (safe === 0) {
-    return '0 comentários';
+    return 'Comentar';
   }
   return safe === 1 ? '1 comentário' : `${safe} comentários`;
 }
@@ -146,14 +144,7 @@ export const NOTIFICATION_KINDS = [
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type NotificationIconKind =
-  | 'round'
-  | 'pick'
-  | 'clock'
-  | 'reveal'
-  | 'follow'
-  | 'reaction'
-  | 'comment'
-  | 'retro';
+  'round' | 'pick' | 'clock' | 'reveal' | 'follow' | 'reaction' | 'comment' | 'retro';
 
 export type NotificationPayloadRecord = Record<string, unknown>;
 
@@ -417,11 +408,7 @@ export function getNotificationTimeGroup(
     return 'hoje';
   }
 
-  const startOfWeekWindow = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - 6,
-  );
+  const startOfWeekWindow = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   if (date.getTime() >= startOfWeekWindow.getTime()) {
     return 'esta_semana';
   }

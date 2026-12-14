@@ -2,13 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { RecommendationsSection } from '@/components/retention/recommendations-section';
-import { Cover } from '@/components/ui/cover';
-import { List } from '@/components/ui/list-row';
 import { getMatchRecommendations } from '@/lib/data/retention';
 import { getViewerListenQueue } from '@/lib/data/reviews';
-import { formatScore } from '@/lib/domain/score';
 import { getSessionIdentity } from '@/lib/supabase/server';
-import { QueueRemoveButton } from './queue-remove-button';
+import { QueueList } from './queue-list';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,50 +47,7 @@ export default async function FilaPage() {
           </Link>
         </section>
       ) : (
-        <section className="space-y-2 border-t border-linha pt-4">
-          <p className="text-caption tabular-nums text-encarte">
-            {items.length} {items.length === 1 ? 'disco na fila' : 'discos na fila'}
-          </p>
-
-          <List aria-label="Sua fila para ouvir">
-            {items.map((item) => (
-              <li key={item.albumId} className="flex min-h-11 items-center gap-3 py-3">
-                <Link
-                  href={`/album/${item.album.id}`}
-                  className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control py-1 transition-colors hover:text-agulha"
-                >
-                  <Cover
-                    src={item.album.coverUrl}
-                    alt=""
-                    size="sm"
-                    seed={`${item.album.artist}-${item.album.title}`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                      {item.album.title}
-                    </p>
-                    <p className="truncate text-caption text-encarte">{item.album.artist}</p>
-                    {item.album.year ? (
-                      <p className="text-caption tabular-nums text-encarte">{item.album.year}</p>
-                    ) : null}
-                    {item.viewerScore !== null ? (
-                      <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
-                        Você já avaliou · {formatScore(item.viewerScore)}
-                      </p>
-                    ) : null}
-                    {item.recommendedBy ? (
-                      <p className="mt-0.5 text-caption text-contraponto">
-                        Indicado por @{item.recommendedBy.username}
-                      </p>
-                    ) : null}
-                  </div>
-                </Link>
-
-                <QueueRemoveButton albumId={item.albumId} albumTitle={item.album.title} />
-              </li>
-            ))}
-          </List>
-        </section>
+        <QueueList items={items} />
       )}
 
       <RecommendationsSection items={recommendations} variant="queue" />

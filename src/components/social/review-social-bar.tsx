@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
@@ -47,6 +47,22 @@ function CommentIcon() {
   );
 }
 
+function ReactIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="6.25" cy="7" r="0.75" fill="currentColor" />
+      <circle cx="9.75" cy="7" r="0.75" fill="currentColor" />
+      <path
+        d="M5.75 9.5C6.35 10.35 7.1 10.75 8 10.75C8.9 10.75 9.65 10.35 10.25 9.5"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function ReviewSocialBar({
   groupId,
   reviewId,
@@ -58,12 +74,48 @@ export function ReviewSocialBar({
   className = '',
 }: ReviewSocialBarProps) {
   const panelId = useId();
+  const pickerId = useId();
   const composerId = useId();
   const errorId = useId();
+
+  const pickerContainerRef = useRef<HTMLDivElement>(null);
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [reactions, setReactions] = useState<ReviewReactionSummary[]>(initialSocial.reactions);
   const [comments, setComments] = useState<ReviewCommentItem[]>(initialSocial.comments);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!pickerOpen) {
+      return;
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        pickerContainerRef.current &&
+        !pickerContainerRef.current.contains(target) &&
+        !pickerTriggerRef.current?.contains(target)
+      ) {
+        setPickerOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setPickerOpen(false);
+        pickerTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [pickerOpen]);
 
   const [composerBody, setComposerBody] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -223,6 +275,8 @@ export function ReviewSocialBar({
   }
 
   const reactionMap = new Map(reactions.map((item) => [item.kind, item]));
+  const visibleReactions = REACTIONS.filter((def) => (reactionMap.get(def.kind)?.count ?? 0) > 0);
+  const commentsToggleLabel = formatCommentCountLabel(comments.length);
 
   return (
     <div
@@ -232,7 +286,88 @@ export function ReviewSocialBar({
       className={['space-y-3 pt-1', className].filter(Boolean).join(' ')}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <div role="group" aria-label="Reações" className="flex flex-wrap items-center gap-1.5">
+        {visibleReactions.length > 0 ? (
+          <div role="group" aria-label="Reações" className="flex flex-wrap items-center gap-1.5">
+            {visibleReactions.map((def) => {
+              const summary = reactionMap.get(def.kind)!;
+              const active = summary.reactedByViewer;
+
+              return (
+                <button
+                  key={def.kind}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={pendingReaction === def.kind}
+                  onClick={() => handleToggleReaction(def.kind)}
+                  className={[
+                    'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
+                    active
+                      ? 'border-agulha/60 bg-capa font-semibold text-agulha'
+                      : 'border-linha bg-capa/60 text-papel/90 hover:border-borda-controle hover:text-papel',
+                  ].join(' ')}
+                >
+                  <span aria-hidden="true" className="text-[1rem] leading-none">
+                    {def.emoji}
+                  </span>
+                  <span className="sr-only">{def.label}</span>
+                  <span className="tabular-nums">
+                    <span className="sr-only"> (</span>
+                    {summary.count}
+                    <span className="sr-only">)</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <button
+          ref={pickerTriggerRef}
+          type="button"
+          aria-expanded={pickerOpen}
+          aria-controls={pickerId}
+          onClick={() => setPickerOpen((prev) => !prev)}
+          className={[
+            'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption transition-colors',
+            pickerOpen
+              ? 'border-borda-controle bg-capa font-semibold text-papel'
+              : 'border-transparent bg-transparent text-encarte hover:bg-capa hover:text-papel',
+          ].join(' ')}
+        >
+          <ReactIcon />
+          <span>Reagir</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="review-comments-toggle"
+          aria-expanded={commentsOpen}
+          aria-controls={panelId}
+          aria-label={comments.length === 0 ? 'Comentar na avaliação' : commentsToggleLabel}
+          onClick={() => setCommentsOpen((prev) => !prev)}
+          className={[
+            'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption transition-colors',
+            commentsOpen
+              ? 'border-contraponto/60 bg-capa font-semibold text-papel'
+              : comments.length > 0
+                ? 'border-linha bg-capa/60 font-semibold text-papel/90 hover:border-borda-controle hover:text-papel'
+                : 'border-transparent bg-transparent text-encarte hover:bg-capa hover:text-papel',
+          ].join(' ')}
+        >
+          <CommentIcon />
+          <span className="tabular-nums">{commentsToggleLabel}</span>
+        </button>
+      </div>
+
+      {pickerOpen ? (
+        <div
+          ref={pickerContainerRef}
+          id={pickerId}
+          role="group"
+          aria-label="Escolher reação"
+          data-testid="reaction-picker"
+          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-pill border border-borda-controle bg-capa p-1"
+        >
           {REACTIONS.map((def) => {
             const summary = reactionMap.get(def.kind) ?? {
               kind: def.kind,
@@ -247,46 +382,26 @@ export function ReviewSocialBar({
                 type="button"
                 aria-pressed={active}
                 disabled={pendingReaction === def.kind}
-                onClick={() => handleToggleReaction(def.kind)}
+                onClick={() => {
+                  handleToggleReaction(def.kind);
+                  setPickerOpen(false);
+                }}
                 className={[
-                  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
+                  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-pill border px-2 text-caption transition-colors disabled:opacity-60',
                   active
-                    ? 'border-agulha/60 bg-capa font-semibold text-agulha'
-                    : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                    ? 'border-agulha/60 bg-vinil font-semibold text-agulha'
+                    : 'border-transparent bg-transparent text-encarte hover:bg-vinil hover:text-papel',
                 ].join(' ')}
               >
-                <span aria-hidden="true" className="text-[1rem] leading-none">
+                <span aria-hidden="true" className="text-[1.0625rem] leading-none">
                   {def.emoji}
                 </span>
                 <span className="sr-only">{def.label}</span>
-                {summary.count > 0 ? (
-                  <span className="tabular-nums">
-                    <span className="sr-only"> (</span>
-                    {summary.count}
-                    <span className="sr-only">)</span>
-                  </span>
-                ) : null}
               </button>
             );
           })}
         </div>
-
-        <button
-          type="button"
-          aria-expanded={commentsOpen}
-          aria-controls={panelId}
-          onClick={() => setCommentsOpen((prev) => !prev)}
-          className={[
-            'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption font-semibold transition-colors',
-            commentsOpen
-              ? 'border-contraponto/60 bg-capa text-papel'
-              : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
-          ].join(' ')}
-        >
-          <CommentIcon />
-          <span className="tabular-nums">{formatCommentCountLabel(comments.length)}</span>
-        </button>
-      </div>
+      ) : null}
 
       {error ? (
         <p id={errorId} role="alert" className="text-caption font-semibold text-atrito">
@@ -467,11 +582,7 @@ export function ReviewSocialBar({
             >
               Cancelar
             </Button>
-            <Button
-              variant="danger"
-              loading={isMutatingComment}
-              onClick={handleConfirmDelete}
-            >
+            <Button variant="danger" loading={isMutatingComment} onClick={handleConfirmDelete}>
               Excluir comentário
             </Button>
           </div>

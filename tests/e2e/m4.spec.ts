@@ -53,10 +53,15 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
   test('album page shows group comparison with dot plot, mean, and std dev', async ({ page }) => {
     await devLoginAsNina(page);
 
-    // Open Domingo de Disco and click Clube Da Esquina (rated by all 6 members)
+    // Open Domingo de Disco -> Álbuns tab and click Clube Da Esquina (rated by all 6 members)
     await page.goto('/grupos');
-    await page.getByRole('link', { name: /Domingo de Disco/i }).first().click();
+    await page
+      .getByRole('link', { name: /Domingo de Disco/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
+    await page.getByRole('link', { name: 'Álbuns', exact: true }).click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=albuns$/);
 
     await page
       .getByRole('list', { name: 'Discos do grupo' })
@@ -68,7 +73,7 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await expect(page.getByRole('heading', { name: 'Notas no grupo' })).toBeVisible();
     await expect(page.getByTestId('group-dot-plot')).toBeVisible();
     await expect(page.getByText('média do grupo', { exact: true })).toBeVisible();
-    await expect(page.getByText(/^as notas variam ±\d+\.\d$/)).toBeVisible();
+    await expect(page.getByText(/^(notas parecidas|notas variadas|grupo dividido)$/)).toBeVisible();
     await expect(page.getByRole('list', { name: /Avaliações de Domingo de Disco/i })).toBeVisible();
   });
 
@@ -78,7 +83,10 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await devLoginAsNina(page);
 
     await page.goto('/grupos');
-    await page.getByRole('link', { name: /Domingo de Disco/i }).first().click();
+    await page
+      .getByRole('link', { name: /Domingo de Disco/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
 
     await page.getByRole('link', { name: 'Match', exact: true }).click();

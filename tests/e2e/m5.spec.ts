@@ -166,9 +166,11 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
     await devLoginAs(page, 'Nina');
     const groupHref = await openDomingoDeDisco(page);
 
-    // Check Rodadas tab lists all 5 rounds
-    await page.getByRole('link', { name: 'Rodadas', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${groupHref}\\?aba=rodadas$`));
+    // Rodadas tab is first and default (F18), listing all 5 rounds immediately
+    await expect(page.getByRole('link', { name: 'Rodadas', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     const roundsList = page.getByRole('list', { name: 'Histórico de rodadas' });
     await expect(roundsList).toBeVisible();
     await expect(roundsList.getByRole('listitem')).toHaveCount(5);

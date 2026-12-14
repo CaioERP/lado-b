@@ -58,7 +58,7 @@ describe('comment validation and formatting', () => {
   });
 
   it('formats comment counts and polêmica spread', () => {
-    expect(formatCommentCountLabel(0)).toBe('0 comentários');
+    expect(formatCommentCountLabel(0)).toBe('Comentar');
     expect(formatCommentCountLabel(1)).toBe('1 comentário');
     expect(formatCommentCountLabel(4)).toBe('4 comentários');
 
@@ -129,9 +129,7 @@ describe('notification rendering (pt-BR)', () => {
       group_id: 'g-1',
       group_name: 'Domingo de Disco',
     });
-    expect(pickSoon.text).toBe(
-      'Falta pouco para escolher o disco da Rodada 6 em Domingo de Disco',
-    );
+    expect(pickSoon.text).toBe('Falta pouco para escolher o disco da Rodada 6 em Domingo de Disco');
     expect(pickSoon.href).toBe('/grupos/g-1/rodadas/6');
     expect(pickSoon.iconKind).toBe('clock');
 
@@ -156,9 +154,7 @@ describe('notification rendering (pt-BR)', () => {
       album_title: 'Acabou Chorare',
     });
 
-    expect(rendered.text).toBe(
-      'Notas reveladas na Rodada 5 em Domingo de Disco: Acabou Chorare',
-    );
+    expect(rendered.text).toBe('Notas reveladas na Rodada 5 em Domingo de Disco: Acabou Chorare');
     expect(rendered.href).toBe('/grupos/g-1/rodadas/5');
     expect(rendered.iconKind).toBe('reveal');
   });
@@ -235,9 +231,7 @@ describe('notification rendering (pt-BR)', () => {
       album_id: 'alb-1',
       review_id: 'rev-1',
     });
-    expect(toThreadPeer.text).toBe(
-      'Bia também comentou na avaliação de Rafa sobre Blonde',
-    );
+    expect(toThreadPeer.text).toBe('Bia também comentou na avaliação de Rafa sobre Blonde');
     expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
   });
 });

@@ -9,6 +9,7 @@ import {
   formatMatchPercent,
   formatMeanAbsDiff,
   formatStdDev,
+  groupHomeFeedItems,
   parseHomeFeedTab,
   parseMatchConfidence,
   scoreToAxisPercent,
@@ -59,10 +60,15 @@ describe('match domain helpers', () => {
     expect(formatMeanAbsDiff(2.45)).toBe('diferença média de 2.5 pontos');
   });
 
-  it('formats standard deviation with decimal point', () => {
+  it('formats standard deviation into human dispersion labels using the polêmica threshold', () => {
     expect(formatStdDev(null)).toBeNull();
-    expect(formatStdDev(1.23)).toBe('as notas variam ±1.2');
-    expect(formatStdDev(0)).toBe('as notas variam ±0.0');
+    expect(formatStdDev(-0.5)).toBeNull();
+    expect(formatStdDev(0)).toBe('notas parecidas');
+    expect(formatStdDev(0.85)).toBe('notas parecidas');
+    expect(formatStdDev(1.0)).toBe('notas variadas');
+    expect(formatStdDev(1.6)).toBe('notas variadas');
+    expect(formatStdDev(1.8)).toBe('grupo dividido');
+    expect(formatStdDev(2.5)).toBe('grupo dividido');
   });
 
   it('maps scores to 0..100 axis percentages and stacks colliding dots cleanly', () => {
@@ -128,7 +134,7 @@ describe('match domain helpers', () => {
     expect(rafa?.stackSize).toBe(2);
 
     expect(layout.summaryText).toContain('Média do grupo 7.7');
-    expect(layout.summaryText).toContain('as notas variam ±2.6');
+    expect(layout.summaryText).toContain('grupo dividido');
     expect(layout.summaryText).toContain('Nina (você): 9.5');
     expect(layout.summaryText).toContain('Léo: 4.0');
   });
@@ -151,5 +157,65 @@ describe('match domain helpers', () => {
     expect(decodeFeedCursor('bad-cursor')).toBeNull();
     expect(decodeFeedCursor('not-a-date|11111111-2222-3333-4444-555555555555')).toBeNull();
     expect(decodeFeedCursor('2026-12-13T10:30:00.000Z|not-a-uuid')).toBeNull();
+  });
+
+  it('groups home feed items by album + group + São Paulo day while preserving order and singletons', () => {
+    const items = [
+      {
+        reviewId: 'r1',
+        score: 8.5,
+        createdAt: '2026-12-13T18:00:00.000Z', // Dec 13 SP
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+      {
+        reviewId: 'r2',
+        score: 10,
+        createdAt: '2026-12-13T15:00:00.000Z', // Dec 13 SP (same album + group + day)
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+      {
+        reviewId: 'r3',
+        score: 9.0,
+        createdAt: '2026-12-13T14:00:00.000Z', // Dec 13 SP (different group)
+        album: { id: 'alb-1' },
+        group: { id: 'grp-2' },
+      },
+      {
+        reviewId: 'r4',
+        score: 7.5,
+        createdAt: '2026-12-13T02:30:00.000Z', // Dec 12 23:30 SP (previous calendar day in SP!)
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+      {
+        reviewId: 'r5',
+        score: 9.5,
+        createdAt: '2026-12-12T20:00:00.000Z', // Dec 12 17:00 SP (groups with r4!)
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+    ];
+
+    const entries = groupHomeFeedItems(items);
+    expect(entries).toHaveLength(3);
+
+    expect(entries[0]?.kind).toBe('group');
+    if (entries[0]?.kind === 'group') {
+      expect(entries[0].dayKey).toBe('2026-12-13');
+      expect(entries[0].items.map((i) => i.reviewId)).toEqual(['r1', 'r2']);
+    }
+
+    expect(entries[1]?.kind).toBe('single');
+    if (entries[1]?.kind === 'single') {
+      expect(entries[1].item.reviewId).toBe('r3');
+    }
+
+    expect(entries[2]?.kind).toBe('group');
+    if (entries[2]?.kind === 'group') {
+      expect(entries[2].dayKey).toBe('2026-12-12');
+      expect(entries[2].items.map((i) => i.reviewId)).toEqual(['r4', 'r5']);
+    }
   });
 });
