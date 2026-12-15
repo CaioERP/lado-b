@@ -1,4 +1,7 @@
+'use client';
+
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useTranslations } from '@/lib/i18n/client';
 
 export type SkeletonRadius = 'text' | 'cover' | 'control' | 'pill';
 export type SkeletonTone = 'capa' | 'linha';
@@ -43,15 +46,14 @@ export interface SkeletonRegionProps {
   children: ReactNode;
 }
 
-export function SkeletonRegion({
-  label = 'Carregando…',
-  className = '',
-  children,
-}: SkeletonRegionProps) {
+export function SkeletonRegion({ label, className = '', children }: SkeletonRegionProps) {
+  const t = useTranslations('common');
+  const resolvedLabel = label ?? t('loading');
+
   return (
-    <section aria-busy="true" aria-label={label} className={className || undefined}>
+    <section aria-busy="true" aria-label={resolvedLabel} className={className || undefined}>
       <span role="status" className="sr-only">
-        {label}
+        {resolvedLabel}
       </span>
       {children}
     </section>

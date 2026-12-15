@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export const MIN_SCORE = 0;
 export const MAX_SCORE = 10;
 export const SCORE_STEP = 0.5;
@@ -101,14 +104,18 @@ export function formatAverageScore(avg: number | null): string {
 }
 
 /**
- * Builds the accessible label for a score (e.g. "Nota 9.5 de 10") or "Sem nota" when null.
+ * Builds the accessible label for a score (e.g. "Nota 9.5 de 10" / "Score 9.5 out of 10") or empty label when null.
  */
-export function formatScoreAriaLabel(value: number | null): string {
+export function formatScoreAriaLabel(
+  value: number | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'common');
   if (value === null) {
-    return 'Sem nota';
+    return t('scoreEmptyAria');
   }
 
-  return `Nota ${formatScore(value)} de 10`;
+  return t('scoreAria', { score: formatScore(value) });
 }
 
 export interface ScoreCountInput {
@@ -139,9 +146,7 @@ export interface ScoreDistributionSummary {
 /**
  * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X e X.5; 10 covers 10).
  */
-export function buildScoreDistribution(
-  rows: readonly ScoreCountInput[],
-): ScoreDistributionSummary {
+export function buildScoreDistribution(rows: readonly ScoreCountInput[]): ScoreDistributionSummary {
   const counts = new Array<number>(11).fill(0);
 
   for (const row of rows) {

@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export const REVIEW_QUICK_TAGS = [
   'Viciante',
   'Produção impecável',
@@ -23,7 +26,9 @@ export function isValidReviewTag(tag: string): tag is ReviewQuickTag {
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-export function validateReviewBody(raw: string | null | undefined): ValidationResult<string | null> {
+export function validateReviewBody(
+  raw: string | null | undefined,
+): ValidationResult<string | null> {
   if (raw === null || raw === undefined) {
     return { ok: true, value: null };
   }
@@ -43,9 +48,7 @@ export function validateReviewBody(raw: string | null | undefined): ValidationRe
   return { ok: true, value: trimmed };
 }
 
-export function validateReviewTags(
-  rawTags: readonly string[],
-): ValidationResult<ReviewQuickTag[]> {
+export function validateReviewTags(rawTags: readonly string[]): ValidationResult<ReviewQuickTag[]> {
   const deduped: ReviewQuickTag[] = [];
   const seen = new Set<string>();
 
@@ -75,7 +78,12 @@ export function validateReviewTags(
  * Formats a track duration in seconds as m:ss (or h:mm:ss when >= 1 hour).
  */
 export function formatTrackDuration(durationS: number | null | undefined): string {
-  if (durationS === null || durationS === undefined || !Number.isFinite(durationS) || durationS < 0) {
+  if (
+    durationS === null ||
+    durationS === undefined ||
+    !Number.isFinite(durationS) ||
+    durationS < 0
+  ) {
     return '–';
   }
 
@@ -92,39 +100,44 @@ export function formatTrackDuration(durationS: number | null | undefined): strin
 }
 
 /**
- * Formats an ISO timestamp in compact pt-BR style for review lists.
+ * Formats an ISO timestamp in compact localized style for review lists.
  */
-export function formatReviewDatePtBr(iso: string, now: Date = new Date()): string {
+export function formatReviewDatePtBr(
+  iso: string,
+  now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return '';
   }
 
+  const t = getTranslator(locale, 'common');
   const diffMs = now.getTime() - date.getTime();
   const diffMinutes = Math.floor(diffMs / 60_000);
 
   if (diffMinutes >= 0 && diffMinutes < 1) {
-    return 'agora';
+    return t('justNow');
   }
   if (diffMinutes >= 1 && diffMinutes < 60) {
-    return `há ${diffMinutes} min`;
+    return t('minutesAgo', { count: diffMinutes });
   }
 
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours >= 1 && diffHours < 24) {
-    return `há ${diffHours} h`;
+    return t('hoursAgo', { count: diffHours });
   }
 
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays === 1) {
-    return 'ontem';
+    return t('yesterday');
   }
   if (diffDays > 1 && diffDays < 7) {
-    return `há ${diffDays} dias`;
+    return t('daysAgo', { count: diffDays });
   }
 
   const sameYear = date.getFullYear() === now.getFullYear();
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     day: 'numeric',
     month: 'short',
     ...(sameYear ? {} : { year: 'numeric' }),

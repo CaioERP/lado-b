@@ -1,4 +1,6 @@
 import { formatScore } from '@/lib/domain/score';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const REACTION_KINDS = ['fogo', 'coracao', 'risada', 'concordo', 'discordo'] as const;
 export type ReactionKind = (typeof REACTION_KINDS)[number];
@@ -235,13 +237,15 @@ function buildRoundHref(
 }
 
 /**
- * Renders blind-safe notification copy (pt-BR sentence case) and target URL from a notification
- * kind and its JSON payload.
+ * Renders blind-safe notification copy and target URL from a notification
+ * kind and its JSON payload in the requested locale (defaults to pt-BR).
  */
 export function renderNotification(
   kind: NotificationKind,
   rawPayload: unknown,
+  locale: Locale = DEFAULT_LOCALE,
 ): RenderedNotification {
+  const t = getTranslator(locale, 'push');
   const payload: NotificationPayloadRecord =
     typeof rawPayload === 'object' && rawPayload !== null && !Array.isArray(rawPayload)
       ? (rawPayload as NotificationPayloadRecord)
@@ -250,12 +254,13 @@ export function renderNotification(
   switch (kind) {
     case 'round_opened': {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
       const albumTitle = readString(payload, 'album_title');
-      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'Nova rodada';
+      const roundLabel =
+        roundNumber !== null ? t('roundLabelNumber', { number: roundNumber }) : t('roundLabelNew');
       const text = albumTitle
-        ? `${roundLabel} aberta em ${groupName}: ${albumTitle}`
-        : `${roundLabel} aberta em ${groupName}`;
+        ? t('bodyRoundOpenedWithAlbum', { roundLabel, groupName, albumTitle })
+        : t('bodyRoundOpenedNoAlbum', { roundLabel, groupName });
       return {
         text,
         href: buildRoundHref(payload, { openRating: true }),
@@ -264,9 +269,9 @@ export function renderNotification(
     }
 
     case 'your_turn_to_pick': {
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
       return {
-        text: `Sua vez de escolher o disco em ${groupName}`,
+        text: t('bodyYourTurn', { groupName }),
         href: buildRoundHref(payload),
         iconKind: 'pick',
       };
@@ -274,10 +279,10 @@ export function renderNotification(
 
     case 'pick_deadline_soon': {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
-      const roundPart = roundNumber !== null ? ` da Rodada ${roundNumber}` : '';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
+      const roundPart = roundNumber !== null ? t('roundPartOfNumber', { number: roundNumber }) : '';
       return {
-        text: `Falta pouco para escolher o disco${roundPart} em ${groupName}`,
+        text: t('bodyPickDeadlineSoon', { roundPart, groupName }),
         href: buildRoundHref(payload),
         iconKind: 'clock',
       };
@@ -285,12 +290,13 @@ export function renderNotification(
 
     case 'round_closing_soon': {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
       const albumTitle = readString(payload, 'album_title');
-      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'A rodada';
+      const roundLabel =
+        roundNumber !== null ? t('roundLabelNumber', { number: roundNumber }) : t('roundLabelThe');
       const text = albumTitle
-        ? `${roundLabel} em ${groupName} fecha em breve: falta sua nota em ${albumTitle}`
-        : `${roundLabel} em ${groupName} fecha em breve: falta a sua nota`;
+        ? t('bodyRoundClosingWithAlbum', { roundLabel, groupName, albumTitle })
+        : t('bodyRoundClosingNoAlbum', { roundLabel, groupName });
       return {
         text,
         href: buildRoundHref(payload, { openRating: true }),
@@ -300,12 +306,15 @@ export function renderNotification(
 
     case 'round_revealed': {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
       const albumTitle = readString(payload, 'album_title');
-      const roundLabel = roundNumber !== null ? `Rodada ${roundNumber}` : 'a rodada';
+      const roundLabel =
+        roundNumber !== null
+          ? t('roundLabelNumber', { number: roundNumber })
+          : t('roundLabelLowerThe');
       const text = albumTitle
-        ? `Notas reveladas na ${roundLabel} em ${groupName}: ${albumTitle}`
-        : `Notas reveladas na ${roundLabel} em ${groupName}`;
+        ? t('bodyRoundRevealedWithAlbum', { roundLabel, groupName, albumTitle })
+        : t('bodyRoundRevealedNoAlbum', { roundLabel, groupName });
       return {
         text,
         href: buildRoundHref(payload),
@@ -314,31 +323,27 @@ export function renderNotification(
     }
 
     case 'new_follower': {
-      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
+      const actorName = readString(payload, 'actor_display_name') ?? t('fallbackSomeone');
       const actorUsername = readString(payload, 'actor_username');
       return {
-        text: `${actorName} começou a seguir você`,
+        text: t('bodyNewFollower', { actorName }),
         href: actorUsername ? `/u/${actorUsername}` : '/perfil',
         iconKind: 'follow',
       };
     }
 
     case 'reaction': {
-      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
+      const actorName = readString(payload, 'actor_display_name') ?? t('fallbackSomeone');
       const rawKind = readString(payload, 'reaction_kind');
       const emoji =
         rawKind && isValidReactionKind(rawKind) ? getReactionDefinition(rawKind).emoji : '🔥';
       const otherActorsCount = readNonNegativeInt(payload, 'other_actors_count');
-      const albumTitle = readString(payload, 'album_title') ?? 'um disco';
+      const albumTitle = readString(payload, 'album_title') ?? t('fallbackAnAlbum');
 
-      let text: string;
-      if (otherActorsCount === 1) {
-        text = `${actorName} e mais 1 pessoa reagiram à sua nota de ${albumTitle}`;
-      } else if (otherActorsCount > 1) {
-        text = `${actorName} e mais ${otherActorsCount} pessoas reagiram à sua nota de ${albumTitle}`;
-      } else {
-        text = `${actorName} reagiu com ${emoji} à sua nota de ${albumTitle}`;
-      }
+      const text =
+        otherActorsCount > 0
+          ? t('bodyReactionMultiple', { count: otherActorsCount, actorName, albumTitle })
+          : t('bodyReactionSingle', { actorName, emoji, albumTitle });
 
       return {
         text,
@@ -348,16 +353,16 @@ export function renderNotification(
     }
 
     case 'comment': {
-      const actorName = readString(payload, 'actor_display_name') ?? 'Alguém';
-      const albumTitle = readString(payload, 'album_title') ?? 'um disco';
+      const actorName = readString(payload, 'actor_display_name') ?? t('fallbackSomeone');
+      const albumTitle = readString(payload, 'album_title') ?? t('fallbackAnAlbum');
       const isReviewAuthor = readBoolean(payload, 'is_review_author');
       const reviewAuthorName = readString(payload, 'review_author_display_name');
 
       const text = isReviewAuthor
-        ? `${actorName} comentou na sua avaliação de ${albumTitle}`
+        ? t('bodyCommentOwnReview', { actorName, albumTitle })
         : reviewAuthorName
-          ? `${actorName} também comentou na avaliação de ${reviewAuthorName} sobre ${albumTitle}`
-          : `${actorName} também comentou numa avaliação de ${albumTitle}`;
+          ? t('bodyCommentOtherWithAuthor', { actorName, reviewAuthorName, albumTitle })
+          : t('bodyCommentOtherGeneric', { actorName, albumTitle });
 
       return {
         text,
@@ -369,11 +374,9 @@ export function renderNotification(
     case 'weekly_retro': {
       const reviewCount = readPositiveInt(payload, 'review_count');
       const text =
-        reviewCount === 1
-          ? 'Sua retrospectiva da semana chegou: 1 disco avaliado'
-          : reviewCount !== null
-            ? `Sua retrospectiva da semana chegou: ${reviewCount} discos avaliados`
-            : 'Sua retrospectiva da semana está pronta';
+        reviewCount !== null
+          ? t('bodyWeeklyRetroCount', { count: reviewCount })
+          : t('bodyWeeklyRetroGeneric');
 
       return {
         text,

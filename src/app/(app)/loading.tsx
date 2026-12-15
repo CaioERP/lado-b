@@ -1,8 +1,13 @@
+'use client';
+
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { useTranslations } from '@/lib/i18n/client';
 
 export default function HomeLoading() {
+  const t = useTranslations('common');
+
   return (
-    <SkeletonRegion label="Carregando início…" className="space-y-8">
+    <SkeletonRegion label={t('loadingHome')} className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
           <Skeleton rounded="pill" className="h-10 w-10 shrink-0" />

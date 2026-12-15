@@ -1,5 +1,9 @@
+'use client';
+
 import { SimplePageSkeleton } from '@/components/ui/simple-page-skeleton';
+import { useTranslations } from '@/lib/i18n/client';
 
 export default function Loading() {
-  return <SimplePageSkeleton label="Carregando edição do perfil…" variant="form" />;
+  const t = useTranslations('common');
+  return <SimplePageSkeleton label={t('loadingProfileEdit')} variant="form" />;
 }

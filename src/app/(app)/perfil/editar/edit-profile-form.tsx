@@ -14,6 +14,7 @@ import {
 import { AVATAR_COLORS, type AvatarColor } from '@/lib/design/tokens';
 import { BIO_MAX_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/lib/domain/profile';
 import { normalizeUsername, USERNAME_MAX_LENGTH, validateUsername } from '@/lib/domain/username';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 import { createClient } from '@/lib/supabase/client';
 import { resolveAvatarColor } from '@/lib/ui/avatar';
 import { compressAvatarImage } from '@/lib/ui/image-compress';
@@ -27,17 +28,6 @@ interface EditProfileFormProps {
   initialAvatarColor: string;
 }
 
-const COLOR_LABELS: Record<AvatarColor, string> = {
-  '#B9A6FF': 'Roxo',
-  '#7FB8FF': 'Azul',
-  '#F4A6C6': 'Rosa',
-  '#FFB86B': 'Laranja',
-  '#FFE07A': 'Amarelo',
-  '#7EE0B8': 'Menta',
-  '#9AD1D4': 'Azul-petróleo',
-  '#D7F75B': 'Limão',
-};
-
 const initialState: EditProfileActionState = {};
 
 export function EditProfileForm({
@@ -48,6 +38,22 @@ export function EditProfileForm({
   initialAvatarUrl,
   initialAvatarColor,
 }: EditProfileFormProps) {
+  const locale = useLocale();
+  const t = useTranslations('profileEdit');
+  const tCommon = useTranslations('common');
+  const tOnboarding = useTranslations('onboarding');
+
+  const colorLabels: Record<AvatarColor, string> = {
+    '#B9A6FF': t('colorPurple'),
+    '#7FB8FF': t('colorBlue'),
+    '#F4A6C6': t('colorPink'),
+    '#FFB86B': t('colorOrange'),
+    '#FFE07A': t('colorYellow'),
+    '#7EE0B8': t('colorMint'),
+    '#9AD1D4': t('colorTeal'),
+    '#D7F75B': t('colorLime'),
+  };
+
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [username, setUsername] = useState(initialUsername);
   const [bio, setBio] = useState(initialBio);
@@ -64,7 +70,7 @@ export function EditProfileForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, formAction, pending] = useActionState(updateProfileAction, initialState);
 
-  const usernameValidation = validateUsername(username);
+  const usernameValidation = validateUsername(username, locale);
   const showUsernameHintError = username.trim().length > 0 && !usernameValidation.ok;
   const bioTooLong = bio.length > BIO_MAX_LENGTH;
 
@@ -79,7 +85,7 @@ export function EditProfileForm({
     setAvatarBusy(true);
 
     try {
-      const compressed = await compressAvatarImage(file);
+      const compressed = await compressAvatarImage(file, locale);
       if (!compressed.ok) {
         setAvatarFeedback({ kind: 'error', message: compressed.error });
         return;
@@ -99,7 +105,7 @@ export function EditProfileForm({
       if (uploadError) {
         setAvatarFeedback({
           kind: 'error',
-          message: 'Não foi possível enviar a foto agora. Tente novamente.',
+          message: t('photoUploadError'),
         });
         return;
       }
@@ -117,11 +123,11 @@ export function EditProfileForm({
       }
 
       setAvatarUrl(saved.avatarUrl);
-      setAvatarFeedback({ kind: 'success', message: 'Foto atualizada.' });
+      setAvatarFeedback({ kind: 'success', message: t('photoUpdated') });
     } catch {
       setAvatarFeedback({
         kind: 'error',
-        message: 'Não foi possível enviar a foto agora. Verifique sua conexão e tente novamente.',
+        message: t('photoUploadNetworkError'),
       });
     } finally {
       setAvatarBusy(false);
@@ -140,11 +146,11 @@ export function EditProfileForm({
       }
 
       setAvatarUrl(null);
-      setAvatarFeedback({ kind: 'success', message: 'Foto removida. Suas iniciais voltaram.' });
+      setAvatarFeedback({ kind: 'success', message: t('photoRemoved') });
     } catch {
       setAvatarFeedback({
         kind: 'error',
-        message: 'Não foi possível remover a foto agora. Tente novamente.',
+        message: t('photoRemoveError'),
       });
     } finally {
       setAvatarBusy(false);
@@ -170,7 +176,7 @@ export function EditProfileForm({
               accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               onChange={handleAvatarChange}
               className="sr-only"
-              aria-label="Selecionar foto de perfil"
+              aria-label={t('selectPhotoAria')}
               disabled={avatarBusy}
             />
 
@@ -180,7 +186,7 @@ export function EditProfileForm({
               loading={avatarBusy}
               onClick={() => fileInputRef.current?.click()}
             >
-              {avatarUrl ? 'Trocar foto' : 'Enviar foto'}
+              {avatarUrl ? t('changePhoto') : t('uploadPhoto')}
             </Button>
 
             {avatarUrl ? (
@@ -190,15 +196,13 @@ export function EditProfileForm({
                 disabled={avatarBusy}
                 onClick={handleRemoveAvatar}
               >
-                Remover foto
+                {t('removePhoto')}
               </Button>
             ) : null}
           </div>
         </div>
 
-        <p className="text-caption text-encarte">
-          A imagem é cortada em quadrado e comprimida automaticamente antes do envio.
-        </p>
+        <p className="text-caption text-encarte">{t('photoHint')}</p>
 
         {avatarFeedback ? (
           <p
@@ -219,20 +223,18 @@ export function EditProfileForm({
 
         {/* Avatar color picker */}
         <fieldset className="space-y-2.5">
-          <legend className="text-body font-semibold text-papel">Cor do avatar</legend>
-          <p className="text-caption text-encarte">
-            Usada quando você está sem foto, nas suas iniciais.
-          </p>
+          <legend className="text-body font-semibold text-papel">{t('avatarColorLegend')}</legend>
+          <p className="text-caption text-encarte">{t('avatarColorHint')}</p>
           <div className="flex flex-wrap gap-2">
             {AVATAR_COLORS.map((color) => {
               const selected = avatarColor === color;
-              const label = COLOR_LABELS[color];
+              const label = colorLabels[color];
               return (
                 <button
                   key={color}
                   type="button"
                   onClick={() => setAvatarColor(color)}
-                  aria-label={`Cor ${label}`}
+                  aria-label={t('avatarColorAria', { color: label })}
                   aria-pressed={selected}
                   className={[
                     'inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-pill border transition-colors',
@@ -259,7 +261,7 @@ export function EditProfileForm({
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <label htmlFor="edit-display-name" className="text-body font-semibold text-papel">
-              Nome
+              {t('displayNameLabel')}
             </label>
             <span className="text-caption tabular-nums text-encarte">
               {displayName.trim().length}/{DISPLAY_NAME_MAX_LENGTH}
@@ -274,7 +276,9 @@ export function EditProfileForm({
             maxLength={DISPLAY_NAME_MAX_LENGTH}
             required
             aria-invalid={Boolean(state.fieldErrors?.display_name) || undefined}
-            aria-describedby={state.fieldErrors?.display_name ? 'edit-display-name-error' : undefined}
+            aria-describedby={
+              state.fieldErrors?.display_name ? 'edit-display-name-error' : undefined
+            }
             className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
           />
           {state.fieldErrors?.display_name ? (
@@ -287,7 +291,7 @@ export function EditProfileForm({
         {/* Username */}
         <div className="space-y-2">
           <label htmlFor="edit-username" className="block text-body font-semibold text-papel">
-            @username
+            {t('usernameLabel')}
           </label>
           <div className="flex min-h-11 items-center rounded-control border border-borda-controle bg-vinil px-3.5 focus-within:border-agulha has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-agulha">
             <span className="select-none text-body text-encarte" aria-hidden="true">
@@ -321,9 +325,7 @@ export function EditProfileForm({
             ].join(' ')}
           >
             {state.fieldErrors?.username ??
-              (showUsernameHintError
-                ? usernameValidation.error
-                : 'De 3 a 20 caracteres: letras minúsculas, números, ponto (.) ou sublinhado (_).')}
+              (showUsernameHintError ? usernameValidation.error : tOnboarding('usernameHint'))}
           </p>
         </div>
 
@@ -331,7 +333,7 @@ export function EditProfileForm({
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
             <label htmlFor="edit-bio" className="text-body font-semibold text-papel">
-              Bio
+              {t('bioLabel')}
             </label>
             <span
               className={[
@@ -349,7 +351,7 @@ export function EditProfileForm({
             onChange={(event) => setBio(event.target.value)}
             maxLength={BIO_MAX_LENGTH}
             rows={3}
-            placeholder="O que você anda ouvindo?"
+            placeholder={t('bioPlaceholder')}
             aria-invalid={Boolean(state.fieldErrors?.bio || bioTooLong) || undefined}
             aria-describedby={state.fieldErrors?.bio ? 'edit-bio-error' : undefined}
             className="w-full resize-y rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
@@ -372,13 +374,13 @@ export function EditProfileForm({
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <Button type="submit" variant="primary" loading={pending} disabled={avatarBusy}>
-            Salvar alterações
+            {tCommon('saveChanges')}
           </Button>
           <Link
             href={`/u/${initialUsername}`}
             className="inline-flex min-h-11 items-center justify-center rounded-control px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha/60"
           >
-            Cancelar
+            {tCommon('cancel')}
           </Link>
         </div>
       </form>

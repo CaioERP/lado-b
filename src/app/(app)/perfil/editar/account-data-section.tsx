@@ -5,12 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { matchesDeleteAccountConfirmation } from '@/lib/account/delete';
 import { deleteAccountAction } from '@/lib/actions/account';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface AccountDataSectionProps {
   username: string;
 }
 
 export function AccountDataSection({ username }: AccountDataSectionProps) {
+  const t = useTranslations('profileEdit');
+  const tCommon = useTranslations('common');
+
   const [open, setOpen] = useState(false);
   const [typedConfirmation, setTypedConfirmation] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +46,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
   function handleDelete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!matchesUsername) {
-      setError(`Digite @${username} exatamente para confirmar a exclusão.`);
+      setError(t('deleteConfirmMismatch', { username }));
       confirmInputRef.current?.focus();
       return;
     }
@@ -65,7 +69,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
         ) {
           throw caught;
         }
-        setError('Não foi possível excluir sua conta agora. Tente novamente em instantes.');
+        setError(t('deleteGenericError'));
       }
     });
   }
@@ -73,15 +77,15 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
   return (
     <div className="space-y-8 pt-2">
       {/* Export personal data */}
-      <section aria-labelledby="export-data-heading" className="space-y-3 border-t border-linha pt-6">
+      <section
+        aria-labelledby="export-data-heading"
+        className="space-y-3 border-t border-linha pt-6"
+      >
         <div className="space-y-1">
           <h2 id="export-data-heading" className="text-sub font-semibold text-papel">
-            Exportar meus dados
+            {t('exportHeading')}
           </h2>
-          <p className="max-w-[58ch] text-caption text-encarte">
-            Baixe uma cópia em JSON com seu perfil, avaliações, tags, Top 4, seguidores, grupos,
-            fila, comentários, reações e escolhas de rodada.
-          </p>
+          <p className="max-w-[58ch] text-caption text-encarte">{t('exportDescription')}</p>
         </div>
 
         <div>
@@ -90,7 +94,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
             download
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
           >
-            Exportar meus dados
+            {t('exportButton')}
           </a>
         </div>
       </section>
@@ -102,13 +106,9 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
       >
         <div className="space-y-1">
           <h2 id="delete-account-heading" className="text-sub font-semibold text-atrito">
-            Excluir conta
+            {t('deleteHeading')}
           </h2>
-          <p className="max-w-[58ch] text-caption text-encarte">
-            Remove permanentemente sua conta, suas avaliações, comentários, reações, seguidores e
-            fila. Grupos que você criou passam para o membro mais antigo, ou são excluídos se você
-            for o único membro.
-          </p>
+          <p className="max-w-[58ch] text-caption text-encarte">{t('deleteDescription')}</p>
         </div>
 
         <div>
@@ -118,27 +118,21 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
             onClick={() => setOpen(true)}
             className="border border-atrito/40 text-atrito hover:bg-capa hover:text-atrito"
           >
-            Excluir conta
+            {t('deleteButton')}
           </Button>
         </div>
 
         <Sheet
           open={open}
           onClose={handleClose}
-          title="Excluir conta permanentemente?"
-          description={`Essa ação não pode ser desfeita. Digite @${username} abaixo para confirmar.`}
+          title={t('deleteSheetTitle')}
+          description={t('deleteSheetDescription', { username })}
         >
           <form onSubmit={handleDelete} className="space-y-4" noValidate>
             <ul className="list-disc space-y-1.5 pl-5 text-caption text-encarte">
-              <li>Suas avaliações, tags, Top 4, fila, comentários, reações e seguidores somem.</li>
-              <li>
-                Grupos criados por você passam para o membro mais antigo; grupos em que você está
-                sozinho são excluídos.
-              </li>
-              <li>
-                Rodadas abertas continuam normalmente e rodadas aguardando sua escolha avançam para
-                o próximo membro.
-              </li>
+              <li>{t('deleteBullet1')}</li>
+              <li>{t('deleteBullet2')}</li>
+              <li>{t('deleteBullet3')}</li>
             </ul>
 
             <div className="space-y-1.5">
@@ -146,7 +140,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
                 htmlFor="delete-account-confirm"
                 className="block text-caption font-semibold text-papel"
               >
-                Confirme seu @username
+                {t('deleteConfirmLabel')}
               </label>
               <input
                 ref={confirmInputRef}
@@ -175,8 +169,9 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
                 className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-atrito disabled:opacity-50"
               />
               <p id="delete-account-confirm-hint" className="text-caption text-encarte">
-                Digite <span className="font-semibold text-papel">@{username}</span> para liberar a
-                exclusão.
+                {t('deleteConfirmHintPrefix')}{' '}
+                <span className="font-semibold text-papel">@{username}</span>{' '}
+                {t('deleteConfirmHintSuffix')}
               </p>
             </div>
 
@@ -188,7 +183,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
 
             <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <Button type="button" variant="ghost" disabled={isPending} onClick={handleClose}>
-                Cancelar
+                {tCommon('cancel')}
               </Button>
               <Button
                 type="submit"
@@ -196,7 +191,7 @@ export function AccountDataSection({ username }: AccountDataSectionProps) {
                 loading={isPending}
                 disabled={!matchesUsername}
               >
-                Excluir conta
+                {t('deleteButton')}
               </Button>
             </div>
           </form>

@@ -3,6 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+const pushServerMocks = vi.hoisted(() => ({
+  createPushAdminClient: vi.fn(),
+  getVapidConfig: vi.fn(),
+  sendWebPushToSubscriptions: vi.fn(),
+}));
+
+vi.mock('@/lib/push/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/push/server')>();
+  return {
+    ...actual,
+    createPushAdminClient: pushServerMocks.createPushAdminClient,
+    getVapidConfig: pushServerMocks.getVapidConfig,
+    sendWebPushToSubscriptions: pushServerMocks.sendWebPushToSubscriptions,
+  };
+});
+
 import { POST } from './route';
 
 describe('POST /api/push/dispatch authentication and input validation', () => {
@@ -72,5 +88,127 @@ describe('POST /api/push/dispatch authentication and input validation', () => {
       ),
     );
     expect(invalidUuid.status).toBe(400);
+  });
+
+  it('renders push notification in recipient profiles.locale (en and null -> pt-BR)', async () => {
+    pushServerMocks.getVapidConfig.mockReturnValue({
+      publicKey: 'pub',
+      privateKey: 'priv',
+      subject: 'mailto:test@example.com',
+    });
+    pushServerMocks.sendWebPushToSubscriptions.mockResolvedValue({
+      sent: 1,
+      failed: 0,
+      succeededIds: ['sub-1'],
+      expiredIds: [],
+    });
+
+    function createMockAdmin(profileLocale: string | null) {
+      return {
+        from(table: string) {
+          if (table === 'notifications') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: '11111111-1111-4111-8111-111111111111',
+                      user_id: 'user-1',
+                      kind: 'round_revealed',
+                      payload: {
+                        round_id: 'round-1',
+                        round_number: 5,
+                        group_id: 'group-1',
+                        group_name: 'Club',
+                        album_title: 'Transa',
+                      },
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === 'push_preferences') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: { disabled_kinds: [] }, error: null }),
+                }),
+              }),
+            };
+          }
+          if (table === 'push_subscriptions') {
+            return {
+              select: () => ({
+                eq: async () => ({
+                  data: [
+                    {
+                      id: 'sub-1',
+                      endpoint: 'https://fcm.googleapis.com/fcm/send/token-123',
+                      p256dh: 'p256dh',
+                      auth: 'auth',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+              update: () => ({
+                in: async () => ({ error: null }),
+              }),
+              delete: () => ({
+                in: async () => ({ error: null }),
+              }),
+            };
+          }
+          if (table === 'profiles') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({ data: { locale: profileLocale }, error: null }),
+                }),
+              }),
+            };
+          }
+          throw new Error(`Unexpected table: ${table}`);
+        },
+      };
+    }
+
+    // Recipient with locale = 'en'
+    pushServerMocks.createPushAdminClient.mockReturnValue(createMockAdmin('en'));
+    const enRes = await POST(
+      makeRequest(
+        { authorization: 'Bearer test-dispatch-secret-value-123456' },
+        JSON.stringify({ notification_id: '11111111-1111-4111-8111-111111111111' }),
+      ),
+    );
+    expect(enRes.status).toBe(200);
+    expect(pushServerMocks.sendWebPushToSubscriptions).toHaveBeenLastCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        title: 'Scores revealed',
+        body: 'Scores revealed for Round 5 in Club: Transa',
+      }),
+      expect.any(Object),
+    );
+
+    // Recipient with locale = null -> falls back to pt-BR
+    pushServerMocks.createPushAdminClient.mockReturnValue(createMockAdmin(null));
+    const ptRes = await POST(
+      makeRequest(
+        { authorization: 'Bearer test-dispatch-secret-value-123456' },
+        JSON.stringify({ notification_id: '11111111-1111-4111-8111-111111111111' }),
+      ),
+    );
+    expect(ptRes.status).toBe(200);
+    expect(pushServerMocks.sendWebPushToSubscriptions).toHaveBeenLastCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        title: 'Notas reveladas',
+        body: 'Notas reveladas na Rodada 5 em Club: Transa',
+      }),
+      expect.any(Object),
+    );
   });
 });

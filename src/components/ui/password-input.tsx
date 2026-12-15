@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ChangeEvent } from 'react';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface PasswordInputProps {
   id: string;
@@ -74,10 +75,13 @@ export function PasswordInput({
   disabled = false,
   required = true,
   maxLength,
-  showLabel = 'Mostrar senha',
-  hideLabel = 'Ocultar senha',
+  showLabel,
+  hideLabel,
 }: PasswordInputProps) {
+  const t = useTranslations('common');
   const [visible, setVisible] = useState(false);
+  const resolvedShowLabel = showLabel ?? t('showPassword');
+  const resolvedHideLabel = hideLabel ?? t('hidePassword');
 
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -122,7 +126,7 @@ export function PasswordInput({
           type="button"
           onClick={() => setVisible((prev) => !prev)}
           disabled={disabled}
-          aria-label={visible ? hideLabel : showLabel}
+          aria-label={visible ? resolvedHideLabel : resolvedShowLabel}
           aria-pressed={visible}
           className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-encarte transition-colors hover:text-papel disabled:cursor-not-allowed"
         >

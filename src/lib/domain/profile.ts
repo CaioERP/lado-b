@@ -1,4 +1,6 @@
 import { AVATAR_COLORS, type AvatarColor } from '@/lib/design/tokens';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const DISPLAY_NAME_MIN_LENGTH = 1;
 export const DISPLAY_NAME_MAX_LENGTH = 50;
@@ -11,24 +13,31 @@ const AVATAR_COLOR_SET: ReadonlySet<string> = new Set(AVATAR_COLORS);
 
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-export function validateDisplayName(raw: string): ValidationResult<string> {
+export function validateDisplayName(
+  raw: string,
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<string> {
+  const t = getTranslator(locale, 'profileEdit');
   const trimmed = raw.trim();
 
   if (trimmed.length < DISPLAY_NAME_MIN_LENGTH) {
-    return { ok: false, error: 'Informe como você quer aparecer no Lado B.' };
+    return { ok: false, error: t('errDisplayNameRequired') };
   }
 
   if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
     return {
       ok: false,
-      error: `O nome pode ter no máximo ${DISPLAY_NAME_MAX_LENGTH} caracteres.`,
+      error: t('errDisplayNameTooLong', { max: DISPLAY_NAME_MAX_LENGTH }),
     };
   }
 
   return { ok: true, value: trimmed };
 }
 
-export function validateBio(raw: string | null | undefined): ValidationResult<string | null> {
+export function validateBio(
+  raw: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<string | null> {
   if (raw == null) {
     return { ok: true, value: null };
   }
@@ -39,19 +48,24 @@ export function validateBio(raw: string | null | undefined): ValidationResult<st
   }
 
   if (normalized.length > BIO_MAX_LENGTH) {
+    const t = getTranslator(locale, 'profileEdit');
     return {
       ok: false,
-      error: `A bio pode ter no máximo ${BIO_MAX_LENGTH} caracteres.`,
+      error: t('errBioTooLong', { max: BIO_MAX_LENGTH }),
     };
   }
 
   return { ok: true, value: normalized };
 }
 
-export function validateAvatarColor(raw: string): ValidationResult<AvatarColor> {
+export function validateAvatarColor(
+  raw: string,
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<AvatarColor> {
   const normalized = raw.trim().toUpperCase();
   if (!AVATAR_COLOR_SET.has(normalized)) {
-    return { ok: false, error: 'Escolha uma das cores disponíveis para o avatar.' };
+    const t = getTranslator(locale, 'profileEdit');
+    return { ok: false, error: t('errAvatarColorInvalid') };
   }
 
   return { ok: true, value: normalized as AvatarColor };

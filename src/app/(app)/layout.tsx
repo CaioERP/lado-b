@@ -22,6 +22,7 @@ import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getViewerActiveRounds } from '@/lib/data/rounds';
 import { getUnreadNotificationCount } from '@/lib/data/social';
+import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -62,10 +63,11 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
-  const [session, unreadNotifications, activeRounds] = await Promise.all([
+  const [session, unreadNotifications, activeRounds, t] = await Promise.all([
     getCurrentSession(),
     getUnreadNotificationCount(identity.supabase, identity.user.id),
     getViewerActiveRounds(identity.supabase, identity.user.id),
+    getTranslations('shell'),
   ]);
   if (!session) {
     redirect('/login');
@@ -80,7 +82,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     (round) => round.actionState === 'needs_rating',
   ).length;
   const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
-  const unreadSuffix = unreadNotifications === 1 ? 'não lida' : 'não lidas';
+  const unreadSuffix = t('unreadSuffix', { count: unreadNotifications });
 
   const displayName = resolveFallbackDisplayName(session.user, session.profile);
   const avatarUrl = session.profile?.avatar_url?.trim() || null;
@@ -94,7 +96,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
 
       {/* Mobile top header */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-linha bg-vinil/95 px-5 py-3 backdrop-blur-sm lg:hidden">
-        <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
+        <Link href="/" className="inline-flex min-h-11 items-center" aria-label={t('homeAria')}>
           <Wordmark size="sm" />
         </Link>
         <div className="flex items-center gap-2">
@@ -105,7 +107,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
             className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-papel transition-colors hover:bg-capa"
           >
             <BellIcon />
-            <span className="sr-only">Notificações</span>
+            <span className="sr-only">{t('navNotifications')}</span>
             {unreadNotifications > 0 ? (
               <span className="absolute right-1 top-1 inline-flex min-w-5 items-center justify-center rounded-pill bg-agulha px-1 text-[0.6875rem] font-semibold leading-4 tabular-nums text-vinil">
                 <span className="sr-only"> (</span>
@@ -120,7 +122,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
       {/* Desktop sidebar */}
       <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:border-r lg:border-linha lg:py-8 lg:pr-6">
         <div className="space-y-8">
-          <Link href="/" className="inline-flex min-h-11 items-center" aria-label="Lado B — Início">
+          <Link href="/" className="inline-flex min-h-11 items-center" aria-label={t('homeAria')}>
             <Wordmark size="sm" />
           </Link>
           <AppNav
@@ -149,14 +151,14 @@ export default async function AppShellLayout({ children }: { children: ReactNode
                 href="/admin"
                 className="inline-flex min-h-11 items-center px-1.5 text-caption font-semibold text-encarte transition-colors hover:text-papel"
               >
-                Admin
+                {t('admin')}
               </Link>
             ) : null}
             <Link
               href="/privacidade"
               className="inline-flex min-h-11 items-center px-1.5 text-caption text-encarte transition-colors hover:text-papel"
             >
-              Privacidade e termos
+              {t('privacyAndTerms')}
             </Link>
             <form action="/auth/signout" method="post">
               <Button
@@ -164,7 +166,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
                 variant="ghost"
                 className="w-full justify-start px-1.5! text-caption! font-normal! text-encarte! hover:text-papel!"
               >
-                Sair
+                {t('signOut')}
               </Button>
             </form>
           </div>

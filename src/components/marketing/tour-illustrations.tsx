@@ -1,5 +1,8 @@
+'use client';
+
 import { Avatar } from '@/components/ui/avatar';
 import type { TourStepId } from '@/lib/domain/tour';
+import { useTranslations } from '@/lib/i18n/client';
 
 function RateAlbumIllustration() {
   return (
@@ -63,6 +66,7 @@ function RateAlbumIllustration() {
 }
 
 function GroupsRoundIllustration() {
+  const t = useTranslations('tour');
   const members = [
     { name: 'Nina', color: '#D7F75B', picker: true },
     { name: 'Léo', color: '#B9A6FF', picker: false },
@@ -74,11 +78,13 @@ function GroupsRoundIllustration() {
     <div className="space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="display-condensed truncate text-sub text-papel">Domingo de Disco</p>
-          <p className="text-caption text-encarte">Rodada 13 · escolha de Nina</p>
+          <p className="display-condensed truncate text-sub text-papel">
+            {t('illustrationGroupName')}
+          </p>
+          <p className="text-caption text-encarte">{t('illustrationRoundMeta')}</p>
         </div>
         <span className="shrink-0 rounded-pill border border-linha bg-capa px-2.5 py-0.5 text-caption text-encarte">
-          Convite
+          {t('illustrationInviteBadge')}
         </span>
       </div>
 
@@ -107,8 +113,10 @@ function GroupsRoundIllustration() {
 
       <div className="space-y-1.5 border-t border-linha pt-3">
         <div className="flex items-center justify-between text-caption">
-          <span className="text-encarte">Progresso da rodada</span>
-          <span className="font-semibold tabular-nums text-papel">3 de 4 avaliaram</span>
+          <span className="text-encarte">{t('illustrationProgressLabel')}</span>
+          <span className="font-semibold tabular-nums text-papel">
+            {t('illustrationProgressCount')}
+          </span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-pill bg-linha">
           <div className="h-full w-3/4 rounded-pill bg-contraponto" />
@@ -119,6 +127,8 @@ function GroupsRoundIllustration() {
 }
 
 function BlindRevealIllustration() {
+  const t = useTranslations('tour');
+
   return (
     <div className="space-y-3.5">
       <div className="grid grid-cols-3 gap-2.5">
@@ -126,7 +136,7 @@ function BlindRevealIllustration() {
         <div className="flex flex-col items-center justify-between gap-2 rounded-control border border-agulha/40 bg-capa px-2 py-3 text-center">
           <Avatar name="Nina" color="#D7F75B" size="sm" decorative />
           <span className="display-condensed text-title text-agulha">8.5</span>
-          <span className="text-[0.75rem] font-semibold text-papel">Você</span>
+          <span className="text-[0.75rem] font-semibold text-papel">{t('illustrationYou')}</span>
         </div>
 
         {/* Hidden blind card 1 */}
@@ -135,7 +145,7 @@ function BlindRevealIllustration() {
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-pill border border-borda-controle bg-vinil text-caption font-semibold text-encarte">
             ?
           </span>
-          <span className="text-[0.75rem] text-encarte">Oculta</span>
+          <span className="text-[0.75rem] text-encarte">{t('illustrationHidden')}</span>
         </div>
 
         {/* Hidden blind card 2 */}
@@ -144,19 +154,21 @@ function BlindRevealIllustration() {
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-pill border border-borda-controle bg-vinil text-caption font-semibold text-encarte">
             ?
           </span>
-          <span className="text-[0.75rem] text-encarte">Oculta</span>
+          <span className="text-[0.75rem] text-encarte">{t('illustrationHidden')}</span>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-linha pt-3 text-caption">
-        <span className="text-encarte">Rodada aberta às cegas</span>
-        <span className="font-semibold text-contraponto">Revelação junta</span>
+        <span className="text-encarte">{t('illustrationBlindOpen')}</span>
+        <span className="font-semibold text-contraponto">{t('illustrationJointReveal')}</span>
       </div>
     </div>
   );
 }
 
 function MatchDiscoverIllustration() {
+  const t = useTranslations('tour');
+
   return (
     <div className="space-y-3.5">
       <div className="flex items-center justify-between gap-3">
@@ -164,8 +176,8 @@ function MatchDiscoverIllustration() {
           <Avatar name="Nina" color="#D7F75B" size="md" decorative />
           <Avatar name="Léo" color="#B9A6FF" size="md" decorative />
           <div className="min-w-0 pl-1">
-            <p className="text-caption font-semibold text-papel">Você e Léo</p>
-            <p className="text-[0.75rem] text-encarte">Match de gosto</p>
+            <p className="text-caption font-semibold text-papel">{t('illustrationYouAndLeo')}</p>
+            <p className="text-[0.75rem] text-encarte">{t('illustrationTasteMatch')}</p>
           </div>
         </div>
 
@@ -176,19 +188,19 @@ function MatchDiscoverIllustration() {
 
       <div className="divide-y divide-linha border-t border-linha">
         <div className="flex items-center justify-between gap-2 py-2 text-caption">
-          <span className="truncate text-encarte">Concordam · Blonde</span>
+          <span className="truncate text-encarte">{t('illustrationAgree')}</span>
           <span className="display-condensed shrink-0 text-body text-contraponto">9.5 · 9.0</span>
         </div>
         <div className="flex items-center justify-between gap-2 py-2 text-caption">
-          <span className="truncate text-encarte">Brigam · Brat</span>
+          <span className="truncate text-encarte">{t('illustrationDisagree')}</span>
           <span className="display-condensed shrink-0 text-body text-atrito">8.5 · 4.0</span>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 rounded-control border border-linha bg-capa px-3 py-2 text-caption">
-        <span className="font-semibold text-papel">Descobrir</span>
+        <span className="font-semibold text-papel">{t('illustrationDiscover')}</span>
         <span className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte">
-          Fora do óbvio
+          {t('illustrationOffbeat')}
         </span>
       </div>
     </div>

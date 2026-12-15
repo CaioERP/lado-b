@@ -1,4 +1,6 @@
 import { AVATAR_BUCKET_MAX_BYTES, AVATAR_MAX_UPLOAD_BYTES } from '@/lib/domain/profile';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 const AVATAR_SIZE_PX = 256;
 
@@ -30,18 +32,23 @@ function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob 
  * Validates, center-crops, resizes to 256x256, and compresses an image file to WebP (~0.8 quality)
  * directly in the browser before uploading to Supabase Storage.
  */
-export async function compressAvatarImage(file: File): Promise<AvatarCompressResult> {
+export async function compressAvatarImage(
+  file: File,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<AvatarCompressResult> {
+  const t = getTranslator(locale, 'profileEdit');
+
   if (!file.type || !file.type.startsWith('image/')) {
     return {
       ok: false,
-      error: 'Escolha um arquivo de imagem (JPG, PNG ou WebP).',
+      error: t('errImageType'),
     };
   }
 
   if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
     return {
       ok: false,
-      error: 'Essa imagem é grande demais. Escolha um arquivo de até 10 MB.',
+      error: t('errImageTooLarge'),
     };
   }
 
@@ -51,7 +58,7 @@ export async function compressAvatarImage(file: File): Promise<AvatarCompressRes
   } catch {
     return {
       ok: false,
-      error: 'Não foi possível ler essa imagem. Tente outro arquivo JPG, PNG ou WebP.',
+      error: t('errImageUnreadable'),
     };
   }
 
@@ -60,7 +67,7 @@ export async function compressAvatarImage(file: File): Promise<AvatarCompressRes
   if (width === 0 || height === 0) {
     return {
       ok: false,
-      error: 'A imagem selecionada parece corrompida. Tente outro arquivo.',
+      error: t('errImageCorrupt'),
     };
   }
 
@@ -76,7 +83,7 @@ export async function compressAvatarImage(file: File): Promise<AvatarCompressRes
   if (!ctx) {
     return {
       ok: false,
-      error: 'Seu navegador não conseguiu processar a imagem. Tente novamente.',
+      error: t('errImageProcess'),
     };
   }
 
@@ -92,14 +99,14 @@ export async function compressAvatarImage(file: File): Promise<AvatarCompressRes
   if (!blob || blob.type !== 'image/webp') {
     return {
       ok: false,
-      error: 'Não foi possível converter a imagem para WebP. Tente outro navegador ou arquivo.',
+      error: t('errImageWebp'),
     };
   }
 
   if (blob.size > AVATAR_BUCKET_MAX_BYTES) {
     return {
       ok: false,
-      error: 'Mesmo comprimida, a imagem ficou acima de 300 KB. Escolha outra foto.',
+      error: t('errImageCompressedTooLarge'),
     };
   }
 

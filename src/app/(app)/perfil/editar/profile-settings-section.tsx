@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Surface } from '@/components/ui/surface';
-import {
-  updateProfileVisibilityAction,
-  updateTopAlbumsModeAction,
-} from '@/lib/actions/profile';
+import { setLocaleAction } from '@/lib/actions/locale';
+import { updateProfileVisibilityAction, updateTopAlbumsModeAction } from '@/lib/actions/profile';
 import type { TopAlbumsMode } from '@/lib/domain/top-albums';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/config';
 
 interface ProfileSettingsSectionProps {
   username: string;
@@ -27,6 +28,15 @@ export function ProfileSettingsSection({
   initialIsPublic,
   manualTopAlbumsCount,
 }: ProfileSettingsSectionProps) {
+  const router = useRouter();
+  const activeLocale = useLocale();
+  const t = useTranslations('profileEdit');
+  const tCommon = useTranslations('common');
+
+  const [selectedLocale, setSelectedLocale] = useState<Locale>(activeLocale);
+  const [localeFeedback, setLocaleFeedback] = useState<FeedbackMessage | null>(null);
+  const [localePending, startLocaleTransition] = useTransition();
+
   const [topAlbumsMode, setTopAlbumsMode] = useState<TopAlbumsMode>(initialTopAlbumsMode);
   const [modeFeedback, setModeFeedback] = useState<FeedbackMessage | null>(null);
   const [modePending, startModeTransition] = useTransition();
@@ -34,6 +44,40 @@ export function ProfileSettingsSection({
   const [isPublic, setIsPublic] = useState<boolean>(initialIsPublic);
   const [visibilityFeedback, setVisibilityFeedback] = useState<FeedbackMessage | null>(null);
   const [visibilityPending, startVisibilityTransition] = useTransition();
+
+  function handleLocaleChange(nextLocale: Locale) {
+    if (nextLocale === selectedLocale || localePending) {
+      return;
+    }
+
+    const previousLocale = selectedLocale;
+    setSelectedLocale(nextLocale);
+    setLocaleFeedback(null);
+
+    startLocaleTransition(async () => {
+      try {
+        const result = await setLocaleAction(nextLocale);
+        if (!result.ok) {
+          setSelectedLocale(previousLocale);
+          setLocaleFeedback({ kind: 'error', message: result.error });
+          return;
+        }
+
+        setSelectedLocale(result.locale);
+        setLocaleFeedback({
+          kind: 'success',
+          message: result.locale === 'en' ? t('languageSavedEn') : t('languageSavedPt'),
+        });
+        router.refresh();
+      } catch {
+        setSelectedLocale(previousLocale);
+        setLocaleFeedback({
+          kind: 'error',
+          message: t('languageSaveError'),
+        });
+      }
+    });
+  }
 
   function handleTopAlbumsModeChange(nextMode: TopAlbumsMode) {
     if (nextMode === topAlbumsMode || modePending) {
@@ -56,16 +100,13 @@ export function ProfileSettingsSection({
         setTopAlbumsMode(result.mode);
         setModeFeedback({
           kind: 'success',
-          message:
-            result.mode === 'auto'
-              ? 'Seu perfil agora mostra suas maiores notas.'
-              : 'Seu perfil agora mostra os 4 discos que você escolher.',
+          message: result.mode === 'auto' ? t('top4SavedAuto') : t('top4SavedManual'),
         });
       } catch {
         setTopAlbumsMode(previousMode);
         setModeFeedback({
           kind: 'error',
-          message: 'Não foi possível salvar a preferência do Top 4 agora. Tente novamente.',
+          message: t('top4SaveError'),
         });
       }
     });
@@ -92,15 +133,13 @@ export function ProfileSettingsSection({
         setIsPublic(result.isPublic);
         setVisibilityFeedback({
           kind: 'success',
-          message: result.isPublic
-            ? 'Seu perfil agora está público.'
-            : 'Seu perfil agora aparece apenas para quem tem conta no Lado B.',
+          message: result.isPublic ? t('publicProfileSavedPublic') : t('publicProfileSavedPrivate'),
         });
       } catch {
         setIsPublic(previousIsPublic);
         setVisibilityFeedback({
           kind: 'error',
-          message: 'Não foi possível salvar a visibilidade agora. Tente novamente.',
+          message: t('publicProfileSaveError'),
         });
       }
     });
@@ -108,9 +147,61 @@ export function ProfileSettingsSection({
 
   return (
     <Surface as="section" padding="lg" className="space-y-8">
+      {/* Language preference (segmented: Português | English) */}
+      <fieldset id="idioma" className="scroll-mt-20 space-y-3">
+        <legend className="text-sub font-semibold text-papel">{t('languageLegend')}</legend>
+        <p className="max-w-[58ch] text-caption text-encarte">{t('languageHint')}</p>
+
+        <div
+          role="group"
+          aria-label={t('languageLegend')}
+          data-testid="language-switcher-segmented"
+          className="grid max-w-xs grid-cols-2 gap-1 rounded-control border border-linha bg-vinil p-1"
+        >
+          {(
+            [
+              { value: 'pt-BR', label: tCommon('languagePortuguese') },
+              { value: 'en', label: tCommon('languageEnglish') },
+            ] as const
+          ).map((option) => {
+            const active = selectedLocale === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                disabled={localePending}
+                onClick={() => handleLocaleChange(option.value)}
+                data-locale-option={option.value}
+                className={[
+                  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[7px] border px-3 text-body font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
+                  active
+                    ? 'border-borda-controle bg-capa text-papel'
+                    : 'border-transparent text-encarte hover:text-papel',
+                ].join(' ')}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {localeFeedback ? (
+          <p
+            role={localeFeedback.kind === 'error' ? 'alert' : 'status'}
+            className={[
+              'text-caption',
+              localeFeedback.kind === 'error' ? 'text-atrito' : 'text-papel',
+            ].join(' ')}
+          >
+            {localeFeedback.message}
+          </p>
+        ) : null}
+      </fieldset>
+
       {/* Top 4 display mode */}
-      <fieldset id="top-albums-mode" className="scroll-mt-20 space-y-3">
-        <legend className="text-sub font-semibold text-papel">O que aparece no seu Top 4</legend>
+      <fieldset id="top-albums-mode" className="scroll-mt-20 space-y-3 border-t border-linha pt-6">
+        <legend className="text-sub font-semibold text-papel">{t('top4Legend')}</legend>
 
         <div className="space-y-2.5">
           {/* Option 1: auto */}
@@ -139,10 +230,10 @@ export function ProfileSettingsSection({
                 htmlFor="top-albums-mode-auto"
                 className="block cursor-pointer text-body font-semibold text-papel after:absolute after:inset-0"
               >
-                Minhas maiores notas
+                {t('top4AutoLabel')}
               </label>
               <p id="top-albums-mode-auto-hint" className="mt-0.5 text-caption text-encarte">
-                Mostra automaticamente os 4 discos com as maiores notas que você deu.
+                {t('top4AutoHint')}
               </p>
             </div>
           </div>
@@ -173,12 +264,12 @@ export function ProfileSettingsSection({
                 htmlFor="top-albums-mode-manual"
                 className="block cursor-pointer text-body font-semibold text-papel after:absolute after:inset-0"
               >
-                4 discos que eu escolho
+                {t('top4ManualLabel')}
               </label>
               <p id="top-albums-mode-manual-hint" className="mt-0.5 text-caption text-encarte">
                 {manualTopAlbumsCount > 0
-                  ? `Exibe os discos que você fixou manualmente (${manualTopAlbumsCount} de 4 escolhidos).`
-                  : 'Você escolhe até 4 discos avaliados para destacar no seu perfil.'}
+                  ? t('top4ManualHintCount', { count: manualTopAlbumsCount })
+                  : t('top4ManualHintEmpty')}
               </p>
             </div>
           </div>
@@ -186,14 +277,14 @@ export function ProfileSettingsSection({
 
         {topAlbumsMode === 'manual' && manualTopAlbumsCount === 0 ? (
           <p className="text-caption text-encarte">
-            Você ainda não escolheu nenhum disco. Abra um disco avaliado no{' '}
+            {t('top4ManualEmptyPrefix')}{' '}
             <Link
               href={`/u/${username}`}
               className="font-semibold text-papel underline decoration-linha underline-offset-4 transition-colors hover:text-agulha hover:decoration-agulha"
             >
-              seu perfil
+              {t('top4ManualEmptyLink')}
             </Link>{' '}
-            e clique em &ldquo;Fixar no Top 4&rdquo;.
+            {t('top4ManualEmptySuffix')}
           </p>
         ) : null}
 
@@ -219,12 +310,10 @@ export function ProfileSettingsSection({
               htmlFor="profile-is-public"
               className="block cursor-pointer text-body font-semibold text-papel"
             >
-              Perfil público
+              {t('publicProfileLabel')}
             </label>
             <p id="profile-is-public-hint" className="max-w-[58ch] text-caption text-encarte">
-              Quando ativado, qualquer pessoa com o link (e buscadores) pode ver seu perfil e suas
-              avaliações. Reviews de rodadas às cegas abertas e seus grupos nunca aparecem para
-              visitantes.
+              {t('publicProfileHint')}
             </p>
           </div>
 

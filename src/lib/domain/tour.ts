@@ -1,4 +1,6 @@
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const TOUR_PATH = '/como-funciona';
 
@@ -10,28 +12,36 @@ export interface TourStep {
   readonly body: string;
 }
 
-export const TOUR_STEPS: readonly [TourStep, TourStep, TourStep, TourStep] = [
-  {
-    id: 'avaliar',
-    title: 'Dê nota aos seus discos',
-    body: 'Busque qualquer disco e dê uma nota de 0 a 10, em passos de meio ponto. Se quiser, escreva o que achou, escolha a faixa favorita e avalie faixa por faixa.',
-  },
-  {
-    id: 'grupos',
-    title: 'Ouça junto com seus grupos',
-    body: 'Crie um grupo e chame os amigos pelo link de convite. A cada rodada, uma pessoa escolhe o disco e todo mundo ouve e avalia.',
-  },
-  {
-    id: 'as-cegas',
-    title: 'Às cegas até a revelação',
-    body: 'As notas da rodada ficam escondidas até você publicar a sua, para ninguém influenciar ninguém. Quando a rodada fecha, todas aparecem juntas.',
-  },
-  {
-    id: 'match',
-    title: 'Descubra com quem você combina',
-    body: 'Compare suas notas com qualquer pessoa e veja o match: onde vocês concordam e onde brigam. Em Descobrir, o Lado B sugere discos fora do óbvio a partir do seu gosto.',
-  },
-] as const;
+export function getTourSteps(
+  locale: Locale = DEFAULT_LOCALE,
+): readonly [TourStep, TourStep, TourStep, TourStep] {
+  const t = getTranslator(locale, 'tour');
+  return [
+    {
+      id: 'avaliar',
+      title: t('stepRateTitle'),
+      body: t('stepRateBody'),
+    },
+    {
+      id: 'grupos',
+      title: t('stepGroupsTitle'),
+      body: t('stepGroupsBody'),
+    },
+    {
+      id: 'as-cegas',
+      title: t('stepBlindTitle'),
+      body: t('stepBlindBody'),
+    },
+    {
+      id: 'match',
+      title: t('stepMatchTitle'),
+      body: t('stepMatchBody'),
+    },
+  ] as const;
+}
+
+export const TOUR_STEPS: readonly [TourStep, TourStep, TourStep, TourStep] =
+  getTourSteps(DEFAULT_LOCALE);
 
 const DISALLOWED_TOUR_NEXT_PREFIXES = [TOUR_PATH, '/bem-vindo'] as const;
 
@@ -80,8 +90,9 @@ export function clampTourStep(index: number, totalSteps: number = TOUR_STEPS.len
   return Math.min(safeTotal - 1, Math.max(0, normalized));
 }
 
-export function getTourStep(index: number): TourStep {
-  return TOUR_STEPS[clampTourStep(index)] ?? TOUR_STEPS[0];
+export function getTourStep(index: number, locale: Locale = DEFAULT_LOCALE): TourStep {
+  const steps = getTourSteps(locale);
+  return steps[clampTourStep(index, steps.length)] ?? steps[0];
 }
 
 export function getNextTourStep(current: number, totalSteps: number = TOUR_STEPS.length): number {
@@ -107,15 +118,21 @@ export function isLastTourStep(index: number, totalSteps: number = TOUR_STEPS.le
 export function formatTourStepIndicator(
   index: number,
   totalSteps: number = TOUR_STEPS.length,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   const safeTotal = Number.isFinite(totalSteps) && totalSteps >= 1 ? Math.trunc(totalSteps) : 1;
   const current = clampTourStep(index, safeTotal) + 1;
-  return `${current} de ${safeTotal}`;
+  const t = getTranslator(locale, 'tour');
+  return t('stepIndicator', { current, total: safeTotal });
 }
 
 export function formatTourStepAriaLabel(
   index: number,
   totalSteps: number = TOUR_STEPS.length,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  return `Passo ${formatTourStepIndicator(index, totalSteps)}`;
+  const safeTotal = Number.isFinite(totalSteps) && totalSteps >= 1 ? Math.trunc(totalSteps) : 1;
+  const current = clampTourStep(index, safeTotal) + 1;
+  const t = getTranslator(locale, 'tour');
+  return t('stepAriaLabel', { current, total: safeTotal });
 }

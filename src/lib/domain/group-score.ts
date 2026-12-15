@@ -1,5 +1,7 @@
 import { isRoundControversial } from '@/lib/domain/round';
 import { formatScore, isValidScore } from '@/lib/domain/score';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 /**
  * Minimum number of current group members required for a joint "Nota do grupo".
@@ -180,10 +182,11 @@ export function toGroupScoreSummary(result: GroupScoreResult): GroupScoreSummary
 }
 
 /**
- * Accessible pt-BR label for a completed joint group score (e.g. "Nota do grupo 8.2 de 10").
+ * Accessible label for a completed joint group score (e.g. "Nota do grupo 8.2 de 10" / "Group score 8.2 out of 10").
  */
-export function formatGroupScoreAriaLabel(score: number): string {
-  return `Nota do grupo ${formatScore(score)} de 10`;
+export function formatGroupScoreAriaLabel(score: number, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'common');
+  return t('groupScoreAria', { score: formatScore(score) });
 }
 
 /**

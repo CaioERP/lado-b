@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export type RoundState = 'awaiting_pick' | 'open' | 'closed';
 
 export interface RoundTimestamps {
@@ -46,18 +49,24 @@ export function isPickerDeadlineExpired(
 }
 
 /**
- * Formats remaining duration until `targetIso` in concise Brazilian Portuguese.
- * Examples: "5 dias", "31 h", "45 min", "menos de 1 min", "agora".
+ * Formats remaining duration until `targetIso` in concise localized phrasing.
+ * Examples (pt-BR): "5 dias", "31 h", "45 min", "menos de 1 min", "agora".
+ * Examples (en): "5 days", "31h", "45 min", "less than 1 min", "now".
  */
-export function formatTimeLeftPtBr(targetIso: string, nowMs: number = Date.now()): string {
+export function formatTimeLeftPtBr(
+  targetIso: string,
+  nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'common');
   const targetMs = Date.parse(targetIso);
   if (!Number.isFinite(targetMs)) {
-    return 'indisponível';
+    return t('timeLeftUnavailable');
   }
 
   const diffMs = targetMs - nowMs;
   if (diffMs <= 0) {
-    return 'agora';
+    return t('timeLeftNow');
   }
 
   const oneMinuteMs = 60_000;
@@ -65,21 +74,21 @@ export function formatTimeLeftPtBr(targetIso: string, nowMs: number = Date.now()
   const oneDayMs = 86_400_000;
 
   if (diffMs < oneMinuteMs) {
-    return 'menos de 1 min';
+    return t('timeLeftUnderOneMinute');
   }
 
   if (diffMs < oneHourMs) {
     const minutes = Math.ceil(diffMs / oneMinuteMs);
-    return `${minutes} min`;
+    return t('timeLeftMinutes', { count: minutes });
   }
 
   if (diffMs < 48 * oneHourMs) {
     const hours = Math.ceil(diffMs / oneHourMs);
-    return `${hours} h`;
+    return t('timeLeftHours', { count: hours });
   }
 
   const days = Math.ceil(diffMs / oneDayMs);
-  return days === 1 ? '1 dia' : `${days} dias`;
+  return t('timeLeftDays', { count: days });
 }
 
 export function formatPickerTurnHeadline(
@@ -96,18 +105,29 @@ export function formatPickerTurnHeadline(
   return `${who} · prazo em ${timeLeft}`;
 }
 
-export function formatRoundClosesLabel(closesAtIso: string, nowMs: number = Date.now()): string {
-  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs);
-  if (timeLeft === 'agora') {
-    return 'Rodada encerrada';
+export function formatRoundClosesLabel(
+  closesAtIso: string,
+  nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'home');
+  const tCommon = getTranslator(locale, 'common');
+  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs, locale);
+  if (timeLeft === tCommon('timeLeftNow')) {
+    return t('roundClosed');
   }
-  return `Fecha em ${timeLeft}`;
+  return t('roundClosesIn', { time: timeLeft });
 }
 
-export function formatRoundProgressLabel(ratedCount: number, memberCount: number): string {
+export function formatRoundProgressLabel(
+  ratedCount: number,
+  memberCount: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'home');
   const safeRated = Math.max(0, Math.trunc(ratedCount));
   const safeMembers = Math.max(0, Math.trunc(memberCount));
-  return `${safeRated} de ${safeMembers} já avaliaram`;
+  return t('roundProgress', { rated: safeRated, members: safeMembers });
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { useTranslations } from '@/lib/i18n/client';
 
 export interface SheetProps {
   open: boolean;
@@ -32,6 +33,7 @@ function CloseIcon() {
 }
 
 export function Sheet({ open, onClose, title, description, children, className = '' }: SheetProps) {
+  const t = useTranslations('common');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -113,7 +115,7 @@ export function Sheet({ open, onClose, title, description, children, className =
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label={t('close')}
             className="-mr-2 -mt-1 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-encarte transition-colors hover:bg-linha/60 hover:text-papel"
           >
             <CloseIcon />

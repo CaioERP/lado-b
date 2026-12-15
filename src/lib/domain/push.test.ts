@@ -251,6 +251,69 @@ describe('buildPushMessage', () => {
     expect(testMsg.url).toBe('/perfil/editar#notificacoes');
     expect(testMsg.body.toLowerCase()).not.toContain('push');
     expect(testMsg.body.toLowerCase()).not.toContain('vapid');
+
+    const enTestMsg = buildTestPushMessage('en');
+    expect(enTestMsg.title).toBe('Lado B');
+    expect(enTestMsg.body).toBe('All set! You will receive alerts on this device.');
+    expect(enTestMsg.url).toBe('/perfil/editar#notificacoes');
+  });
+
+  it('builds English messages for all 9 notification kinds when recipient locale is en', () => {
+    const enRoundOpened = buildPushMessage(
+      'round_opened',
+      {
+        round_id: 'r-1',
+        round_number: 6,
+        group_id: 'g-1',
+        group_name: 'Sunday Vinyl',
+        album_title: 'Transa',
+      },
+      now,
+      'en',
+    );
+    expect(enRoundOpened.title).toBe('New round');
+    expect(enRoundOpened.body).toBe('Round 6 is open in Sunday Vinyl: Transa');
+
+    const enClosingSoon = buildPushMessage(
+      'round_closing_soon',
+      {
+        round_id: 'r-4',
+        round_number: 4,
+        group_id: 'g-1',
+        group_name: 'Sunday Vinyl',
+        album_title: 'Acabou Chorare',
+        closes_at: '2026-12-14T15:00:00.000Z',
+      },
+      now,
+      'en',
+    );
+    expect(enClosingSoon.title).toBe('Round closing soon');
+    expect(enClosingSoon.body).toBe(
+      '3h left until Round 4 closes in Sunday Vinyl — your score for Acabou Chorare is still missing',
+    );
+
+    const enReaction = buildPushMessage(
+      'reaction',
+      {
+        actor_display_name: 'Nina',
+        reaction_kind: 'fogo',
+        other_actors_count: 2,
+        album_title: 'Blonde',
+      },
+      now,
+      'en',
+    );
+    expect(enReaction.title).toBe('New reaction');
+    expect(enReaction.body).toBe('Nina and 2 others reacted to your score for Blonde');
+
+    const enWeekly = buildPushMessage(
+      'weekly_retro',
+      { iso_week: '2026-W50', review_count: 1 },
+      now,
+      'en',
+    );
+    expect(enWeekly.title).toBe('Weekly recap');
+    expect(enWeekly.body).toBe('Your weekly recap is ready: 1 album rated');
   });
 });
 

@@ -14,10 +14,11 @@ import {
   type InviteInvalidReason,
 } from '@/lib/domain/group';
 import { createClient } from '@/lib/supabase/server';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 
 export type GroupActionResult<T = undefined> =
-  | (T extends undefined ? { ok: true } : { ok: true; data: T })
-  | { ok: false; error: string };
+  (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
 
 export interface CreatedInvitePayload {
   id: string;
@@ -115,14 +116,24 @@ export async function createGroupAction(
 export async function acceptInviteAction(
   token: string,
 ): Promise<GroupActionResult<{ groupId: string; alreadyMember: boolean }>> {
+  const locale = await getLocale();
+  const tOnboarding = getTranslator(locale, 'onboarding');
+  const tCommon = getTranslator(locale, 'common');
+
   const cleanToken = token.trim();
   if (!cleanToken) {
-    return { ok: false, error: getInviteErrorDescription('not_found') };
+    return { ok: false, error: getInviteErrorDescription('not_found', locale) };
   }
 
   const auth = await getAuthenticatedClient();
   if (!auth.ok) {
-    return auth;
+    return {
+      ok: false,
+      error:
+        auth.error === 'Serviço indisponível no momento. Tente novamente.'
+          ? tCommon('serviceUnavailable')
+          : tOnboarding('inviteAuthExpired'),
+    };
   }
 
   const { data, error } = await auth.supabase.rpc('accept_invite', {
@@ -135,16 +146,16 @@ export async function acceptInviteAction(
 
   const row = Array.isArray(data) ? data[0] : null;
   if (!row) {
-    return { ok: false, error: 'Não foi possível processar o convite agora. Tente novamente.' };
+    return { ok: false, error: tOnboarding('inviteAcceptProcessError') };
   }
 
   if (row.error_code) {
     const reason = row.error_code as InviteInvalidReason;
-    return { ok: false, error: getInviteErrorDescription(reason) };
+    return { ok: false, error: getInviteErrorDescription(reason, locale) };
   }
 
   if (!row.group_id) {
-    return { ok: false, error: 'Não foi possível entrar no grupo agora. Tente novamente.' };
+    return { ok: false, error: tOnboarding('inviteAcceptJoinError') };
   }
 
   revalidatePath('/grupos');
@@ -254,7 +265,9 @@ export async function revokeInviteAction(
 export async function updateGroupSettingsAction(
   groupId: string,
   input: { name: string; roundDurationDays: number; pickerTimeoutHours: number },
-): Promise<GroupActionResult<{ name: string; roundDurationDays: number; pickerTimeoutHours: number }>> {
+): Promise<
+  GroupActionResult<{ name: string; roundDurationDays: number; pickerTimeoutHours: number }>
+> {
   if (!isUuid(groupId)) {
     return { ok: false, error: 'Grupo inválido.' };
   }
@@ -551,7 +564,10 @@ export async function addDeezerAlbumToGroupAction(
     if (error.code === '23505') {
       return { ok: true, data: { albumId: importResult.albumId, alreadyInGroup: true } };
     }
-    return { ok: false, error: 'Não foi possível adicionar o disco ao grupo agora. Tente novamente.' };
+    return {
+      ok: false,
+      error: 'Não foi possível adicionar o disco ao grupo agora. Tente novamente.',
+    };
   }
 
   revalidatePath('/grupos');

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { getTranslations } from '@/lib/i18n/server';
+import { LanguageSwitchLink } from './language-switch-link';
 
 export const GITHUB_REPO_URL = 'https://github.com/CaioERP/lado-b';
 /** Issue chooser: bug report, idea, or a blank issue. */
@@ -11,12 +13,14 @@ interface ExternalLinkProps {
   children: ReactNode;
 }
 
-export function ExternalLink({ href, className, children }: ExternalLinkProps) {
+export async function ExternalLink({ href, className, children }: ExternalLinkProps) {
+  const tCommon = await getTranslations('common');
+
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
       <span aria-hidden="true"> ↗</span>
-      <span className="sr-only"> (abre em nova aba)</span>
+      <span className="sr-only"> {tCommon('opensInNewTab')}</span>
     </a>
   );
 }
@@ -29,32 +33,35 @@ export interface AppFooterProps {
 }
 
 /** Footer at the end of the signed-in content column (above the mobile bottom nav). */
-export function AppFooter({ isAdmin = false }: AppFooterProps) {
+export async function AppFooter({ isAdmin = false }: AppFooterProps) {
+  const t = await getTranslations('shell');
+
   return (
     <footer className="mt-16 border-t border-linha pt-4 text-caption text-encarte">
-      <p className="pt-2">Achou um bug ou tem uma ideia para o Lado B?</p>
+      <p className="pt-2">{t('footerFeedbackPrompt')}</p>
       <div className="flex flex-wrap items-center gap-x-5">
         <ExternalLink
           href={GITHUB_FEEDBACK_URL}
           className="inline-flex min-h-11 items-center font-semibold text-papel underline-offset-4 transition-colors hover:text-agulha hover:underline"
         >
-          Conte no GitHub
+          {t('footerFeedbackLink')}
         </ExternalLink>
         <ExternalLink href={GITHUB_REPO_URL} className={footerLinkClass}>
-          Código aberto
+          {t('footerOpenSource')}
         </ExternalLink>
         <Link href="/como-funciona" className={footerLinkClass}>
-          Como funciona
+          {t('footerHowItWorks')}
         </Link>
         {/* Desktop already shows these links in the sidebar. */}
         <Link href="/privacidade" className={`${footerLinkClass} lg:hidden`}>
-          Privacidade e termos
+          {t('privacyAndTerms')}
         </Link>
         {isAdmin ? (
           <Link href="/admin" className={`${footerLinkClass} lg:hidden`}>
-            Admin
+            {t('admin')}
           </Link>
         ) : null}
+        <LanguageSwitchLink className={footerLinkClass} />
       </div>
     </footer>
   );

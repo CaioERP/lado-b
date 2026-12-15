@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 20;
 export const USERNAME_REGEX = /^[a-z0-9_.]{3,20}$/;
@@ -62,14 +65,18 @@ export function isReservedUsername(username: string): boolean {
 /**
  * Validates and normalizes an @username according to format and reserved-name rules.
  */
-export function validateUsername(raw: string): UsernameValidationResult {
+export function validateUsername(
+  raw: string,
+  locale: Locale = DEFAULT_LOCALE,
+): UsernameValidationResult {
+  const t = getTranslator(locale, 'onboarding');
   const normalized = normalizeUsername(raw);
 
   if (!normalized) {
     return {
       ok: false,
       code: 'empty',
-      error: 'Escolha um nome de usuário.',
+      error: t('usernameErrEmpty'),
     };
   }
 
@@ -77,7 +84,7 @@ export function validateUsername(raw: string): UsernameValidationResult {
     return {
       ok: false,
       code: 'too_short',
-      error: `Use pelo menos ${USERNAME_MIN_LENGTH} caracteres.`,
+      error: t('usernameErrTooShort', { min: USERNAME_MIN_LENGTH }),
     };
   }
 
@@ -85,7 +92,7 @@ export function validateUsername(raw: string): UsernameValidationResult {
     return {
       ok: false,
       code: 'too_long',
-      error: `Use no máximo ${USERNAME_MAX_LENGTH} caracteres.`,
+      error: t('usernameErrTooLong', { max: USERNAME_MAX_LENGTH }),
     };
   }
 
@@ -93,7 +100,7 @@ export function validateUsername(raw: string): UsernameValidationResult {
     return {
       ok: false,
       code: 'invalid_chars',
-      error: 'Use apenas letras minúsculas, números, ponto (.) ou sublinhado (_).',
+      error: t('usernameErrInvalidChars'),
     };
   }
 
@@ -101,7 +108,7 @@ export function validateUsername(raw: string): UsernameValidationResult {
     return {
       ok: false,
       code: 'reserved',
-      error: 'Esse nome é reservado pelo Lado B. Escolha outro.',
+      error: t('usernameErrReserved'),
     };
   }
 

@@ -10,10 +10,11 @@ import {
   getNextTourStep,
   getPreviousTourStep,
   getTourStep,
+  getTourSteps,
   isFirstTourStep,
   isLastTourStep,
-  TOUR_STEPS,
 } from '@/lib/domain/tour';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 import { TourIllustration } from '@/components/marketing/tour-illustrations';
 
 interface TourStepsProps {
@@ -21,14 +22,17 @@ interface TourStepsProps {
 }
 
 export function TourSteps({ nextPath }: TourStepsProps) {
+  const locale = useLocale();
+  const t = useTranslations('tour');
   const [stepIndex, setStepIndex] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hasNavigatedRef = useRef(false);
 
-  const currentStep = getTourStep(stepIndex);
-  const isFirst = isFirstTourStep(stepIndex);
-  const isLast = isLastTourStep(stepIndex);
-  const stepIndicator = formatTourStepIndicator(stepIndex);
+  const steps = getTourSteps(locale);
+  const currentStep = getTourStep(stepIndex, locale);
+  const isFirst = isFirstTourStep(stepIndex, steps.length);
+  const isLast = isLastTourStep(stepIndex, steps.length);
+  const stepIndicator = formatTourStepIndicator(stepIndex, steps.length, locale);
 
   useEffect(() => {
     if (!hasNavigatedRef.current) {
@@ -94,19 +98,19 @@ export function TourSteps({ nextPath }: TourStepsProps) {
           is what screen readers announce, so there is no separate live region. */}
       <div className="flex items-center justify-between gap-2">
         <p className="text-caption font-semibold tabular-nums text-encarte">
-          <span className="sr-only">Passo </span>
+          <span className="sr-only">{t('stepPrefixSr')}</span>
           {stepIndicator}
         </p>
 
-        <nav aria-label="Passos do tutorial" className="flex items-center">
-          {TOUR_STEPS.map((step, index) => {
+        <nav aria-label={t('stepsNavAria')} className="flex items-center">
+          {steps.map((step, index) => {
             const active = index === stepIndex;
             return (
               <button
                 key={step.id}
                 type="button"
                 onClick={() => goToStep(index)}
-                aria-label={`Ir para o passo ${index + 1}: ${step.title}`}
+                aria-label={t('goToStepAria', { step: index + 1, title: step.title })}
                 aria-current={active ? 'step' : undefined}
                 className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-pill motion-safe:transition-colors hover:bg-vinil/50"
               >
@@ -149,7 +153,7 @@ export function TourSteps({ nextPath }: TourStepsProps) {
           onClick={() => goToStep(getPreviousTourStep(stepIndex))}
           disabled={isFirst}
         >
-          Voltar
+          {t('back')}
         </Button>
 
         {isLast ? (
@@ -157,7 +161,7 @@ export function TourSteps({ nextPath }: TourStepsProps) {
             href={nextPath}
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control bg-agulha px-5 py-2.5 text-body font-semibold leading-none text-vinil motion-safe:transition-colors hover:bg-agulha/90 active:bg-agulha/80"
           >
-            Começar
+            {t('start')}
           </Link>
         ) : (
           <Button
@@ -165,7 +169,7 @@ export function TourSteps({ nextPath }: TourStepsProps) {
             variant="primary"
             onClick={() => goToStep(getNextTourStep(stepIndex))}
           >
-            Próximo
+            {t('next')}
           </Button>
         )}
       </div>

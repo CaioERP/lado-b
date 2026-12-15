@@ -4,6 +4,8 @@ import {
   type NotificationKind,
   type NotificationPayloadRecord,
 } from '@/lib/domain/social';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
 export const PUSH_TTL_SECONDS = 86_400; // 24 hours
@@ -41,92 +43,114 @@ export interface PushKindGroup {
   options: readonly PushKindOption[];
 }
 
-export const PUSH_KIND_OPTIONS: readonly PushKindOption[] = [
-  {
-    kind: 'round_opened',
-    group: 'rodadas',
-    label: 'Nova rodada aberta',
-    description: 'Quando o disco da rodada for escolhido no grupo.',
-  },
-  {
-    kind: 'your_turn_to_pick',
-    group: 'rodadas',
-    label: 'Sua vez de escolher',
-    description: 'Quando chegar a sua vez de escolher o disco da rodada.',
-  },
-  {
-    kind: 'pick_deadline_soon',
-    group: 'rodadas',
-    label: 'Prazo para escolher acabando',
-    description: 'Lembrete antes do fim do prazo para escolher o disco.',
-  },
-  {
-    kind: 'round_closing_soon',
-    group: 'rodadas',
-    label: 'Rodada fechando',
-    description: 'Avisos antes da rodada encerrar quando faltar a sua nota.',
-  },
-  {
-    kind: 'round_revealed',
-    group: 'rodadas',
-    label: 'Notas reveladas',
-    description: 'Quando a rodada encerrar e as notas do grupo forem reveladas.',
-  },
-  {
-    kind: 'new_follower',
-    group: 'social',
-    label: 'Novos seguidores',
-    description: 'Quando alguém começar a seguir o seu perfil.',
-  },
-  {
-    kind: 'reaction',
-    group: 'social',
-    label: 'Reações nas suas notas',
-    description: 'Quando alguém reagir a uma avaliação sua.',
-  },
-  {
-    kind: 'comment',
-    group: 'social',
-    label: 'Comentários',
-    description: 'Quando comentarem em uma avaliação sua ou em uma conversa que você participa.',
-  },
-  {
-    kind: 'weekly_retro',
-    group: 'resumo',
-    label: 'Retrospectiva da semana',
-    description: 'Resumo semanal nas segundas com os discos que você avaliou.',
-  },
-] as const;
+export function getPushKindOptions(locale: Locale = DEFAULT_LOCALE): readonly PushKindOption[] {
+  const t = getTranslator(locale, 'push');
+  return [
+    {
+      kind: 'round_opened',
+      group: 'rodadas',
+      label: t('optRoundOpenedLabel'),
+      description: t('optRoundOpenedDesc'),
+    },
+    {
+      kind: 'your_turn_to_pick',
+      group: 'rodadas',
+      label: t('optYourTurnLabel'),
+      description: t('optYourTurnDesc'),
+    },
+    {
+      kind: 'pick_deadline_soon',
+      group: 'rodadas',
+      label: t('optPickDeadlineLabel'),
+      description: t('optPickDeadlineDesc'),
+    },
+    {
+      kind: 'round_closing_soon',
+      group: 'rodadas',
+      label: t('optRoundClosingLabel'),
+      description: t('optRoundClosingDesc'),
+    },
+    {
+      kind: 'round_revealed',
+      group: 'rodadas',
+      label: t('optRoundRevealedLabel'),
+      description: t('optRoundRevealedDesc'),
+    },
+    {
+      kind: 'new_follower',
+      group: 'social',
+      label: t('optNewFollowerLabel'),
+      description: t('optNewFollowerDesc'),
+    },
+    {
+      kind: 'reaction',
+      group: 'social',
+      label: t('optReactionLabel'),
+      description: t('optReactionDesc'),
+    },
+    {
+      kind: 'comment',
+      group: 'social',
+      label: t('optCommentLabel'),
+      description: t('optCommentDesc'),
+    },
+    {
+      kind: 'weekly_retro',
+      group: 'resumo',
+      label: t('optWeeklyRetroLabel'),
+      description: t('optWeeklyRetroDesc'),
+    },
+  ] as const;
+}
 
-export const PUSH_KIND_GROUPS: readonly PushKindGroup[] = [
-  {
-    id: 'rodadas',
-    title: 'Rodadas',
-    options: PUSH_KIND_OPTIONS.filter((item) => item.group === 'rodadas'),
-  },
-  {
-    id: 'social',
-    title: 'Social',
-    options: PUSH_KIND_OPTIONS.filter((item) => item.group === 'social'),
-  },
-  {
-    id: 'resumo',
-    title: 'Resumo semanal',
-    options: PUSH_KIND_OPTIONS.filter((item) => item.group === 'resumo'),
-  },
-] as const;
+export function getPushKindGroups(locale: Locale = DEFAULT_LOCALE): readonly PushKindGroup[] {
+  const t = getTranslator(locale, 'push');
+  const options = getPushKindOptions(locale);
+  return [
+    {
+      id: 'rodadas',
+      title: t('groupRounds'),
+      options: options.filter((item) => item.group === 'rodadas'),
+    },
+    {
+      id: 'social',
+      title: t('groupSocial'),
+      options: options.filter((item) => item.group === 'social'),
+    },
+    {
+      id: 'resumo',
+      title: t('groupSummary'),
+      options: options.filter((item) => item.group === 'resumo'),
+    },
+  ] as const;
+}
 
-const PUSH_TITLE_BY_KIND: Record<NotificationKind, string> = {
-  round_opened: 'Nova rodada',
-  your_turn_to_pick: 'Sua vez de escolher',
-  pick_deadline_soon: 'Prazo para escolher',
-  round_closing_soon: 'Rodada fechando',
-  round_revealed: 'Notas reveladas',
-  new_follower: 'Novo seguidor',
-  reaction: 'Nova reação',
-  comment: 'Novo comentário',
-  weekly_retro: 'Retrospectiva da semana',
-};
+export const PUSH_KIND_OPTIONS: readonly PushKindOption[] = getPushKindOptions(DEFAULT_LOCALE);
+export const PUSH_KIND_GROUPS: readonly PushKindGroup[] = getPushKindGroups(DEFAULT_LOCALE);
+
+function getPushTitle(kind: NotificationKind, locale: Locale): string {
+  const t = getTranslator(locale, 'push');
+  switch (kind) {
+    case 'round_opened':
+      return t('titleRoundOpened');
+    case 'your_turn_to_pick':
+      return t('titleYourTurn');
+    case 'pick_deadline_soon':
+      return t('titlePickDeadline');
+    case 'round_closing_soon':
+      return t('titleRoundClosing');
+    case 'round_revealed':
+      return t('titleRoundRevealed');
+    case 'new_follower':
+      return t('titleNewFollower');
+    case 'reaction':
+      return t('titleReaction');
+    case 'comment':
+      return t('titleComment');
+    case 'weekly_retro':
+      return t('titleWeeklyRetro');
+  }
+}
 
 const HIGH_URGENCY_KINDS = new Set<NotificationKind>([
   'your_turn_to_pick',
@@ -164,7 +188,11 @@ function readPositiveInt(payload: NotificationPayloadRecord, key: string): numbe
   return null;
 }
 
-function formatRemainingHoursPhrase(targetIso: string | null, now: Date): string | null {
+function formatRemainingHoursPhrase(
+  targetIso: string | null,
+  now: Date,
+  locale: Locale,
+): string | null {
   if (!targetIso) {
     return null;
   }
@@ -178,13 +206,14 @@ function formatRemainingHoursPhrase(targetIso: string | null, now: Date): string
     return null;
   }
 
+  const t = getTranslator(locale, 'push');
   const hours = diffMs / (1000 * 60 * 60);
   if (hours < 1) {
-    return 'Falta menos de 1h';
+    return t('remainingUnderOneHour');
   }
 
   const roundedHours = Math.round(hours);
-  return roundedHours === 1 ? 'Falta 1h' : `Faltam ${roundedHours}h`;
+  return t('remainingHours', { count: roundedHours });
 }
 
 /**
@@ -237,30 +266,50 @@ function buildPushTag(kind: NotificationKind, payload: NotificationPayloadRecord
 
 /**
  * Builds a blind-safe Web Push payload from a notification kind and JSON payload, reusing
- * `renderNotification()` copy and enriching deadline reminders with rounded remaining hours.
+ * `renderNotification()` copy in the recipient's locale and enriching deadline reminders with
+ * rounded remaining hours.
  */
 export function buildPushMessage(
   kind: NotificationKind,
   rawPayload: unknown,
   now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
 ): PushMessage {
+  const t = getTranslator(locale, 'push');
   const payload = normalizePayload(rawPayload);
-  const rendered = renderNotification(kind, payload);
+  const rendered = renderNotification(kind, payload, locale);
   const url = sanitizePushUrl(rendered.href);
   const tag = buildPushTag(kind, payload);
-  const title = PUSH_TITLE_BY_KIND[kind] ?? 'Lado B';
+  const title = getPushTitle(kind, locale) || 'Lado B';
 
   if (kind === 'round_closing_soon') {
-    const remainingPhrase = formatRemainingHoursPhrase(readString(payload, 'closes_at'), now);
+    const remainingPhrase = formatRemainingHoursPhrase(
+      readString(payload, 'closes_at'),
+      now,
+      locale,
+    );
     if (remainingPhrase) {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
       const albumTitle = readString(payload, 'album_title');
-      const roundLabel = roundNumber !== null ? `a Rodada ${roundNumber}` : 'a rodada';
-      const suffix = albumTitle ? `falta sua nota em ${albumTitle}` : 'falta a sua nota';
+      const roundLabel =
+        roundNumber !== null
+          ? t('roundLabelLowerNumber', { number: roundNumber })
+          : t('roundLabelLowerThe');
       return {
         title,
-        body: `${remainingPhrase} para fechar ${roundLabel} em ${groupName} — ${suffix}`,
+        body: albumTitle
+          ? t('bodyRoundClosingHoursWithAlbum', {
+              remaining: remainingPhrase,
+              roundLabel,
+              groupName,
+              albumTitle,
+            })
+          : t('bodyRoundClosingHoursNoAlbum', {
+              remaining: remainingPhrase,
+              roundLabel,
+              groupName,
+            }),
         url,
         tag,
       };
@@ -268,14 +317,18 @@ export function buildPushMessage(
   }
 
   if (kind === 'pick_deadline_soon') {
-    const remainingPhrase = formatRemainingHoursPhrase(readString(payload, 'picker_deadline'), now);
+    const remainingPhrase = formatRemainingHoursPhrase(
+      readString(payload, 'picker_deadline'),
+      now,
+      locale,
+    );
     if (remainingPhrase) {
       const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? 'seu grupo';
-      const roundPart = roundNumber !== null ? ` da Rodada ${roundNumber}` : '';
+      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
+      const roundPart = roundNumber !== null ? t('roundPartOfNumber', { number: roundNumber }) : '';
       return {
         title,
-        body: `${remainingPhrase} para escolher o disco${roundPart} em ${groupName}`,
+        body: t('bodyPickDeadlineHours', { remaining: remainingPhrase, roundPart, groupName }),
         url,
         tag,
       };
@@ -290,10 +343,11 @@ export function buildPushMessage(
   };
 }
 
-export function buildTestPushMessage(): PushMessage {
+export function buildTestPushMessage(locale: Locale = DEFAULT_LOCALE): PushMessage {
+  const t = getTranslator(locale, 'push');
   return {
-    title: 'Lado B',
-    body: 'Tudo certo! Você vai receber avisos neste aparelho.',
+    title: t('testPushTitle'),
+    body: t('testPushBody'),
     url: '/perfil/editar#notificacoes',
     tag: 'lado-b-test',
   };
@@ -352,9 +406,14 @@ function isKnownPushServiceHost(url: URL): boolean {
   );
 }
 
-export function validatePushEndpoint(rawEndpoint: unknown): PushValidationResult<string> {
+export function validatePushEndpoint(
+  rawEndpoint: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+): PushValidationResult<string> {
+  const t = getTranslator(locale, 'push');
+
   if (typeof rawEndpoint !== 'string') {
-    return { ok: false, error: 'Não foi possível validar este aparelho.' };
+    return { ok: false, error: t('errValidateDevice') };
   }
 
   const endpoint = rawEndpoint.trim();
@@ -363,18 +422,18 @@ export function validatePushEndpoint(rawEndpoint: unknown): PushValidationResult
     endpoint.length > PUSH_ENDPOINT_MAX_LENGTH ||
     /\s/.test(endpoint)
   ) {
-    return { ok: false, error: 'Endereço de notificação inválido.' };
+    return { ok: false, error: t('errInvalidEndpoint') };
   }
 
   let parsed: URL;
   try {
     parsed = new URL(endpoint);
   } catch {
-    return { ok: false, error: 'Endereço de notificação inválido.' };
+    return { ok: false, error: t('errInvalidEndpoint') };
   }
 
   if (parsed.protocol !== 'https:' || !parsed.hostname || !isKnownPushServiceHost(parsed)) {
-    return { ok: false, error: 'Endereço de notificação inválido.' };
+    return { ok: false, error: t('errInvalidEndpoint') };
   }
 
   return { ok: true, value: endpoint };
@@ -382,12 +441,15 @@ export function validatePushEndpoint(rawEndpoint: unknown): PushValidationResult
 
 export function validatePushSubscriptionInput(
   input: PushSubscriptionInput | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
 ): PushValidationResult<ValidatedPushSubscription> {
+  const t = getTranslator(locale, 'push');
+
   if (!input || typeof input !== 'object') {
-    return { ok: false, error: 'Dados de notificação inválidos.' };
+    return { ok: false, error: t('errInvalidSubscriptionData') };
   }
 
-  const endpointResult = validatePushEndpoint(input.endpoint);
+  const endpointResult = validatePushEndpoint(input.endpoint, locale);
   if (!endpointResult.ok) {
     return endpointResult;
   }
@@ -396,7 +458,7 @@ export function validatePushSubscriptionInput(
   const rawAuth = input.keys?.auth;
 
   if (typeof rawP256dh !== 'string' || typeof rawAuth !== 'string') {
-    return { ok: false, error: 'Chaves de notificação ausentes ou inválidas.' };
+    return { ok: false, error: t('errMissingKeys') };
   }
 
   const p256dh = rawP256dh.trim();
@@ -407,7 +469,7 @@ export function validatePushSubscriptionInput(
     p256dh.length > PUSH_P256DH_MAX_LENGTH ||
     !BASE64_KEY_REGEX.test(p256dh)
   ) {
-    return { ok: false, error: 'Chaves de notificação inválidas.' };
+    return { ok: false, error: t('errInvalidKeys') };
   }
 
   if (
@@ -415,7 +477,7 @@ export function validatePushSubscriptionInput(
     auth.length > PUSH_AUTH_MAX_LENGTH ||
     !BASE64_KEY_REGEX.test(auth)
   ) {
-    return { ok: false, error: 'Chaves de notificação inválidas.' };
+    return { ok: false, error: t('errInvalidKeys') };
   }
 
   let userAgent: string | null = null;
@@ -437,9 +499,14 @@ export function validatePushSubscriptionInput(
   };
 }
 
-export function validateDisabledKinds(rawKinds: unknown): PushValidationResult<NotificationKind[]> {
+export function validateDisabledKinds(
+  rawKinds: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+): PushValidationResult<NotificationKind[]> {
+  const t = getTranslator(locale, 'push');
+
   if (!Array.isArray(rawKinds)) {
-    return { ok: false, error: 'Preferências inválidas.' };
+    return { ok: false, error: t('errInvalidPrefs') };
   }
 
   const unique: NotificationKind[] = [];
@@ -447,7 +514,7 @@ export function validateDisabledKinds(rawKinds: unknown): PushValidationResult<N
 
   for (const item of rawKinds) {
     if (typeof item !== 'string' || !isValidNotificationKind(item)) {
-      return { ok: false, error: 'Tipo de notificação inválido.' };
+      return { ok: false, error: t('errInvalidKind') };
     }
     if (!seen.has(item)) {
       seen.add(item);

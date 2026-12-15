@@ -7,6 +7,7 @@ import {
   PUSH_TTL_SECONDS,
 } from '@/lib/domain/push';
 import { isValidNotificationKind } from '@/lib/domain/social';
+import { normalizeLocale } from '@/lib/i18n/config';
 import {
   createPushAdminClient,
   getVapidConfig,
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ ok: true, skipped: 'unsupported_kind', sent: 0 });
     }
 
-    const [prefsRes, subsRes] = await Promise.all([
+    const [prefsRes, subsRes, profileRes] = await Promise.all([
       admin
         .from('push_preferences')
         .select('disabled_kinds')
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         .from('push_subscriptions')
         .select('id, endpoint, p256dh, auth')
         .eq('user_id', notification.user_id),
+      admin.from('profiles').select('locale').eq('id', notification.user_id).maybeSingle(),
     ]);
 
     if (prefsRes.error || subsRes.error) {
@@ -88,7 +90,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ ok: true, skipped: 'no_subscriptions', sent: 0 });
     }
 
-    const message = buildPushMessage(notification.kind, notification.payload);
+    const recipientLocale = normalizeLocale(profileRes.data?.locale);
+    const message = buildPushMessage(
+      notification.kind,
+      notification.payload,
+      new Date(),
+      recipientLocale,
+    );
     const urgency = getPushUrgency(notification.kind);
     const summary = await sendWebPushToSubscriptions(subscriptions, message, {
       urgency,

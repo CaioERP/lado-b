@@ -9,8 +9,9 @@ import {
   sendTestPush,
   updatePushPreferences,
 } from '@/lib/actions/push';
-import { PUSH_KIND_GROUPS } from '@/lib/domain/push';
+import { getPushKindGroups } from '@/lib/domain/push';
 import type { NotificationKind } from '@/lib/domain/social';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface PushSettingsSectionProps {
   initialSubscribedEndpoints: string[];
@@ -62,6 +63,9 @@ export function PushSettingsSection({
   initialDisabledKinds,
   vapidPublicKey,
 }: PushSettingsSectionProps) {
+  const locale = useLocale();
+  const t = useTranslations('push');
+  const pushKindGroups = getPushKindGroups(locale);
   const [deviceState, setDeviceState] = useState<DevicePushState>('checking');
   const [activeEndpoint, setActiveEndpoint] = useState<string | null>(null);
   const [subscriptionCount, setSubscriptionCount] = useState<number>(initialSubscriptionCount);
@@ -165,7 +169,7 @@ export function PushSettingsSection({
       if (permission !== 'granted') {
         setDeviceFeedback({
           kind: 'error',
-          message: 'Permissão não concedida. Você pode tentar novamente quando quiser.',
+          message: t('permissionDeniedFeedback'),
         });
         return;
       }
@@ -209,12 +213,12 @@ export function PushSettingsSection({
       setDeviceState('active');
       setDeviceFeedback({
         kind: 'success',
-        message: 'Notificações ativadas neste aparelho.',
+        message: t('enabledFeedback'),
       });
     } catch {
       setDeviceFeedback({
         kind: 'error',
-        message: 'Não foi possível ativar as notificações neste aparelho agora. Tente novamente.',
+        message: t('enableErrorFeedback'),
       });
     } finally {
       setSubscribing(false);
@@ -251,12 +255,12 @@ export function PushSettingsSection({
       setDeviceState('disabled');
       setDeviceFeedback({
         kind: 'success',
-        message: 'Notificações desativadas neste aparelho.',
+        message: t('disabledFeedback'),
       });
     } catch {
       setDeviceFeedback({
         kind: 'error',
-        message: 'Não foi possível desativar neste aparelho agora. Tente novamente.',
+        message: t('disableErrorFeedback'),
       });
     } finally {
       setUnsubscribing(false);
@@ -281,7 +285,7 @@ export function PushSettingsSection({
     } catch {
       setDeviceFeedback({
         kind: 'error',
-        message: 'Não foi possível enviar a notificação de teste agora. Tente novamente.',
+        message: t('testErrorFeedback'),
       });
     } finally {
       setTesting(false);
@@ -313,13 +317,13 @@ export function PushSettingsSection({
         setDisabledKinds(result.disabledKinds);
         setPrefsFeedback({
           kind: 'success',
-          message: 'Preferências de notificação salvas.',
+          message: t('prefsSavedFeedback'),
         });
       } catch {
         setDisabledKinds(previous);
         setPrefsFeedback({
           kind: 'error',
-          message: 'Não foi possível salvar suas preferências agora. Tente novamente.',
+          message: t('prefsSaveErrorFeedback'),
         });
       }
     });
@@ -337,44 +341,34 @@ export function PushSettingsSection({
     >
       <div className="space-y-1">
         <h2 id="push-settings-heading" className="text-sub font-semibold text-papel">
-          Notificações no celular
+          {t('heading')}
         </h2>
-        <p className="max-w-[58ch] text-caption text-encarte">
-          Receba avisos de rodadas, escolhas, comentários e retrospectiva mesmo com o Lado B
-          fechado.
-        </p>
+        <p className="max-w-[58ch] text-caption text-encarte">{t('subtitle')}</p>
       </div>
 
       {/* Device activation state */}
       <div className="space-y-3" data-testid="push-device-state" data-state={deviceState}>
         {deviceState === 'checking' ? (
-          <p className="text-caption text-encarte">Verificando suporte neste aparelho…</p>
+          <p className="text-caption text-encarte">{t('checking')}</p>
         ) : null}
 
         {deviceState === 'ios_install_required' ? (
           <div className="rounded-control border border-linha bg-vinil p-4 text-caption text-papel">
-            <p className="font-semibold">Instale o Lado B para ativar no iPhone ou iPad</p>
-            <p className="mt-1 text-encarte">
-              Adicione o Lado B à tela de início pelo botão Compartilhar do Safari para ativar as
-              notificações neste aparelho.
-            </p>
+            <p className="font-semibold">{t('iosTitle')}</p>
+            <p className="mt-1 text-encarte">{t('iosBody')}</p>
           </div>
         ) : null}
 
         {deviceState === 'unsupported' ? (
           <p className="rounded-control border border-linha bg-vinil p-4 text-caption text-encarte">
-            Este navegador não oferece suporte a notificações com o app fechado. Tente abrir o Lado
-            B no Chrome, Edge, Firefox ou Safari instalado na tela de início.
+            {t('unsupported')}
           </p>
         ) : null}
 
         {deviceState === 'denied' ? (
           <div className="rounded-control border border-atrito/40 bg-vinil p-4 text-caption">
-            <p className="font-semibold text-papel">Notificações bloqueadas neste navegador</p>
-            <p className="mt-1 text-encarte">
-              Para liberar, abra as configurações do site na barra de endereço (ou nos ajustes do
-              aparelho), permita notificações para o Lado B e recarregue esta página.
-            </p>
+            <p className="font-semibold text-papel">{t('deniedTitle')}</p>
+            <p className="mt-1 text-encarte">{t('deniedBody')}</p>
           </div>
         ) : null}
 
@@ -382,8 +376,8 @@ export function PushSettingsSection({
           <div className="space-y-3">
             <p className="text-caption text-encarte">
               {subscriptionCount > 0
-                ? `As notificações estão desativadas neste aparelho (ativas em ${subscriptionCount} ${subscriptionCount === 1 ? 'outro aparelho' : 'outros aparelhos'}).`
-                : 'As notificações estão desativadas neste aparelho.'}
+                ? t('disabledWithOthers', { count: subscriptionCount })
+                : t('disabledDeviceOnly')}
             </p>
             <div>
               <Button
@@ -392,7 +386,7 @@ export function PushSettingsSection({
                 loading={subscribing}
                 onClick={handleEnableNotifications}
               >
-                {subscribing ? 'Ativando…' : 'Ativar notificações'}
+                {subscribing ? t('enablingButton') : t('enableButton')}
               </Button>
             </div>
           </div>
@@ -401,11 +395,11 @@ export function PushSettingsSection({
         {deviceState === 'active' ? (
           <div className="space-y-3">
             <p className="text-caption text-papel">
-              Notificações ativas neste aparelho.
+              {t('activeThisDevice')}
               {subscriptionCount > 1 ? (
                 <span className="text-encarte">
                   {' '}
-                  Total de {subscriptionCount} aparelhos conectados.
+                  {t('activeTotalDevices', { count: subscriptionCount })}
                 </span>
               ) : null}
             </p>
@@ -417,7 +411,7 @@ export function PushSettingsSection({
                 disabled={unsubscribing}
                 onClick={handleSendTest}
               >
-                {testing ? 'Enviando…' : 'Enviar notificação de teste'}
+                {testing ? t('sendingTestButton') : t('sendTestButton')}
               </Button>
               <Button
                 type="button"
@@ -426,7 +420,7 @@ export function PushSettingsSection({
                 disabled={testing}
                 onClick={handleDisableNotifications}
               >
-                {unsubscribing ? 'Desativando…' : 'Desativar neste aparelho'}
+                {unsubscribing ? t('disablingButton') : t('disableButton')}
               </Button>
             </div>
           </div>
@@ -454,14 +448,12 @@ export function PushSettingsSection({
           data-testid="push-preferences-section"
         >
           <div className="space-y-1">
-            <h3 className="text-body font-semibold text-papel">O que você quer receber</h3>
-            <p className="text-caption text-encarte">
-              Essas escolhas valem para todos os seus aparelhos conectados.
-            </p>
+            <h3 className="text-body font-semibold text-papel">{t('prefsHeading')}</h3>
+            <p className="text-caption text-encarte">{t('prefsSubtitle')}</p>
           </div>
 
           <div className="space-y-6">
-            {PUSH_KIND_GROUPS.map((group) => (
+            {pushKindGroups.map((group) => (
               <fieldset key={group.id} className="space-y-3">
                 <legend className="text-caption font-semibold uppercase tracking-wide text-encarte">
                   {group.title}

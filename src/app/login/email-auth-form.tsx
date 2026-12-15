@@ -14,6 +14,7 @@ import {
   PASSWORD_MIN_LENGTH,
   type AuthMode,
 } from '@/lib/domain/auth';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface EmailAuthFormProps {
   nextPath: string;
@@ -33,6 +34,7 @@ interface EmailAuthPanelProps {
 }
 
 function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: EmailAuthPanelProps) {
+  const t = useTranslations('auth');
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
 
@@ -48,7 +50,7 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
 
       <div className="space-y-1.5">
         <label htmlFor="email-auth-email" className="block text-caption font-semibold text-papel">
-          E-mail
+          {t('emailLabel')}
         </label>
         <input
           id="email-auth-email"
@@ -62,7 +64,7 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
           spellCheck={false}
           inputMode="email"
           maxLength={EMAIL_MAX_LENGTH}
-          placeholder="voce@exemplo.com"
+          placeholder={t('emailPlaceholder')}
           required
           disabled={pending}
           aria-invalid={Boolean(emailError) || undefined}
@@ -82,12 +84,12 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
       <PasswordInput
         id="email-auth-password"
         name="password"
-        label="Senha"
+        label={t('passwordLabel')}
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         autoComplete={isSignUp ? 'new-password' : 'current-password'}
         maxLength={PASSWORD_MAX_LENGTH}
-        hint={isSignUp ? `Mínimo de ${PASSWORD_MIN_LENGTH} caracteres.` : undefined}
+        hint={isSignUp ? t('passwordMinHint', { min: PASSWORD_MIN_LENGTH }) : undefined}
         error={state.fieldErrors?.password}
         disabled={pending}
       />
@@ -96,15 +98,15 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
         <PasswordInput
           id="email-auth-password-confirm"
           name="passwordConfirm"
-          label="Confirmar senha"
+          label={t('passwordConfirmLabel')}
           value={passwordConfirm}
           onChange={(event) => setPasswordConfirm(event.target.value)}
           autoComplete="new-password"
           maxLength={PASSWORD_MAX_LENGTH}
           error={state.fieldErrors?.passwordConfirm}
           disabled={pending}
-          showLabel="Mostrar confirmação de senha"
-          hideLabel="Ocultar confirmação de senha"
+          showLabel={t('showPasswordConfirm')}
+          hideLabel={t('hidePasswordConfirm')}
         />
       ) : null}
 
@@ -128,13 +130,13 @@ function EmailAuthPanel({ mode, email, onEmailChange, nextPath, primary }: Email
       >
         {isSignUp
           ? pending
-            ? 'Criando conta…'
-            : 'Criar conta'
+            ? t('submitSignUpPending')
+            : t('submitSignUp')
           : pending
-            ? 'Entrando…'
+            ? t('submitSignInPending')
             : primary
-              ? 'Entrar'
-              : 'Entrar com e-mail'}
+              ? t('submitSignIn')
+              : t('submitSignInEmail')}
       </Button>
     </form>
   );
@@ -145,6 +147,7 @@ export function EmailAuthForm({
   initialMode = 'signin',
   primary = false,
 }: EmailAuthFormProps) {
+  const t = useTranslations('auth');
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
 
@@ -179,7 +182,7 @@ export function EmailAuthForm({
     <div>
       <div
         role="tablist"
-        aria-label="Modo de acesso"
+        aria-label={t('accessModeAria')}
         className="grid grid-cols-2 gap-1 rounded-control border border-linha bg-vinil p-1"
       >
         <button
@@ -199,7 +202,7 @@ export function EmailAuthForm({
               : 'border-transparent text-encarte hover:text-papel',
           ].join(' ')}
         >
-          Entrar
+          {t('tabSignIn')}
         </button>
 
         <button
@@ -219,7 +222,7 @@ export function EmailAuthForm({
               : 'border-transparent text-encarte hover:text-papel',
           ].join(' ')}
         >
-          Criar conta
+          {t('tabSignUp')}
         </button>
       </div>
 
@@ -239,9 +242,7 @@ export function EmailAuthForm({
         />
       </div>
 
-      <p className="mt-4 text-center text-caption text-encarte">
-        Esqueceu a senha? Fale com quem administra o grupo.
-      </p>
+      <p className="mt-4 text-center text-caption text-encarte">{t('forgotPasswordHint')}</p>
     </div>
   );
 }

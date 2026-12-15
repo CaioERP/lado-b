@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAccountAdminClient } from '@/lib/account/admin';
 import { matchesDeleteAccountConfirmation } from '@/lib/account/delete';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export type DeleteAccountActionResult = { ok: false; error: string };
@@ -11,9 +13,13 @@ export type DeleteAccountActionResult = { ok: false; error: string };
 export async function deleteAccountAction(
   rawConfirmation: string,
 ): Promise<DeleteAccountActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   // Ensure the server-only admin client is available before touching any DB records.
@@ -21,7 +27,7 @@ export async function deleteAccountAction(
   if (!adminClient) {
     return {
       ok: false,
-      error: 'A exclusão de conta não está disponível neste ambiente. Tente novamente mais tarde.',
+      error: tProfile('deleteUnavailableEnv'),
     };
   }
 
@@ -31,7 +37,7 @@ export async function deleteAccountAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para continuar.' };
+    return { ok: false, error: tProfile('deleteSessionExpired') };
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -43,14 +49,14 @@ export async function deleteAccountAction(
   if (profileError || !profile?.username) {
     return {
       ok: false,
-      error: 'Não foi possível verificar seu @username agora. Tente novamente.',
+      error: tProfile('deleteUsernameCheckError'),
     };
   }
 
   if (!matchesDeleteAccountConfirmation(rawConfirmation, profile.username)) {
     return {
       ok: false,
-      error: `Digite @${profile.username} exatamente para confirmar a exclusão.`,
+      error: tProfile('deleteConfirmMismatch', { username: profile.username }),
     };
   }
 
@@ -74,7 +80,7 @@ export async function deleteAccountAction(
   if (cleanupError) {
     return {
       ok: false,
-      error: 'Não foi possível excluir seus dados agora. Tente novamente em instantes.',
+      error: tProfile('deleteDataError'),
     };
   }
 
@@ -92,8 +98,7 @@ export async function deleteAccountAction(
   if (deleteUserError) {
     return {
       ok: false,
-      error:
-        'Seus dados foram removidos, mas houve um erro ao encerrar a conta. Tente sair e entrar novamente ou fale com o suporte.',
+      error: tProfile('deleteAuthError'),
     };
   }
 

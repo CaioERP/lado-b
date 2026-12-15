@@ -11,6 +11,8 @@ import {
   type PushSubscriptionInput,
 } from '@/lib/domain/push';
 import type { NotificationKind } from '@/lib/domain/social';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { getVapidConfig, sendWebPushToSubscriptions } from '@/lib/push/server';
 import { createClient } from '@/lib/supabase/server';
 
@@ -54,14 +56,18 @@ function checkAndRecordTestPushRateLimit(userId: string, nowMs = Date.now()): nu
 export async function savePushSubscription(
   input: PushSubscriptionInput,
 ): Promise<SavePushSubscriptionResult> {
-  const validation = validatePushSubscriptionInput(input);
+  const locale = await getLocale();
+  const tPush = getTranslator(locale, 'push');
+  const tCommon = getTranslator(locale, 'common');
+
+  const validation = validatePushSubscriptionInput(input, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -70,7 +76,7 @@ export async function savePushSubscription(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para ativar as notificações.' };
+    return { ok: false, error: tPush('errSessionExpiredEnable') };
   }
 
   const { endpoint, p256dh, auth, userAgent } = validation.value;
@@ -83,7 +89,7 @@ export async function savePushSubscription(
     .order('created_at', { ascending: true });
 
   if (listError) {
-    return { ok: false, error: 'Não foi possível salvar este aparelho agora. Tente novamente.' };
+    return { ok: false, error: tPush('errSaveDeviceFailed') };
   }
 
   const existing = existingRows ?? [];
@@ -125,11 +131,10 @@ export async function savePushSubscription(
     if (insertError.code === '23505') {
       return {
         ok: false,
-        error:
-          'Este aparelho já está vinculado a outra conta. Desative nas configurações da outra conta ou recarregue a página.',
+        error: tPush('errDeviceLinkedOtherAccount'),
       };
     }
-    return { ok: false, error: 'Não foi possível ativar as notificações agora. Tente novamente.' };
+    return { ok: false, error: tPush('errEnableFailed') };
   }
 
   const { count } = await supabase
@@ -144,14 +149,18 @@ export async function savePushSubscription(
 export async function deletePushSubscription(
   rawEndpoint: string,
 ): Promise<DeletePushSubscriptionResult> {
-  const validation = validatePushEndpoint(rawEndpoint);
+  const locale = await getLocale();
+  const tPush = getTranslator(locale, 'push');
+  const tCommon = getTranslator(locale, 'common');
+
+  const validation = validatePushEndpoint(rawEndpoint, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -162,7 +171,7 @@ export async function deletePushSubscription(
   if (authError || !user) {
     return {
       ok: false,
-      error: 'Sua sessão expirou. Entre novamente para desativar as notificações.',
+      error: tPush('errSessionExpiredDisable'),
     };
   }
 
@@ -175,7 +184,7 @@ export async function deletePushSubscription(
   if (deleteError) {
     return {
       ok: false,
-      error: 'Não foi possível desativar neste aparelho agora. Tente novamente.',
+      error: tPush('disableErrorFeedback'),
     };
   }
 
@@ -191,14 +200,18 @@ export async function deletePushSubscription(
 export async function updatePushPreferences(
   disabledKinds: readonly string[],
 ): Promise<UpdatePushPreferencesResult> {
-  const validation = validateDisabledKinds(disabledKinds);
+  const locale = await getLocale();
+  const tPush = getTranslator(locale, 'push');
+  const tCommon = getTranslator(locale, 'common');
+
+  const validation = validateDisabledKinds(disabledKinds, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -207,7 +220,7 @@ export async function updatePushPreferences(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para salvar preferências.' };
+    return { ok: false, error: tPush('errSessionExpiredPrefs') };
   }
 
   const { error: upsertError } = await supabase.from('push_preferences').upsert(
@@ -221,7 +234,7 @@ export async function updatePushPreferences(
   if (upsertError) {
     return {
       ok: false,
-      error: 'Não foi possível salvar suas preferências agora. Tente novamente.',
+      error: tPush('prefsSaveErrorFeedback'),
     };
   }
 
@@ -230,9 +243,13 @@ export async function updatePushPreferences(
 }
 
 export async function sendTestPush(): Promise<SendTestPushResult> {
+  const locale = await getLocale();
+  const tPush = getTranslator(locale, 'push');
+  const tCommon = getTranslator(locale, 'common');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -241,20 +258,20 @@ export async function sendTestPush(): Promise<SendTestPushResult> {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para testar.' };
+    return { ok: false, error: tPush('errSessionExpiredTest') };
   }
 
   const waitSeconds = checkAndRecordTestPushRateLimit(user.id);
   if (waitSeconds > 0) {
     return {
       ok: false,
-      error: `Aguarde ${waitSeconds}s antes de enviar outro teste.`,
+      error: tPush('errTestCooldown', { seconds: waitSeconds }),
     };
   }
 
   const vapid = getVapidConfig();
   if (!vapid) {
-    return { ok: false, error: 'Envio de notificações indisponível no momento.' };
+    return { ok: false, error: tPush('errVapidUnavailable') };
   }
 
   const { data: subscriptions, error: subsError } = await supabase
@@ -263,14 +280,14 @@ export async function sendTestPush(): Promise<SendTestPushResult> {
     .eq('user_id', user.id);
 
   if (subsError) {
-    return { ok: false, error: 'Não foi possível enviar o teste agora. Tente novamente.' };
+    return { ok: false, error: tPush('errTestSendFailed') };
   }
 
   if (!subscriptions || subscriptions.length === 0) {
-    return { ok: false, error: 'Ative as notificações neste aparelho antes de testar.' };
+    return { ok: false, error: tPush('errNoSubscriptionForTest') };
   }
 
-  const summary = await sendWebPushToSubscriptions(subscriptions, buildTestPushMessage(), {
+  const summary = await sendWebPushToSubscriptions(subscriptions, buildTestPushMessage(locale), {
     urgency: 'high',
     ttlSeconds: 300,
     vapid,
@@ -289,22 +306,19 @@ export async function sendTestPush(): Promise<SendTestPushResult> {
     return {
       ok: true,
       sent: summary.sent,
-      message:
-        summary.sent === 1
-          ? 'Notificação de teste enviada. Confira no aparelho.'
-          : `Notificação de teste enviada para ${summary.sent} aparelhos.`,
+      message: tPush('testSentSuccess', { count: summary.sent }),
     };
   }
 
   if (summary.expiredIds.length > 0) {
     return {
       ok: false,
-      error: 'A autorização deste aparelho expirou. Desative e ative novamente.',
+      error: tPush('errDeviceAuthExpired'),
     };
   }
 
   return {
     ok: false,
-    error: 'Não foi possível enviar a notificação de teste agora. Tente novamente em instantes.',
+    error: tPush('errTestSendFailedRetry'),
   };
 }

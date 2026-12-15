@@ -1,4 +1,7 @@
+'use client';
+
 import { formatScore, formatScoreAriaLabel, SCORE_EMPTY_SYMBOL } from '@/lib/domain/score';
+import { useLocale } from '@/lib/i18n/client';
 
 export type ScoreSize = 'sm' | 'md' | 'lg' | 'xl';
 export type ScoreTone = 'mine' | 'other' | 'contraponto' | 'conflict';
@@ -32,8 +35,9 @@ export function Score({
   emptySymbol = SCORE_EMPTY_SYMBOL,
   className = '',
 }: ScoreProps) {
+  const locale = useLocale();
   const displayValue = value === null ? emptySymbol : formatScore(value);
-  const ariaLabel = formatScoreAriaLabel(value);
+  const ariaLabel = formatScoreAriaLabel(value, locale);
   const colorClass = value === null ? 'text-encarte' : toneClasses[tone];
 
   return (

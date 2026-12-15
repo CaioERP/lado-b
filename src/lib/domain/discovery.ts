@@ -1,5 +1,7 @@
 import type { DeezerArtistAlbum, DeezerRelatedArtist } from '@/lib/catalog/deezer-types';
 import { formatDecimal, formatScore } from '@/lib/domain/score';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const MIN_REVIEWS_FOR_DISCOVERY = 3;
 export const MAX_SEED_ARTISTS = 8;
@@ -1017,9 +1019,17 @@ export function formatDeezerFansPtBr(fans: number): string {
   return `${formatted} ${unit} de fãs no Deezer`;
 }
 
-export function formatFriendDiscoveryReason(reason: DiscoveryFriendReason): string {
+export function formatFriendDiscoveryReason(
+  reason: DiscoveryFriendReason,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const pct = Math.max(0, Math.min(100, Math.round(reason.matchPct)));
-  return `${reason.friendDisplayName} (${pct}% de match) deu ${formatScore(reason.friendScore)}`;
+  const t = getTranslator(locale, 'home');
+  return t('discoverFriendReason', {
+    name: reason.friendDisplayName,
+    pct,
+    score: formatScore(reason.friendScore),
+  });
 }
 
 export function isSnapshotStale(

@@ -10,6 +10,7 @@ import {
 import { getUserPushSettings } from '@/lib/data/push';
 import { hasEmailPasswordIdentity } from '@/lib/domain/auth';
 import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
+import { getTranslations } from '@/lib/i18n/server';
 import { AccountDataSection } from './account-data-section';
 import { EditProfileForm } from './edit-profile-form';
 import { PasswordSettingsSection } from './password-settings-section';
@@ -18,12 +19,15 @@ import { PushSettingsSection } from './push-settings-section';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Editar perfil',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('profileEdit');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 export default async function EditProfilePage() {
-  const session = await getCurrentSession();
+  const [session, t] = await Promise.all([getCurrentSession(), getTranslations('profileEdit')]);
   if (!session) {
     redirect('/login?next=/perfil/editar');
   }
@@ -55,14 +59,12 @@ export default async function EditProfilePage() {
           className="inline-flex min-h-11 items-center gap-1.5 text-caption text-encarte transition-colors hover:text-papel"
         >
           <span aria-hidden="true">←</span>
-          <span>Voltar para @{username}</span>
+          <span>{t('backToProfile', { username })}</span>
         </Link>
 
         <div>
-          <h1 className="display-condensed text-headline text-papel">Editar perfil</h1>
-          <p className="mt-1 text-caption text-encarte">
-            Atualize seu nome, @username, bio, foto, Top 4, privacidade, notificações e senha.
-          </p>
+          <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
+          <p className="mt-1 text-caption text-encarte">{t('subtitle')}</p>
         </div>
       </header>
 
@@ -96,16 +98,14 @@ export default async function EditProfilePage() {
       <section aria-labelledby="signout-heading" className="space-y-3 border-t border-linha pt-6">
         <div className="space-y-1">
           <h2 id="signout-heading" className="text-sub font-semibold text-papel">
-            Sessão
+            {t('sessionHeading')}
           </h2>
-          <p className="max-w-[58ch] text-caption text-encarte">
-            Encerra sua sessão neste navegador. Você pode entrar novamente quando quiser.
-          </p>
+          <p className="max-w-[58ch] text-caption text-encarte">{t('sessionDescription')}</p>
         </div>
 
         <form action="/auth/signout" method="post">
           <Button type="submit" variant="secondary" data-testid="edit-profile-signout">
-            Sair
+            {t('sessionSignOut')}
           </Button>
         </form>
       </section>

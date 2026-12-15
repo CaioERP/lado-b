@@ -1,0 +1,70 @@
+import type { MessageShape } from '../../format';
+import type ptHome from '../pt-BR/home';
+
+const home = {
+  metadataTitle: 'Home',
+  greeting: 'Hi, {name}',
+  rateAlbumCta: 'Rate album',
+  findFriendsCta: 'Find friends',
+  shortcutsAria: 'Shortcuts',
+  shortcutDiscover: 'Discover',
+  shortcutRetro: 'Recap',
+  onboardingHeading: 'Rate 3 albums to get started',
+  onboardingBody:
+    'Your first scores fill out your profile and unlock taste comparisons with friends.',
+  onboardingProgress: '{current} of {target} albums rated',
+  onboardingProgressAria: 'Rated albums progress',
+  onboardingSearchCta: 'Search albums',
+  feedHeadingSr: 'Reviews feed — {tab}',
+  feedFilterAria: 'Home filter',
+  tabAll: 'All',
+  tabGroups: 'Groups',
+  tabFollowing: 'Following',
+  emptyGroups:
+    'No reviews on your groups’ albums yet. Add an album to a group to start comparing scores.',
+  emptyFollowing:
+    'People you follow have not posted recent reviews yet. Find friends to follow their scores.',
+  emptyAll:
+    'No reviews from friends or groups here yet. Follow friends or join a group to see new scores.',
+  viewGroupsCta: 'View my groups',
+  searchPeopleCta: 'Find people',
+  feedListAria: 'Reviews — {tab}',
+  profileAria: '{name}’s profile',
+  ratedVerb: 'rated',
+  coverAlt: 'Cover of {title}',
+  reviewTagsAria: 'Review tags',
+  groupedScoresCount: {
+    one: '1 score',
+    other: '{count} scores',
+  },
+  groupedScoresPreposition: 'on',
+  groupedScoresAria: 'Scores on {title}',
+  showGroupedReviews: 'See all {count} reviews',
+  hideGroupedReviews: 'Hide reviews',
+  groupedReviewsAria: 'Reviews on {title}',
+  newerCta: 'Newer',
+  loadMoreCta: 'Load more',
+  openRoundsAria: 'Open rounds',
+  roundCardTitle: 'Round {number} · {groupName}',
+  pickerDeadlineExpired: 'Deadline passed',
+  pickerDeadlineIn: 'Due in {time}',
+  roundClosed: 'Round closed',
+  roundClosesIn: 'Closes in {time}',
+  roundProgress: '{rated} of {members} rated',
+  yourTurnToPick: 'It’s your turn to pick the album for this round.',
+  pickAlbumCta: 'Pick album',
+  rateRoundCta: 'Rate',
+  checkRoundCta: 'Check progress',
+  roundHowItWorksSummary: 'How rounds work',
+  roundHowItWorksBody:
+    'Each round, one member picks the album in rotation. Everyone rates blind before the deadline — friends’ scores only appear after you publish yours or when the round closes. Once everyone has rated, the round closes within 24 hours; whoever picked the album or an admin can also close it early.',
+  discoverNewAlbumsLink: 'Discover new albums',
+  discoverHeading: 'For you to discover',
+  discoverSeeMore: 'See more',
+  discoverReasonPrefix: 'Because you gave',
+  discoverReasonFor: 'to',
+  discoverReasonVia: ', via {artist}',
+  discoverFriendReason: '{name} ({pct}% match) gave {score}',
+} as const satisfies MessageShape<typeof ptHome>;
+
+export default home;

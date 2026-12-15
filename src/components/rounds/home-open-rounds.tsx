@@ -7,34 +7,41 @@ import {
   formatRoundClosesLabel,
   formatRoundProgressLabel,
   formatTimeLeftPtBr,
+  isPickerDeadlineExpired,
 } from '@/lib/domain/round';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 
 interface HomeOpenRoundsProps {
   rounds: readonly ViewerActiveRoundCard[];
 }
 
-export function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
+export async function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
   if (rounds.length === 0) {
     return null;
   }
+
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'home');
 
   const firstActionableIndex = rounds.findIndex(
     (round) => round.actionState === 'needs_pick' || round.actionState === 'needs_rating',
   );
 
   return (
-    <section aria-label="Rodadas abertas" data-testid="home-open-rounds" className="space-y-3">
+    <section aria-label={t('openRoundsAria')} data-testid="home-open-rounds" className="space-y-3">
       {rounds.map((round, index) => {
         const usePrimaryTone = index === firstActionableIndex;
 
         const deadlineLabel =
           round.actionState === 'needs_pick'
-            ? (() => {
-                const left = formatTimeLeftPtBr(round.pickerDeadline);
-                return left === 'agora' ? 'Prazo encerrado' : `Prazo em ${left}`;
-              })()
+            ? isPickerDeadlineExpired(round.pickerDeadline)
+              ? t('pickerDeadlineExpired')
+              : t('pickerDeadlineIn', {
+                  time: formatTimeLeftPtBr(round.pickerDeadline, undefined, locale),
+                })
             : round.closesAt
-              ? formatRoundClosesLabel(round.closesAt)
+              ? formatRoundClosesLabel(round.closesAt, undefined, locale)
               : null;
 
         const ctaClass = usePrimaryTone
@@ -52,7 +59,7 @@ export function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="display-condensed text-title text-papel">
-                Rodada {round.roundNumber} · {round.groupName}
+                {t('roundCardTitle', { number: round.roundNumber, groupName: round.groupName })}
               </h2>
               {deadlineLabel ? (
                 <span className="text-caption tabular-nums text-encarte">{deadlineLabel}</span>
@@ -61,15 +68,13 @@ export function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
 
             {round.actionState === 'needs_pick' ? (
               <div className="space-y-3">
-                <p className="text-body text-papel">
-                  É a sua vez de escolher o disco desta rodada.
-                </p>
+                <p className="text-body text-papel">{t('yourTurnToPick')}</p>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link
                     href={`/buscar?grupo=${round.groupId}&rodada=${round.roundId}`}
                     className={ctaClass}
                   >
-                    Escolher o disco
+                    {t('pickAlbumCta')}
                   </Link>
                 </div>
               </div>
@@ -91,7 +96,7 @@ export function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
                     </p>
                     <p className="truncate text-caption text-encarte">{round.album.artist}</p>
                     <p className="pt-1 text-caption font-semibold tabular-nums text-papel">
-                      {formatRoundProgressLabel(round.ratedCount, round.memberCount)}
+                      {formatRoundProgressLabel(round.ratedCount, round.memberCount, locale)}
                     </p>
                   </div>
                 </Link>
@@ -102,14 +107,14 @@ export function HomeOpenRounds({ rounds }: HomeOpenRoundsProps) {
                       href={`/grupos/${round.groupId}/rodadas/${round.roundNumber}?avaliar=1`}
                       className={ctaClass}
                     >
-                      Avaliar
+                      {t('rateRoundCta')}
                     </Link>
                   ) : (
                     <Link
                       href={`/grupos/${round.groupId}/rodadas/${round.roundNumber}`}
                       className={ctaClass}
                     >
-                      Ver como está
+                      {t('checkRoundCta')}
                     </Link>
                   )}
                 </div>

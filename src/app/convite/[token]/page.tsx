@@ -9,24 +9,29 @@ import {
   getInviteErrorDescription,
   getInviteStateLabel,
 } from '@/lib/domain/group';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 import { AcceptInviteButton } from './accept-invite-button';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Convite para grupo',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('onboarding');
+  return {
+    title: t('inviteMetadataTitle'),
+  };
+}
 
 interface InvitePageProps {
   params: Promise<{ token: string }>;
 }
 
 export default async function InvitePage({ params }: InvitePageProps) {
-  const { token } = await params;
+  const [{ token }, locale, supabase] = await Promise.all([params, getLocale(), createClient()]);
+  const t = getTranslator(locale, 'onboarding');
   const decodedToken = decodeURIComponent(token).trim();
 
-  const supabase = await createClient();
   if (!supabase) {
     return (
       <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
@@ -35,10 +40,10 @@ export default async function InvitePage({ params }: InvitePageProps) {
             <Wordmark size="lg" />
           </header>
           <Surface as="section" padding="lg" className="space-y-4">
-            <h1 className="display-condensed text-title text-papel">Convite indisponível</h1>
-            <p className="text-body text-encarte">
-              Não foi possível carregar este convite agora. Tente novamente em instantes.
-            </p>
+            <h1 className="display-condensed text-title text-papel">
+              {t('inviteUnavailableTitle')}
+            </h1>
+            <p className="text-body text-encarte">{t('inviteUnavailableBody')}</p>
           </Surface>
         </div>
       </main>
@@ -69,7 +74,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <Avatar
-                  name={preview.inviterDisplayName ?? 'Membro'}
+                  name={preview.inviterDisplayName ?? t('inviteMemberFallback')}
                   src={preview.inviterAvatarUrl}
                   color={preview.inviterAvatarColor}
                   size="md"
@@ -77,9 +82,9 @@ export default async function InvitePage({ params }: InvitePageProps) {
                 />
                 <p className="text-body text-encarte">
                   <strong className="font-semibold text-papel">
-                    {preview.inviterDisplayName ?? 'Um amigo'}
+                    {preview.inviterDisplayName ?? t('inviteFriendFallback')}
                   </strong>{' '}
-                  te chamou para
+                  {t('inviteInvitedYouPrefix')}
                 </p>
               </div>
 
@@ -87,7 +92,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
                 <h1 className="display-condensed text-headline text-papel">{preview.groupName}</h1>
                 {preview.memberCount !== null ? (
                   <p className="text-caption tabular-nums text-encarte">
-                    {formatMemberCount(preview.memberCount)}
+                    {formatMemberCount(preview.memberCount, locale)}
                   </p>
                 ) : null}
               </div>
@@ -95,28 +100,28 @@ export default async function InvitePage({ params }: InvitePageProps) {
           ) : (
             <div className="space-y-2">
               <h1 className="display-condensed text-headline text-papel">
-                {getInviteStateLabel(preview.invalidReason, false)}
+                {getInviteStateLabel(preview.invalidReason, false, locale)}
               </h1>
               <p className="text-body text-encarte">
-                {getInviteErrorDescription(preview.invalidReason ?? 'not_found')}
+                {getInviteErrorDescription(preview.invalidReason ?? 'not_found', locale)}
               </p>
             </div>
           )}
 
           {preview.alreadyMember ? (
             <div className="space-y-4 border-t border-linha pt-5">
-              <p className="text-body text-encarte">Você já faz parte deste grupo.</p>
-              <AcceptInviteButton token={decodedToken} label="Abrir grupo" />
+              <p className="text-body text-encarte">{t('inviteAlreadyMemberBody')}</p>
+              <AcceptInviteButton token={decodedToken} label={t('inviteOpenGroupButton')} />
             </div>
           ) : !preview.isValid ? (
             <div className="space-y-4 border-t border-linha pt-5">
               {hasGroupInfo ? (
                 <div className="space-y-1.5">
                   <p className="text-body font-semibold text-atrito">
-                    {getInviteStateLabel(preview.invalidReason, false)}
+                    {getInviteStateLabel(preview.invalidReason, false, locale)}
                   </p>
                   <p className="text-caption text-encarte">
-                    {getInviteErrorDescription(preview.invalidReason ?? 'not_found')}
+                    {getInviteErrorDescription(preview.invalidReason ?? 'not_found', locale)}
                   </p>
                 </div>
               ) : null}
@@ -125,15 +130,13 @@ export default async function InvitePage({ params }: InvitePageProps) {
                 href={isSignedIn ? '/grupos' : '/login'}
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
               >
-                {isSignedIn ? 'Ir para meus grupos' : 'Ir para o login'}
+                {isSignedIn ? t('inviteGoToGroups') : t('inviteGoToLogin')}
               </Link>
             </div>
           ) : isSignedIn ? (
             <div className="space-y-3 border-t border-linha pt-5">
-              <AcceptInviteButton token={decodedToken} label="Entrar no grupo" />
-              <p className="text-caption text-encarte">
-                Ao entrar, você vê os discos e avaliações dos membros deste grupo.
-              </p>
+              <AcceptInviteButton token={decodedToken} label={t('inviteJoinGroupButton')} />
+              <p className="text-caption text-encarte">{t('inviteJoinHint')}</p>
             </div>
           ) : (
             <div className="space-y-3 border-t border-linha pt-5">
@@ -141,11 +144,9 @@ export default async function InvitePage({ params }: InvitePageProps) {
                 href={loginHref}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
               >
-                Entrar para aceitar
+                {t('inviteSignInToAccept')}
               </Link>
-              <p className="text-caption text-encarte">
-                Ainda sem conta? Entre com Google, escolha seu @username e volte direto para cá.
-              </p>
+              <p className="text-caption text-encarte">{t('inviteNoAccountHint')}</p>
             </div>
           )}
         </Surface>
@@ -155,7 +156,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
             href={isSignedIn ? '/grupos' : '/privacidade'}
             className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
           >
-            {isSignedIn ? 'Voltar para grupos' : 'Privacidade e termos'}
+            {isSignedIn ? t('inviteBackToGroups') : t('invitePrivacyLink')}
           </Link>
         </footer>
       </div>

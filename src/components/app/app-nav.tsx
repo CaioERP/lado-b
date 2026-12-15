@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface AppNavProps {
   username: string;
@@ -205,56 +206,56 @@ export function AppNav({
   pendingRoundRatings = 0,
 }: AppNavProps) {
   const pathname = usePathname() ?? '/';
+  const t = useTranslations('shell');
 
   const bottomItems: NavItem[] = [
-    { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
+    { key: 'home', label: t('navHome'), href: '/', icon: <HomeIcon /> },
     {
       key: 'groups',
-      label: 'Grupos',
+      label: t('navGroups'),
       href: '/grupos',
       icon: <GroupsIcon />,
       pendingDotCount: pendingRoundRatings,
     },
-    { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
-    { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
-    { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
+    { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
+    { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
+    { key: 'profile', label: t('navProfile'), href: `/u/${username}`, icon: <ProfileIcon /> },
   ];
 
   const sidebarItems: NavItem[] = [
-    { key: 'home', label: 'Início', href: '/', icon: <HomeIcon /> },
+    { key: 'home', label: t('navHome'), href: '/', icon: <HomeIcon /> },
     {
       key: 'groups',
-      label: 'Grupos',
+      label: t('navGroups'),
       href: '/grupos',
       icon: <GroupsIcon />,
       pendingDotCount: pendingRoundRatings,
     },
-    { key: 'search', label: 'Buscar', href: '/buscar', icon: <SearchIcon /> },
-    { key: 'discover', label: 'Descobrir', href: '/descobrir', icon: <DiscoverIcon /> },
-    { key: 'queue', label: 'Fila', href: '/fila', icon: <QueueIcon /> },
-    { key: 'retro', label: 'Retrospectiva', href: '/retrospectiva', icon: <RetroIcon /> },
+    { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
+    { key: 'discover', label: t('navDiscover'), href: '/descobrir', icon: <DiscoverIcon /> },
+    { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
+    { key: 'retro', label: t('navRetro'), href: '/retrospectiva', icon: <RetroIcon /> },
     {
       key: 'notifications',
-      label: 'Notificações',
+      label: t('navNotifications'),
       href: '/notificacoes',
       icon: <BellIcon />,
       badgeCount: unreadNotifications,
     },
-    { key: 'profile', label: 'Perfil', href: `/u/${username}`, icon: <ProfileIcon /> },
+    { key: 'profile', label: t('navProfile'), href: `/u/${username}`, icon: <ProfileIcon /> },
   ];
 
   if (variant === 'sidebar') {
     return (
-      <nav aria-label="Navegação principal">
+      <nav aria-label={t('primaryNavAria')}>
         <ul className="space-y-1">
           {sidebarItems.map((item) => {
             const active = isNavItemActive(pathname, item.key, username, 'sidebar');
             const badgeCount = item.badgeCount ?? 0;
             const pendingDotCount = item.pendingDotCount ?? 0;
             const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
-            const badgeSuffix = badgeCount === 1 ? 'não lida' : 'não lidas';
-            const pendingSuffix =
-              pendingDotCount === 1 ? 'rodada aguardando sua nota' : 'rodadas aguardando sua nota';
+            const badgeSuffix = t('unreadSuffix', { count: badgeCount });
+            const pendingSuffix = t('pendingRoundsSuffix', { count: pendingDotCount });
 
             return (
               <li key={item.key}>
@@ -308,15 +309,14 @@ export function AppNav({
 
   return (
     <nav
-      aria-label="Navegação principal"
+      aria-label={t('primaryNavAria')}
       className="fixed inset-x-0 bottom-0 z-20 border-t border-linha bg-vinil/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
     >
       <ul className="mx-auto grid max-w-[680px] grid-cols-5">
         {bottomItems.map((item) => {
           const active = isNavItemActive(pathname, item.key, username, 'bottom');
           const pendingDotCount = item.pendingDotCount ?? 0;
-          const pendingSuffix =
-            pendingDotCount === 1 ? 'rodada aguardando sua nota' : 'rodadas aguardando sua nota';
+          const pendingSuffix = t('pendingRoundsSuffix', { count: pendingDotCount });
 
           return (
             <li key={item.key}>

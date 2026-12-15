@@ -6,13 +6,17 @@ import { Wordmark } from '@/components/ui/wordmark';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { suggestUsernameFromDisplayName } from '@/lib/domain/username';
+import { getTranslations } from '@/lib/i18n/server';
 import { OnboardingForm } from './onboarding-form';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Escolha seu @username',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('onboarding');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 interface BemVindoPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -23,10 +27,13 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function BemVindoPage({ searchParams }: BemVindoPageProps) {
-  const params = await searchParams;
+  const [params, session, t] = await Promise.all([
+    searchParams,
+    getCurrentSession(),
+    getTranslations('onboarding'),
+  ]);
   const nextPath = sanitizeNextPath(firstParam(params.next));
 
-  const session = await getCurrentSession();
   if (!session) {
     redirect(nextPath !== '/' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login');
   }
@@ -43,11 +50,8 @@ export default async function BemVindoPage({ searchParams }: BemVindoPageProps) 
       <div className="mx-auto w-full max-w-[440px]">
         <header className="mb-8">
           <Wordmark size="lg" />
-          <h1 className="display-condensed mt-6 text-headline text-papel">Escolha seu @username</h1>
-          <p className="mt-2 max-w-[42ch] text-body text-encarte">
-            É assim que seus amigos encontram seu perfil no Lado B. Preparamos uma sugestão, mas
-            você pode trocar quando quiser.
-          </p>
+          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
+          <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('subtitle')}</p>
         </header>
 
         <Surface as="section" padding="lg">
@@ -57,7 +61,7 @@ export default async function BemVindoPage({ searchParams }: BemVindoPageProps) 
         <footer className="mt-6 flex justify-center">
           <form action="/auth/signout" method="post">
             <Button type="submit" variant="ghost">
-              Sair da conta
+              {t('signOutButton')}
             </Button>
           </form>
         </footer>

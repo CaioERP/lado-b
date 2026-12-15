@@ -12,7 +12,6 @@ import { getHomeDiscoveryPreview } from '@/lib/data/discovery';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getViewerActiveRounds } from '@/lib/data/rounds';
-import { getSessionIdentity } from '@/lib/supabase/server';
 import {
   decodeFeedCursor,
   groupHomeFeedItems,
@@ -20,22 +19,22 @@ import {
   type HomeFeedTab,
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr, ONBOARDING_TARGET_REVIEWS } from '@/lib/domain/review';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
+import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Início',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('home');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
-
-const HOME_TABS: readonly { key: HomeFeedTab; label: string; href: string }[] = [
-  { key: 'tudo', label: 'Tudo', href: '/' },
-  { key: 'grupos', label: 'Grupos', href: '/?aba=grupos' },
-  { key: 'seguindo', label: 'Seguindo', href: '/?aba=seguindo' },
-];
 
 const FEED_PAGE_SIZE = 30;
 
@@ -67,13 +66,24 @@ function RetroShortcutIcon() {
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const [identity, query] = await Promise.all([getSessionIdentity(), searchParams]);
+  const [identity, query, locale] = await Promise.all([
+    getSessionIdentity(),
+    searchParams,
+    getLocale(),
+  ]);
   if (!identity) {
     redirect('/login');
   }
 
+  const t = getTranslator(locale, 'home');
   const activeTab = parseHomeFeedTab(query.aba);
   const cursor = decodeFeedCursor(query.cursor);
+
+  const homeTabs: readonly { key: HomeFeedTab; label: string; href: string }[] = [
+    { key: 'tudo', label: t('tabAll'), href: '/' },
+    { key: 'grupos', label: t('tabGroups'), href: '/?aba=grupos' },
+    { key: 'seguindo', label: t('tabFollowing'), href: '/?aba=seguindo' },
+  ];
 
   const [session, feed, activeRounds, discoveryPreview] = await Promise.all([
     getCurrentSession(),
@@ -107,10 +117,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     (round) => round.actionState === 'needs_pick' || round.actionState === 'needs_rating',
   );
 
-  const activeTabLabel = HOME_TABS.find((tab) => tab.key === activeTab)?.label ?? 'Tudo';
+  const activeTabLabel = homeTabs.find((tab) => tab.key === activeTab)?.label ?? t('tabAll');
 
   const baseTabHref = activeTab === 'tudo' ? '/' : `/?aba=${activeTab}`;
   const feedEntries = groupHomeFeedItems(feed.items);
+  const now = new Date();
 
   return (
     <div className="space-y-8">
@@ -124,7 +135,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           </Link>
           <div className="min-w-0">
             <h1 className="display-condensed truncate text-headline text-papel">
-              Oi, {greetingName}
+              {t('greeting', { name: greetingName })}
             </h1>
             <p className="mt-0.5 truncate text-caption text-encarte">@{username}</p>
           </div>
@@ -140,34 +151,34 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   : 'inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-3.5 py-2 text-caption font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90'
               }
             >
-              Avaliar disco
+              {t('rateAlbumCta')}
             </Link>
           ) : null}
           <Link
             href="/buscar?tipo=pessoas"
             className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-3.5 py-2 text-caption font-semibold leading-none text-papel transition-colors hover:bg-linha"
           >
-            Encontre amigos
+            {t('findFriendsCta')}
           </Link>
         </div>
       </header>
 
       {!cursor && activeRounds.length > 0 ? <HomeOpenRounds rounds={activeRounds} /> : null}
 
-      <nav aria-label="Atalhos" className="grid grid-cols-2 gap-2.5 lg:hidden">
+      <nav aria-label={t('shortcutsAria')} className="grid grid-cols-2 gap-2.5 lg:hidden">
         <Link
           href="/descobrir"
           className="flex min-h-11 items-center justify-center gap-2 rounded-control border border-linha bg-capa px-3 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
         >
           <DiscoverShortcutIcon />
-          <span>Descobrir</span>
+          <span>{t('shortcutDiscover')}</span>
         </Link>
         <Link
           href="/retrospectiva"
           className="flex min-h-11 items-center justify-center gap-2 rounded-control border border-linha bg-capa px-3 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
         >
           <RetroShortcutIcon />
-          <span>Retrospectiva</span>
+          <span>{t('shortcutRetro')}</span>
         </Link>
       </nav>
 
@@ -175,20 +186,21 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         <Surface as="section" aria-labelledby="onboarding-rate3-heading" className="space-y-4">
           <div className="space-y-1.5">
             <h2 id="onboarding-rate3-heading" className="text-sub font-semibold text-papel">
-              Avalie 3 discos para começar
+              {t('onboardingHeading')}
             </h2>
-            <p className="max-w-[58ch] text-body text-encarte">
-              Suas primeiras notas preenchem seu perfil e destravam suas comparações com os amigos.
-            </p>
+            <p className="max-w-[58ch] text-body text-encarte">{t('onboardingBody')}</p>
           </div>
 
           <div className="space-y-2">
             <p className="text-caption font-semibold tabular-nums text-papel">
-              {feed.viewerReviewCount} de {ONBOARDING_TARGET_REVIEWS} discos avaliados
+              {t('onboardingProgress', {
+                current: feed.viewerReviewCount,
+                target: ONBOARDING_TARGET_REVIEWS,
+              })}
             </p>
             <div
               role="progressbar"
-              aria-label="Progresso de discos avaliados"
+              aria-label={t('onboardingProgressAria')}
               aria-valuenow={feed.viewerReviewCount}
               aria-valuemin={0}
               aria-valuemax={ONBOARDING_TARGET_REVIEWS}
@@ -206,7 +218,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               href="/buscar"
               className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
             >
-              Buscar discos
+              {t('onboardingSearchCta')}
             </Link>
           </div>
         </Surface>
@@ -216,14 +228,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
       <section aria-labelledby="home-feed-heading" className="space-y-4">
         <h2 id="home-feed-heading" className="sr-only">
-          Feed de avaliações — {activeTabLabel}
+          {t('feedHeadingSr', { tab: activeTabLabel })}
         </h2>
 
         <nav
-          aria-label="Filtro do início"
+          aria-label={t('feedFilterAria')}
           className="flex items-center gap-2 border-b border-linha"
         >
-          {HOME_TABS.map((tab) => {
+          {homeTabs.map((tab) => {
             const isActive = tab.key === activeTab;
             return (
               <Link
@@ -247,10 +259,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <div className="space-y-4 py-6">
             <p className="max-w-[58ch] text-body text-encarte">
               {activeTab === 'grupos'
-                ? 'Nenhuma avaliação nos discos dos seus grupos ainda. Adicione um disco a um grupo para começar a comparar notas.'
+                ? t('emptyGroups')
                 : activeTab === 'seguindo'
-                  ? 'Quem você segue ainda não publicou avaliações recentes. Encontre amigos para acompanhar as notas deles.'
-                  : 'Nenhuma avaliação de amigos ou grupos por aqui ainda. Siga amigos ou entre em um grupo para ver notas novas.'}
+                  ? t('emptyFollowing')
+                  : t('emptyAll')}
             </p>
             <div className="flex flex-wrap gap-3">
               {activeTab === 'grupos' ? (
@@ -258,21 +270,21 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   href="/grupos"
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Ver meus grupos
+                  {t('viewGroupsCta')}
                 </Link>
               ) : (
                 <Link
                   href="/buscar?tipo=pessoas"
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Buscar pessoas
+                  {t('searchPeopleCta')}
                 </Link>
               )}
             </div>
           </div>
         ) : (
           <>
-            <List aria-label={`Avaliações — ${activeTabLabel}`}>
+            <List aria-label={t('feedListAria', { tab: activeTabLabel })}>
               {feedEntries.map((entry) => {
                 if (entry.kind === 'single') {
                   const item = entry.item;
@@ -284,7 +296,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                           <Link
                             href={`/u/${item.author.username}`}
                             className="-ml-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-pill"
-                            aria-label={`Perfil de ${item.author.displayName}`}
+                            aria-label={t('profileAria', { name: item.author.displayName })}
                           >
                             <Avatar
                               name={item.author.displayName}
@@ -303,7 +315,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                               >
                                 {item.author.displayName}
                               </Link>{' '}
-                              <span className="text-encarte">avaliou</span>{' '}
+                              <span className="text-encarte">{t('ratedVerb')}</span>{' '}
                               <Link
                                 href={`/album/${item.album.id}`}
                                 className="font-semibold hover:text-agulha"
@@ -316,7 +328,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                               <Link href={`/album/${item.album.id}`} className="shrink-0">
                                 <Cover
                                   src={item.album.coverUrl}
-                                  alt={`Capa de ${item.album.title}`}
+                                  alt={t('coverAlt', { title: item.album.title })}
                                   size="sm"
                                   seed={`${item.album.artist}-${item.album.title}`}
                                 />
@@ -326,7 +338,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                                   {item.album.artist}
                                 </p>
                                 <p className="text-caption tabular-nums text-encarte/80">
-                                  {formatReviewDatePtBr(item.createdAt)}
+                                  {formatReviewDatePtBr(item.createdAt, now, locale)}
                                 </p>
                                 {item.group ? (
                                   <Link
@@ -350,7 +362,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       </div>
 
                       {item.tags.length > 0 ? (
-                        <ul aria-label="Tags da avaliação" className="flex flex-wrap gap-1.5 pl-10">
+                        <ul
+                          aria-label={t('reviewTagsAria')}
+                          className="flex flex-wrap gap-1.5 pl-10"
+                        >
                           {item.tags.map((tag) => (
                             <li
                               key={tag}
@@ -380,7 +395,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       <Link href={`/album/${album.id}`} className="shrink-0">
                         <Cover
                           src={album.coverUrl}
-                          alt={`Capa de ${album.title}`}
+                          alt={t('coverAlt', { title: album.title })}
                           size="sm"
                           seed={`${album.artist}-${album.title}`}
                         />
@@ -389,9 +404,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-body text-papel">
                           <strong className="font-semibold tabular-nums">
-                            {entry.items.length} notas
+                            {t('groupedScoresCount', { count: entry.items.length })}
                           </strong>{' '}
-                          <span className="text-encarte">em</span>{' '}
+                          <span className="text-encarte">{t('groupedScoresPreposition')}</span>{' '}
                           <Link
                             href={`/album/${album.id}`}
                             className="font-semibold hover:text-agulha"
@@ -404,7 +419,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                           <span className="text-caption tabular-nums text-encarte/80">
-                            {formatReviewDatePtBr(entry.latestCreatedAt)}
+                            {formatReviewDatePtBr(entry.latestCreatedAt, now, locale)}
                           </span>
                           {group ? (
                             <Link
@@ -417,7 +432,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         </div>
 
                         <ul
-                          aria-label={`Notas em ${album.title}`}
+                          aria-label={t('groupedScoresAria', { title: album.title })}
                           className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-1"
                         >
                           {entry.items.map((item) => {
@@ -440,9 +455,9 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                     <details className="group pl-[3.75rem]">
                       <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption font-semibold text-encarte transition-colors hover:text-papel [&::-webkit-details-marker]:hidden">
                         <span className="group-open:hidden">
-                          Ver as {entry.items.length} avaliações
+                          {t('showGroupedReviews', { count: entry.items.length })}
                         </span>
-                        <span className="hidden group-open:inline">Ocultar avaliações</span>
+                        <span className="hidden group-open:inline">{t('hideGroupedReviews')}</span>
                         <span
                           aria-hidden="true"
                           className="inline-block transition-transform motion-reduce:transition-none group-open:rotate-180"
@@ -452,7 +467,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       </summary>
 
                       <ul
-                        aria-label={`Avaliações em ${album.title}`}
+                        aria-label={t('groupedReviewsAria', { title: album.title })}
                         className="mt-2 divide-y divide-linha border-l-2 border-linha pl-4"
                       >
                         {entry.items.map((item) => {
@@ -476,7 +491,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                                       {item.author.displayName}
                                     </p>
                                     <p className="text-[0.75rem] tabular-nums text-encarte/80">
-                                      {formatReviewDatePtBr(item.createdAt)}
+                                      {formatReviewDatePtBr(item.createdAt, now, locale)}
                                     </p>
                                   </div>
                                 </Link>
@@ -491,7 +506,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
                               {item.tags.length > 0 ? (
                                 <ul
-                                  aria-label="Tags da avaliação"
+                                  aria-label={t('reviewTagsAria')}
                                   className="flex flex-wrap gap-1.5 pl-9"
                                 >
                                   {item.tags.map((tag) => (
@@ -526,7 +541,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   href={baseTabHref}
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Mais recentes
+                  {t('newerCta')}
                 </Link>
               ) : null}
 
@@ -535,7 +550,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   href={`/?aba=${activeTab}&cursor=${encodeURIComponent(feed.nextCursor)}`}
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Ver mais
+                  {t('loadMoreCta')}
                 </Link>
               ) : null}
             </div>

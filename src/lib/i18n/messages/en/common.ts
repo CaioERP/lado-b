@@ -1,0 +1,51 @@
+import type { MessageShape } from '../../format';
+import type ptCommon from '../pt-BR/common';
+
+const common = {
+  appName: 'Lado B',
+  metadataDescription:
+    'Rate albums with friends, compare scores, and find out who shares your music taste.',
+  notFoundTitle: 'Page not found',
+  notFoundDescription: 'The address you tried to open does not exist on Lado B.',
+  notFoundBackHome: 'Back to home',
+  loading: 'Loading…',
+  loadingHome: 'Loading home…',
+  loadingProfileEdit: 'Loading profile editor…',
+  close: 'Close',
+  edit: 'Edit',
+  done: 'Done',
+  doneEditing: 'Done editing',
+  remove: 'Remove',
+  removing: 'Removing…',
+  cancel: 'Cancel',
+  saveChanges: 'Save changes',
+  saving: 'Saving…',
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  opensInNewTab: '(opens in a new tab)',
+  scoreEmptyAria: 'No score',
+  scoreAria: 'Score {score} out of 10',
+  groupScoreAria: 'Group score {score} out of 10',
+  serviceUnavailable: 'Service is unavailable right now. Please try again.',
+  languageSwitchToOther: 'Português',
+  languageSwitchAria: 'Português — switch language',
+  languagePortuguese: 'Português',
+  languageEnglish: 'English',
+  languageInvalid: 'Invalid language.',
+  justNow: 'just now',
+  minutesAgo: '{count}m ago',
+  hoursAgo: '{count}h ago',
+  yesterday: 'yesterday',
+  daysAgo: '{count}d ago',
+  timeLeftUnavailable: 'unavailable',
+  timeLeftNow: 'now',
+  timeLeftUnderOneMinute: 'less than 1 min',
+  timeLeftMinutes: '{count} min',
+  timeLeftHours: '{count}h',
+  timeLeftDays: {
+    one: '1 day',
+    other: '{count} days',
+  },
+} as const satisfies MessageShape<typeof ptCommon>;
+
+export default common;

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { PushSignedOutCleanup } from '@/components/app/push-signed-out-cleanup';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -7,41 +8,46 @@ import { isDevLoginEnabled } from '@/lib/auth/dev-login';
 import { isGoogleLoginEnabled } from '@/lib/auth/google-login';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { parseLoginMode } from '@/lib/domain/auth';
+import { getTranslations } from '@/lib/i18n/server';
 import { DevLoginPanel } from './dev-login-panel';
 import { EmailAuthForm } from './email-auth-form';
 import { GoogleLoginButton } from './google-login-button';
 
-export const metadata: Metadata = {
-  title: 'Entrar',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('auth');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
-
-const ERROR_MESSAGES: Record<string, string> = {
-  missing_code: 'Faltou o código de autenticação. Tente entrar novamente.',
-  auth_callback: 'Não foi possível concluir o login com Google. Tente novamente.',
-  provider_disabled: 'O login com Google ainda não está ativado neste projeto.',
-  supabase_unconfigured: 'Configure o Supabase no ambiente local antes de entrar.',
-};
-
-const NOTICE_MESSAGES: Record<string, string> = {
-  conta_excluida: 'Sua conta e seus dados foram excluídos permanentemente.',
-};
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const params = await searchParams;
+  const [params, t] = await Promise.all([searchParams, getTranslations('auth')]);
+
+  const errorMessages: Record<string, string> = {
+    missing_code: t('errorMissingCode'),
+    auth_callback: t('errorAuthCallback'),
+    provider_disabled: t('errorProviderDisabled'),
+    supabase_unconfigured: t('errorSupabaseUnconfigured'),
+  };
+
+  const noticeMessages: Record<string, string> = {
+    conta_excluida: t('noticeAccountDeleted'),
+  };
+
   const nextPath = sanitizeNextPath(firstParam(params.next));
   const initialMode = parseLoginMode(firstParam(params.modo));
   const errorKey = firstParam(params.error);
-  const errorMessage = errorKey ? ERROR_MESSAGES[errorKey] : undefined;
+  const errorMessage = errorKey ? errorMessages[errorKey] : undefined;
   const noticeKey = firstParam(params.aviso);
-  const noticeMessage = noticeKey ? NOTICE_MESSAGES[noticeKey] : undefined;
+  const noticeMessage = noticeKey ? noticeMessages[noticeKey] : undefined;
   const showDevLogin = isDevLoginEnabled();
   const showGoogleLogin = isGoogleLoginEnabled();
 
@@ -51,12 +57,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <div className="mx-auto w-full max-w-[440px]">
         <header className="mb-8">
           <Wordmark size="lg" />
-          <h1 className="display-condensed mt-6 text-headline text-papel">
-            Notas de discos entre amigos
-          </h1>
-          <p className="mt-2 max-w-[42ch] text-body text-encarte">
-            Dê sua nota rápido, revele como o grupo votou e descubra quem ouve como você.
-          </p>
+          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heroHeading')}</h1>
+          <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('heroSubtitle')}</p>
         </header>
 
         <Surface as="section" padding="lg">
@@ -84,7 +86,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
               <div className="my-6 flex items-center gap-3">
                 <span aria-hidden="true" className="h-px flex-1 bg-linha" />
-                <span className="text-caption text-encarte">ou</span>
+                <span className="text-caption text-encarte">{t('orDivider')}</span>
                 <span aria-hidden="true" className="h-px flex-1 bg-linha" />
               </div>
             </>
@@ -100,14 +102,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             href="/conheca"
             className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
           >
-            Conheça o Lado B
+            {t('footerAbout')}
           </Link>
           <Link
             href="/privacidade"
             className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
           >
-            Privacidade e termos
+            {t('footerPrivacy')}
           </Link>
+          <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel" />
         </footer>
       </div>
     </main>

@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export type GroupRole = 'owner' | 'admin' | 'member';
 
 export type InviteInvalidReason =
@@ -116,7 +119,9 @@ export function validateGroupName(raw: string): ValidationResult<string> {
   return { ok: true, value: trimmed };
 }
 
-export function validateGroupAlbumNote(raw: string | null | undefined): ValidationResult<string | null> {
+export function validateGroupAlbumNote(
+  raw: string | null | undefined,
+): ValidationResult<string | null> {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) {
     return { ok: true, value: null };
@@ -136,7 +141,9 @@ export interface GroupSettingsInput {
   pickerTimeoutHours: number;
 }
 
-export function validateGroupSettings(input: GroupSettingsInput): ValidationResult<GroupSettingsInput> {
+export function validateGroupSettings(
+  input: GroupSettingsInput,
+): ValidationResult<GroupSettingsInput> {
   const nameResult = validateGroupName(input.name);
   if (!nameResult.ok) {
     return nameResult;
@@ -212,42 +219,51 @@ export function validateInviteConfig(
   };
 }
 
-export function getInviteStateLabel(reason: InviteInvalidReason | null, alreadyMember: boolean): string {
+export function getInviteStateLabel(
+  reason: InviteInvalidReason | null,
+  alreadyMember: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'onboarding');
   if (alreadyMember) {
-    return 'Você já faz parte deste grupo';
+    return t('inviteStateAlreadyMember');
   }
   switch (reason) {
     case null:
-      return 'Convite ativo';
+      return t('inviteStateActive');
     case 'not_found':
-      return 'Convite não encontrado';
+      return t('inviteStateNotFound');
     case 'revoked':
-      return 'Convite revogado';
+      return t('inviteStateRevoked');
     case 'expired':
-      return 'Convite expirado';
+      return t('inviteStateExpired');
     case 'max_uses_reached':
-      return 'Limite de usos atingido';
+      return t('inviteStateMaxUsesReached');
     case 'group_full':
-      return 'Grupo lotado';
+      return t('inviteStateGroupFull');
     case 'user_group_limit_reached':
-      return 'Limite de grupos atingido';
+      return t('inviteStateUserGroupLimitReached');
   }
 }
 
-export function getInviteErrorDescription(reason: InviteInvalidReason): string {
+export function getInviteErrorDescription(
+  reason: InviteInvalidReason,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'onboarding');
   switch (reason) {
     case 'not_found':
-      return 'Esse link não existe ou foi removido. Peça um novo convite para quem administra o grupo.';
+      return t('inviteDescNotFound');
     case 'revoked':
-      return 'Esse convite foi revogado. Peça um novo link para quem administra o grupo.';
+      return t('inviteDescRevoked');
     case 'expired':
-      return 'Esse convite passou da validade. Peça um novo link para quem administra o grupo.';
+      return t('inviteDescExpired');
     case 'max_uses_reached':
-      return 'Esse convite já atingiu o limite de usos. Peça um novo link para quem administra o grupo.';
+      return t('inviteDescMaxUsesReached');
     case 'group_full':
-      return `Este grupo já chegou ao limite de ${GROUP_MAX_MEMBERS} membros.`;
+      return t('inviteDescGroupFull', { max: GROUP_MAX_MEMBERS });
     case 'user_group_limit_reached':
-      return `Você já participa de ${USER_MAX_GROUPS} grupos. Saia de um grupo para entrar neste.`;
+      return t('inviteDescUserGroupLimitReached', { max: USER_MAX_GROUPS });
   }
 }
 
@@ -280,9 +296,10 @@ export function formatInviteUses(uses: number, maxUses: number): string {
   return `${safeUses} de ${safeMax} ${safeMax === 1 ? 'uso' : 'usos'}`;
 }
 
-export function formatMemberCount(count: number): string {
+export function formatMemberCount(count: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Math.max(0, Math.trunc(count));
-  return safe === 1 ? '1 membro' : `${safe} membros`;
+  const t = getTranslator(locale, 'onboarding');
+  return t('inviteMemberCount', { count: safe });
 }
 
 export function formatGroupAlbumCount(count: number): string {

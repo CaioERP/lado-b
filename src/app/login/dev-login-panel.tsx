@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { DEV_SEED_USERS, type DevSeedUser } from '@/lib/auth/dev-login';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface DevLoginPanelProps {
   nextPath: string;
 }
 
 export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
+  const t = useTranslations('auth');
   const router = useRouter();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       };
 
       if (!response.ok || !payload.ok) {
-        setErrorMessage(payload.error ?? 'Não foi possível entrar com esse usuário de teste.');
+        setErrorMessage(payload.error ?? t('devLoginError'));
         setPendingEmail(null);
         return;
       }
@@ -40,7 +42,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
       router.replace(payload.redirectTo ?? '/');
       router.refresh();
     } catch {
-      setErrorMessage('Não foi possível conectar ao servidor. Tente novamente.');
+      setErrorMessage(t('devLoginNetworkError'));
       setPendingEmail(null);
     }
   }
@@ -49,11 +51,9 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
     <section aria-labelledby="dev-login-heading" className="mt-6 border-t border-linha pt-6">
       <div className="mb-3">
         <h2 id="dev-login-heading" className="text-body font-semibold text-papel">
-          Entrar como usuário de teste
+          {t('devLoginHeading')}
         </h2>
-        <p className="mt-1 text-caption text-encarte">
-          Atalho disponível apenas em desenvolvimento para alternar entre contas.
-        </p>
+        <p className="mt-1 text-caption text-encarte">{t('devLoginDescription')}</p>
       </div>
 
       <ul className="divide-y divide-linha">
@@ -71,7 +71,7 @@ export function DevLoginPanel({ nextPath }: DevLoginPanelProps) {
                 <Avatar name={user.displayName} color={user.avatarColor} size="sm" decorative />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-body font-semibold text-papel">
-                    {isPending ? 'Entrando…' : user.displayName}
+                    {isPending ? t('devLoginSigningIn') : user.displayName}
                   </span>
                   <span className="block truncate text-caption text-encarte">@{user.username}</span>
                 </span>

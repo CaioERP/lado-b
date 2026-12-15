@@ -4,17 +4,21 @@ import { redirect } from 'next/navigation';
 import { Wordmark } from '@/components/ui/wordmark';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { sanitizeTourNextPath, TOUR_PATH } from '@/lib/domain/tour';
+import { getTranslations } from '@/lib/i18n/server';
 import { TourSteps } from './tour-steps';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Como funciona',
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('tour');
+  return {
+    title: t('metadataTitle'),
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
 
 interface ComoFuncionaPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -25,10 +29,13 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPageProps) {
-  const params = await searchParams;
+  const [params, session, t] = await Promise.all([
+    searchParams,
+    getCurrentSession(),
+    getTranslations('tour'),
+  ]);
   const nextPath = sanitizeTourNextPath(firstParam(params.next));
 
-  const session = await getCurrentSession();
   if (!session) {
     redirect(`/login?next=${encodeURIComponent(TOUR_PATH)}`);
   }
@@ -47,12 +54,10 @@ export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPag
               href={nextPath}
               className="inline-flex min-h-11 items-center justify-center rounded-control px-3 py-2 text-caption font-semibold text-encarte motion-safe:transition-colors hover:bg-capa hover:text-papel"
             >
-              Pular
+              {t('skip')}
             </Link>
           </div>
-          <h1 className="display-condensed mt-6 text-headline text-papel">
-            Como funciona o Lado B
-          </h1>
+          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
         </header>
 
         <TourSteps nextPath={nextPath} />

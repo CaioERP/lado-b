@@ -19,6 +19,7 @@ import {
   computeRevealTotalDurationMs,
   resolveRoundScoreTone,
 } from '@/lib/domain/round';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface DemoFriendScore {
   readonly id: string;
@@ -113,6 +114,8 @@ function DemoVinylCover() {
  * - Stays static without animation when `prefers-reduced-motion: reduce` is active.
  */
 export function RevealDemo() {
+  const locale = useLocale();
+  const t = useTranslations('landing');
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getClientReducedMotion,
@@ -217,7 +220,7 @@ export function RevealDemo() {
                 Clube da Esquina
               </h2>
               <p className="text-caption text-encarte">Milton Nascimento e Lô Borges</p>
-              <p className="text-caption tabular-nums text-encarte">Rodada 13, Domingo de Disco</p>
+              <p className="text-caption tabular-nums text-encarte">{t('demoRoundMeta')}</p>
             </div>
           </div>
 
@@ -228,13 +231,13 @@ export function RevealDemo() {
               onClick={startFlip}
               className="shrink-0 bg-vinil px-3 text-caption"
             >
-              Virar de novo
+              {t('demoFlipAgain')}
             </Button>
           ) : null}
         </div>
 
         <ul
-          aria-label="Notas reveladas na demonstração"
+          aria-label={t('demoCardsAria')}
           className="grid grid-cols-2 gap-3"
           data-testid="landing-reveal-cards"
         >
@@ -283,7 +286,9 @@ export function RevealDemo() {
 
                     <div className="flex items-end justify-between gap-2 pt-3">
                       {tone === 'conflict' ? (
-                        <span className="text-caption font-semibold text-atrito">Polêmica</span>
+                        <span className="text-caption font-semibold text-atrito">
+                          {t('demoConflictBadge')}
+                        </span>
                       ) : (
                         <span aria-hidden="true" />
                       )}
@@ -319,14 +324,12 @@ export function RevealDemo() {
             className="flex items-center justify-between gap-3 border-t border-linha pt-4"
           >
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-body font-semibold text-papel">Nota do grupo</p>
-              <p className="text-caption text-encarte">
-                4 de 4 avaliaram, com discordância forte de Davi
-              </p>
+              <p className="text-body font-semibold text-papel">{t('demoGroupScoreLabel')}</p>
+              <p className="text-caption text-encarte">{t('demoGroupScoreSummary')}</p>
             </div>
 
             <span className="display-condensed inline-block shrink-0 text-headline text-contraponto">
-              <span className="sr-only">{formatGroupScoreAriaLabel(groupScore.score)}</span>
+              <span className="sr-only">{formatGroupScoreAriaLabel(groupScore.score, locale)}</span>
               <span aria-hidden="true">{groupScore.formatted}</span>
             </span>
           </div>

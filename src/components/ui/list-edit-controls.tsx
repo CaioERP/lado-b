@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from '@/lib/i18n/client';
+
 interface EditListToggleButtonProps {
   editing: boolean;
   onToggle: () => void;
@@ -17,11 +19,13 @@ export function EditListToggleButton({
   editAriaLabel,
   doneAriaLabel,
 }: EditListToggleButtonProps) {
+  const t = useTranslations('common');
+
   return (
     <button
       type="button"
       aria-pressed={editing}
-      aria-label={editing ? (doneAriaLabel ?? 'Concluir edição') : editAriaLabel}
+      aria-label={editing ? (doneAriaLabel ?? t('doneEditing')) : editAriaLabel}
       onClick={onToggle}
       className={[
         'inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-semibold transition-colors',
@@ -30,7 +34,7 @@ export function EditListToggleButton({
           : 'border border-transparent text-encarte hover:bg-capa hover:text-papel',
       ].join(' ')}
     >
-      {editing ? 'Concluir' : 'Editar'}
+      {editing ? t('done') : t('edit')}
     </button>
   );
 }
@@ -55,6 +59,8 @@ export function RemoveItemButton({
   fullWidth = false,
   className = '',
 }: RemoveItemButtonProps) {
+  const t = useTranslations('common');
+
   return (
     <button
       type="button"
@@ -70,7 +76,7 @@ export function RemoveItemButton({
         .filter(Boolean)
         .join(' ')}
     >
-      {loading ? 'Removendo…' : 'Remover'}
+      {loading ? t('removing') : t('remove')}
     </button>
   );
 }

@@ -17,6 +17,9 @@ import {
 } from '@/lib/domain/top-albums';
 import { buildTourRedirectPath } from '@/lib/domain/tour';
 import { isEmailDerivedDisplayName, validateUsername } from '@/lib/domain/username';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 
@@ -45,42 +48,48 @@ export type TopAlbumsModeActionResult =
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function mapProfileSaveError(code: string | undefined, message: string): string {
+function mapProfileSaveError(code: string | undefined, message: string, locale: Locale): string {
+  const tOnboarding = getTranslator(locale, 'onboarding');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   if (code === '23505') {
-    return 'Esse @username já está em uso. Escolha outro.';
+    return tOnboarding('usernameErrTaken');
   }
 
   if (code === '23514') {
     if (message.includes('profiles_username_not_reserved_check')) {
-      return 'Esse nome é reservado pelo Lado B. Escolha outro.';
+      return tOnboarding('usernameErrReserved');
     }
     if (message.includes('profiles_username_format_check')) {
-      return 'Use apenas letras minúsculas, números, ponto (.) ou sublinhado (_), entre 3 e 20 caracteres.';
+      return tOnboarding('usernameErrFormatRange');
     }
     if (message.includes('profiles_display_name_length_check')) {
-      return 'O nome precisa ter entre 1 e 50 caracteres.';
+      return tProfile('errDisplayNameRange');
     }
     if (message.includes('profiles_bio_length_check')) {
-      return 'A bio pode ter no máximo 160 caracteres.';
+      return tProfile('errBioTooLong', { max: 160 });
     }
     if (message.includes('profiles_avatar_color_check')) {
-      return 'Escolha uma das cores disponíveis para o avatar.';
+      return tProfile('errAvatarColorInvalid');
     }
     if (message.includes('profiles_top_albums_mode_check')) {
-      return 'Escolha uma opção válida para o seu Top 4.';
+      return tProfile('errTopAlbumsModeInvalid');
     }
   }
 
-  return 'Não foi possível salvar agora. Tente novamente em instantes.';
+  return tProfile('errSaveGeneric');
 }
 
 export async function completeOnboardingAction(
   _prevState: OnboardingActionState,
   formData: FormData,
 ): Promise<OnboardingActionState> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -95,7 +104,7 @@ export async function completeOnboardingAction(
   const rawUsername = String(formData.get('username') ?? '');
   const nextPath = sanitizeNextPath(String(formData.get('next') ?? ''));
 
-  const validation = validateUsername(rawUsername);
+  const validation = validateUsername(rawUsername, locale);
   if (!validation.ok) {
     return { error: validation.error };
   }
@@ -124,7 +133,7 @@ export async function completeOnboardingAction(
     .eq('id', user.id);
 
   if (updateError) {
-    return { error: mapProfileSaveError(updateError.code, updateError.message) };
+    return { error: mapProfileSaveError(updateError.code, updateError.message, locale) };
   }
 
   revalidatePath('/', 'layout');
@@ -136,9 +145,13 @@ export async function updateProfileAction(
   _prevState: EditProfileActionState,
   formData: FormData,
 ): Promise<EditProfileActionState> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -150,13 +163,13 @@ export async function updateProfileAction(
     redirect('/login');
   }
 
-  const displayNameResult = validateDisplayName(String(formData.get('display_name') ?? ''));
-  const usernameResult = validateUsername(String(formData.get('username') ?? ''));
-  const bioResult = validateBio(String(formData.get('bio') ?? ''));
-  const avatarColorResult = validateAvatarColor(String(formData.get('avatar_color') ?? ''));
+  const displayNameResult = validateDisplayName(String(formData.get('display_name') ?? ''), locale);
+  const usernameResult = validateUsername(String(formData.get('username') ?? ''), locale);
+  const bioResult = validateBio(String(formData.get('bio') ?? ''), locale);
+  const avatarColorResult = validateAvatarColor(String(formData.get('avatar_color') ?? ''), locale);
   const hasTopAlbumsMode = formData.has('top_albums_mode');
   const topAlbumsModeResult = hasTopAlbumsMode
-    ? validateTopAlbumsMode(String(formData.get('top_albums_mode') ?? ''))
+    ? validateTopAlbumsMode(String(formData.get('top_albums_mode') ?? ''), locale)
     : null;
 
   const fieldErrors: NonNullable<EditProfileActionState['fieldErrors']> = {};
@@ -188,7 +201,7 @@ export async function updateProfileAction(
     !avatarColorResult.ok ||
     (topAlbumsModeResult && !topAlbumsModeResult.ok)
   ) {
-    return { error: 'Revise os campos destacados e tente novamente.' };
+    return { error: tProfile('errReviewFields') };
   }
 
   const { data: currentProfile } = await supabase
@@ -235,12 +248,12 @@ export async function updateProfileAction(
     if (updateError.code === '23505' || updateError.message.includes('profiles_username_')) {
       return {
         fieldErrors: {
-          username: mapProfileSaveError(updateError.code, updateError.message),
+          username: mapProfileSaveError(updateError.code, updateError.message, locale),
         },
       };
     }
 
-    return { error: mapProfileSaveError(updateError.code, updateError.message) };
+    return { error: mapProfileSaveError(updateError.code, updateError.message, locale) };
   }
 
   revalidatePath('/', 'layout');
@@ -255,10 +268,14 @@ export async function updateProfileAction(
 }
 
 export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   const supabase = await createClient();
   const env = getSupabaseEnv();
   if (!supabase || !env) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -267,11 +284,11 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para trocar a foto.' };
+    return { ok: false, error: tProfile('errAvatarSessionExpired') };
   }
 
   if (!isValidAvatarUrlForUser(publicUrl, env.url, user.id)) {
-    return { ok: false, error: 'Endereço da foto inválido. Tente enviar novamente.' };
+    return { ok: false, error: tProfile('errAvatarUrlInvalid') };
   }
 
   const { data: currentProfile } = await supabase
@@ -289,7 +306,7 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
     .eq('id', user.id);
 
   if (updateError) {
-    return { ok: false, error: 'Não foi possível atualizar sua foto agora. Tente novamente.' };
+    return { ok: false, error: tProfile('errAvatarUpdateFailed') };
   }
 
   if (previousPath && previousPath !== newPath) {
@@ -307,9 +324,13 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
 }
 
 export async function removeAvatarAction(): Promise<AvatarActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -318,7 +339,7 @@ export async function removeAvatarAction(): Promise<AvatarActionResult> {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para remover a foto.' };
+    return { ok: false, error: tProfile('errAvatarRemoveSessionExpired') };
   }
 
   const { data: currentProfile } = await supabase
@@ -335,7 +356,7 @@ export async function removeAvatarAction(): Promise<AvatarActionResult> {
     .eq('id', user.id);
 
   if (updateError) {
-    return { ok: false, error: 'Não foi possível remover a foto agora. Tente novamente.' };
+    return { ok: false, error: tProfile('photoRemoveError') };
   }
 
   if (previousPath) {
@@ -456,13 +477,17 @@ export async function unfollowUserAction(
 export async function updateProfileVisibilityAction(
   isPublic: boolean,
 ): Promise<ProfileVisibilityActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
   if (typeof isPublic !== 'boolean') {
-    return { ok: false, error: 'Valor inválido para visibilidade do perfil.' };
+    return { ok: false, error: tProfile('errVisibilityInvalid') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -471,7 +496,7 @@ export async function updateProfileVisibilityAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para alterar a privacidade.' };
+    return { ok: false, error: tProfile('errVisibilitySessionExpired') };
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -482,7 +507,7 @@ export async function updateProfileVisibilityAction(
     .maybeSingle();
 
   if (updateError || !updated) {
-    return { ok: false, error: 'Não foi possível salvar a visibilidade agora. Tente novamente.' };
+    return { ok: false, error: tProfile('publicProfileSaveError') };
   }
 
   revalidatePath('/perfil/editar');
@@ -499,14 +524,18 @@ export async function updateProfileVisibilityAction(
 export async function updateTopAlbumsModeAction(
   mode: TopAlbumsMode,
 ): Promise<TopAlbumsModeActionResult> {
-  const validation = validateTopAlbumsMode(mode);
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profileEdit');
+
+  const validation = validateTopAlbumsMode(mode, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -515,7 +544,7 @@ export async function updateTopAlbumsModeAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para atualizar seu Top 4.' };
+    return { ok: false, error: tProfile('errTop4SessionExpired') };
   }
 
   const { data: updated, error: updateError } = await supabase
@@ -528,7 +557,7 @@ export async function updateTopAlbumsModeAction(
   if (updateError || !updated) {
     return {
       ok: false,
-      error: 'Não foi possível salvar a preferência do Top 4 agora. Tente novamente.',
+      error: tProfile('top4SaveError'),
     };
   }
 

@@ -6,6 +6,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Surface } from '@/components/ui/surface';
 import { updatePasswordAction, type UpdatePasswordActionState } from '@/lib/actions/auth';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@/lib/domain/auth';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface PasswordSettingsSectionProps {
   email: string | null;
@@ -18,6 +19,10 @@ export function PasswordSettingsSection({
   email,
   initialHasPassword,
 }: PasswordSettingsSectionProps) {
+  const t = useTranslations('profileEdit');
+  const tAuth = useTranslations('auth');
+  const tCommon = useTranslations('common');
+
   const [hasPassword, setHasPassword] = useState(initialHasPassword);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -49,16 +54,14 @@ export function PasswordSettingsSection({
     >
       <div className="space-y-1">
         <h2 id="password-settings-heading" className="text-sub font-semibold text-papel">
-          Senha
+          {t('passwordHeading')}
         </h2>
         <p className="max-w-[58ch] text-caption text-encarte">
-          {hasPassword
-            ? 'Altere a senha usada para entrar com seu e-mail.'
-            : 'Sua conta usa apenas o Google por enquanto. Crie uma senha para também poder entrar com seu e-mail.'}
+          {hasPassword ? t('passwordDescHas') : t('passwordDescMissing')}
         </p>
         {email ? (
           <p className="text-caption text-encarte">
-            E-mail da conta: <span className="font-semibold text-papel">{email}</span>
+            {t('passwordAccountEmail')} <span className="font-semibold text-papel">{email}</span>
           </p>
         ) : null}
       </div>
@@ -68,45 +71,45 @@ export function PasswordSettingsSection({
           <PasswordInput
             id="settings-current-password"
             name="currentPassword"
-            label="Senha atual"
+            label={t('currentPasswordLabel')}
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
             autoComplete="current-password"
             maxLength={PASSWORD_MAX_LENGTH}
             error={state.fieldErrors?.currentPassword}
             disabled={pending}
-            showLabel="Mostrar senha atual"
-            hideLabel="Ocultar senha atual"
+            showLabel={t('showCurrentPassword')}
+            hideLabel={t('hideCurrentPassword')}
           />
         ) : null}
 
         <PasswordInput
           id="settings-new-password"
           name="newPassword"
-          label={hasPassword ? 'Nova senha' : 'Senha'}
+          label={hasPassword ? t('newPasswordLabel') : tAuth('passwordLabel')}
           value={newPassword}
           onChange={(event) => setNewPassword(event.target.value)}
           autoComplete="new-password"
           maxLength={PASSWORD_MAX_LENGTH}
-          hint={`Mínimo de ${PASSWORD_MIN_LENGTH} caracteres.`}
+          hint={tAuth('passwordMinHint', { min: PASSWORD_MIN_LENGTH })}
           error={state.fieldErrors?.newPassword}
           disabled={pending}
-          showLabel={hasPassword ? 'Mostrar nova senha' : 'Mostrar senha'}
-          hideLabel={hasPassword ? 'Ocultar nova senha' : 'Ocultar senha'}
+          showLabel={hasPassword ? t('showNewPassword') : tCommon('showPassword')}
+          hideLabel={hasPassword ? t('hideNewPassword') : tCommon('hidePassword')}
         />
 
         <PasswordInput
           id="settings-confirm-password"
           name="confirmPassword"
-          label={hasPassword ? 'Confirmar nova senha' : 'Confirmar senha'}
+          label={hasPassword ? t('confirmNewPasswordLabel') : t('confirmPasswordLabel')}
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
           autoComplete="new-password"
           maxLength={PASSWORD_MAX_LENGTH}
           error={state.fieldErrors?.confirmPassword}
           disabled={pending}
-          showLabel="Mostrar confirmação de senha"
-          hideLabel="Ocultar confirmação de senha"
+          showLabel={tAuth('showPasswordConfirm')}
+          hideLabel={tAuth('hidePasswordConfirm')}
         />
 
         <div aria-live="polite" aria-atomic="true">
@@ -133,18 +136,16 @@ export function PasswordSettingsSection({
           <Button type="submit" variant="secondary" loading={pending}>
             {hasPassword
               ? pending
-                ? 'Salvando…'
-                : 'Alterar senha'
+                ? tCommon('saving')
+                : t('changePasswordSubmit')
               : pending
-                ? 'Criando senha…'
-                : 'Criar senha'}
+                ? t('createPasswordPending')
+                : t('createPasswordSubmit')}
           </Button>
         </div>
 
         {hasPassword ? (
-          <p className="text-caption text-encarte">
-            Esqueceu a senha? Fale com quem administra o grupo.
-          </p>
+          <p className="text-caption text-encarte">{tAuth('forgotPasswordHint')}</p>
         ) : null}
       </form>
     </Surface>

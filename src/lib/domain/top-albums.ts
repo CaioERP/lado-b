@@ -1,4 +1,6 @@
 import type { ValidationResult } from '@/lib/domain/profile';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const TOP_ALBUMS_MODES = ['auto', 'manual'] as const;
 export type TopAlbumsMode = (typeof TOP_ALBUMS_MODES)[number];
@@ -34,14 +36,18 @@ export function resolveTopAlbumsMode(raw: string | null | undefined): TopAlbumsM
   return raw === 'manual' ? 'manual' : 'auto';
 }
 
-export function validateTopAlbumsMode(raw: unknown): ValidationResult<TopAlbumsMode> {
+export function validateTopAlbumsMode(
+  raw: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<TopAlbumsMode> {
+  const t = getTranslator(locale, 'profileEdit');
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Escolha uma opção válida para o seu Top 4.' };
+    return { ok: false, error: t('errTopAlbumsModeInvalid') };
   }
 
   const normalized = raw.trim().toLowerCase();
   if (!isTopAlbumsMode(normalized)) {
-    return { ok: false, error: 'Escolha uma opção válida para o seu Top 4.' };
+    return { ok: false, error: t('errTopAlbumsModeInvalid') };
   }
 
   return { ok: true, value: normalized };

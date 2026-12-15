@@ -2,15 +2,13 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useTranslations } from '@/lib/i18n/client';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 
 interface GoogleLoginButtonProps {
   nextPath: string;
 }
-
-const PROVIDER_DISABLED_MESSAGE =
-  'O login com Google ainda não está ativado neste projeto. Em desenvolvimento, use um dos usuários de teste abaixo.';
 
 function isProviderDisabledError(message: string): boolean {
   return /unsupported provider|provider is not enabled/i.test(message);
@@ -47,6 +45,7 @@ function GoogleIcon() {
 }
 
 export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
+  const t = useTranslations('auth');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -55,9 +54,7 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
 
     const env = getSupabaseEnv();
     if (!env) {
-      setErrorMessage(
-        'O Supabase não está configurado neste ambiente. Preencha as variáveis locais e tente novamente.',
-      );
+      setErrorMessage(t('googleSupabaseUnconfigured'));
       return;
     }
 
@@ -75,7 +72,7 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
         };
 
         if (settings.external?.google === false) {
-          setErrorMessage(PROVIDER_DISABLED_MESSAGE);
+          setErrorMessage(t('googleProviderDisabledDev'));
           setLoading(false);
           return;
         }
@@ -94,13 +91,13 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
       if (error) {
         setErrorMessage(
           isProviderDisabledError(error.message)
-            ? PROVIDER_DISABLED_MESSAGE
-            : 'Não foi possível iniciar o login com Google. Tente novamente.',
+            ? t('googleProviderDisabledDev')
+            : t('googleStartError'),
         );
         setLoading(false);
       }
     } catch {
-      setErrorMessage('Não foi possível conectar ao servidor de autenticação. Tente novamente.');
+      setErrorMessage(t('googleNetworkError'));
       setLoading(false);
     }
   }
@@ -116,7 +113,7 @@ export function GoogleLoginButton({ nextPath }: GoogleLoginButtonProps) {
         className="min-h-12"
       >
         {!loading ? <GoogleIcon /> : null}
-        <span>{loading ? 'Redirecionando…' : 'Entrar com Google'}</span>
+        <span>{loading ? t('googleButtonPending') : t('googleButton')}</span>
       </Button>
 
       {errorMessage ? (
