@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import type { GroupScoreSummary } from '@/lib/domain/group-score';
-import { formatReviewDatePtBr, type ReviewQuickTag } from '@/lib/domain/review';
+import { formatReviewDatePtBr, type ReviewQuickTag, formatReviewTag } from '@/lib/domain/review';
 import {
   computeRevealStagger,
   computeRevealTotalDurationMs,
@@ -531,7 +531,7 @@ export function RoundReveal({
                           key={tag}
                           className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
                         >
-                          {tag}
+                          {formatReviewTag(tag, locale)}
                         </li>
                       ))}
                     </ul>

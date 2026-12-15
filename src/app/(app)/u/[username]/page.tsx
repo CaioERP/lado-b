@@ -24,7 +24,7 @@ import {
   formatConfidenceLabel,
   formatMeanAbsDiff,
 } from '@/lib/domain/match';
-import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
 import { ogLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -221,7 +221,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
               key={tag}
               className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
             >
-              {tag}
+              {formatReviewTag(tag, locale)}
             </span>
           ))}
         </div>

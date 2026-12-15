@@ -21,7 +21,7 @@ import { getGroupPolemica, getGroupReviewsSocial } from '@/lib/data/social';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import type { MatchConfidence } from '@/lib/domain/match';
 import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
-import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import {
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
@@ -713,7 +713,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                               key={tag}
                               className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
                             >
-                              {tag}
+                              {formatReviewTag(tag, locale)}
                             </li>
                           ))}
                         </ul>

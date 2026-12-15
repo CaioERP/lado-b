@@ -18,7 +18,11 @@ import {
   parseHomeFeedTab,
   type HomeFeedTab,
 } from '@/lib/domain/match';
-import { formatReviewDatePtBr, ONBOARDING_TARGET_REVIEWS } from '@/lib/domain/review';
+import {
+  formatReviewDatePtBr,
+  ONBOARDING_TARGET_REVIEWS,
+  formatReviewTag,
+} from '@/lib/domain/review';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -371,7 +375,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                               key={tag}
                               className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
                             >
-                              {tag}
+                              {formatReviewTag(tag, locale)}
                             </li>
                           ))}
                         </ul>
@@ -514,7 +518,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                                       key={tag}
                                       className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
                                     >
-                                      {tag}
+                                      {formatReviewTag(tag, locale)}
                                     </li>
                                   ))}
                                 </ul>

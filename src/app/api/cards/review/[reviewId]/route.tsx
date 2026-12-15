@@ -11,6 +11,7 @@ import {
 } from '@/lib/domain/retention';
 import { formatScore } from '@/lib/domain/score';
 import { getTranslator } from '@/lib/i18n/messages';
+import { formatReviewTag } from '@/lib/domain/review';
 import { getLocale } from '@/lib/i18n/server';
 import { getSiteUrl } from '@/lib/seo/site-url';
 import { createClient } from '@/lib/supabase/server';
@@ -275,7 +276,7 @@ export async function GET(
                       color: CARD_COLORS.encarte,
                     }}
                   >
-                    {tag}
+                    {formatReviewTag(tag, locale)}
                   </span>
                 ))}
               </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { buildShareTextWithLink, resolveShareAppUrl } from '@/lib/domain/share';
 import { useTranslations } from '@/lib/i18n/client';

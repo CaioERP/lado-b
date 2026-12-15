@@ -334,7 +334,14 @@ test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)'
       const suggestionsRegion = page.getByRole('region', { name: 'Sugestões de discos' });
       const midCard = list.locator(`li[data-deezer-album-id="${midAlbum.deezer_id}"]`);
       await expect(midCard).toBeVisible();
+      // The notice is optimistic: wait for the server action's POST before reloading, or the
+      // reload can cancel the save.
+      const feedbackSaved = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && response.url().includes('/descobrir'),
+      );
       await midCard.getByRole('button', { name: /Já conheço/i }).click();
+      await feedbackSaved;
       await expect(midCard).toHaveCount(0);
       await expect(suggestionsRegion.getByRole('status')).toContainText(
         'marcado como já conhecido',
