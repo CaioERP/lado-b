@@ -7,10 +7,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
-import type {
-  GroupRetrospectiveData,
-  PersonalRetrospectiveData,
-} from '@/lib/data/retention';
+import { TranslationsProvider } from '@/lib/i18n/provider';
+import type { GroupRetrospectiveData, PersonalRetrospectiveData } from '@/lib/data/retention';
 import {
   buildCardDownloadFilename,
   formatRetroPeriodLabel,
@@ -358,7 +356,9 @@ export function RetrospectiveView(props: RetrospectiveViewProps) {
               <h2 id="retro-polemica-heading" className="text-sub font-semibold text-papel">
                 Polêmica do período
               </h2>
-              <PolemicaBlock polemica={data.polemica} groupId={props.groupId} variant="group" />
+              <TranslationsProvider namespaces={['social']}>
+                <PolemicaBlock polemica={data.polemica} groupId={props.groupId} variant="group" />
+              </TranslationsProvider>
             </section>
           ) : null}
 

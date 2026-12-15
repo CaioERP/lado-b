@@ -78,6 +78,7 @@ const groups = {
   roundsEmptyManagerHint: ' Start rounds in settings to begin the blind rotation.',
   roundsEmptyMemberHint: ' A group admin can start rounds at any time.',
   configureRoundsCta: 'Configure rounds',
+  roundsSectionAria: 'Group rounds',
   roundsHistoryAria: 'Rounds history',
   albumNotPickedYet: 'Album not picked yet',
   pickerTurnShort: '{name}’s turn',

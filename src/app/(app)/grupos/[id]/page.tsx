@@ -555,7 +555,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
             openRoundNumber={openRoundNumber}
           />
         ) : activeTab === 'rodadas' ? (
-          <section aria-label={t('featuredRoundAria')} className="space-y-4">
+          <section aria-label={t('roundsSectionAria')} className="space-y-4">
             {roundsOverview.rounds.length === 0 ? (
               <div className="space-y-4 py-6">
                 <p className="max-w-[54ch] text-body text-encarte">

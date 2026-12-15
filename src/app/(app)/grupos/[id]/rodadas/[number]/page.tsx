@@ -218,8 +218,8 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
       : null;
 
   const clientNamespaces = canSeeScores
-    ? (['rounds', 'reveal', 'social'] as const)
-    : (['rounds'] as const);
+    ? (['rounds', 'reveal', 'social', 'review'] as const)
+    : (['rounds', 'review'] as const);
 
   return (
     <TranslationsProvider namespaces={clientNamespaces}>

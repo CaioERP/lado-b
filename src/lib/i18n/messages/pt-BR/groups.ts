@@ -77,6 +77,7 @@ const groups = {
   roundsEmptyManagerHint: ' Inicie as rodadas nas configurações para começar o rodízio às cegas.',
   roundsEmptyMemberHint: ' Quem administra o grupo pode iniciar as rodadas a qualquer momento.',
   configureRoundsCta: 'Configurar rodadas',
+  roundsSectionAria: 'Rodadas do grupo',
   roundsHistoryAria: 'Histórico de rodadas',
   albumNotPickedYet: 'Disco ainda não escolhido',
   pickerTurnShort: 'Vez de {name}',

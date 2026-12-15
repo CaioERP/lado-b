@@ -42,7 +42,8 @@ test.describe('M8f Phase C — Groups, rounds reveal, social, and notifications 
       await page.goto(domingoHref!);
       await expect(page.getByRole('link', { name: 'Back to groups' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Add album' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Recap' })).toBeVisible();
+      // The sidebar nav also has a 'Recap' link; target the group header one.
+      await expect(page.locator('main').getByRole('link', { name: 'Recap' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Manage' })).toBeVisible();
 
       const tabsNav = page.getByRole('navigation', { name: 'Group sections' });
