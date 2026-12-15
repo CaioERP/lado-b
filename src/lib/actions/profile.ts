@@ -16,7 +16,7 @@ import {
   type TopAlbumsMode,
 } from '@/lib/domain/top-albums';
 import { buildTourRedirectPath } from '@/lib/domain/tour';
-import { validateUsername } from '@/lib/domain/username';
+import { isEmailDerivedDisplayName, validateUsername } from '@/lib/domain/username';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 
@@ -102,7 +102,7 @@ export async function completeOnboardingAction(
 
   const { data: existingProfile } = await supabase
     .from('profiles')
-    .select('username')
+    .select('username, display_name')
     .eq('id', user.id)
     .maybeSingle();
 
@@ -110,9 +110,17 @@ export async function completeOnboardingAction(
     redirect(nextPath);
   }
 
+  // E-mail signups get the e-mail's local part as their name; show the chosen @ instead.
+  const onboardingUpdate: { username: string; display_name?: string } = {
+    username: validation.value,
+  };
+  if (isEmailDerivedDisplayName(existingProfile?.display_name, user.email)) {
+    onboardingUpdate.display_name = validation.value;
+  }
+
   const { error: updateError } = await supabase
     .from('profiles')
-    .update({ username: validation.value })
+    .update(onboardingUpdate)
     .eq('id', user.id);
 
   if (updateError) {

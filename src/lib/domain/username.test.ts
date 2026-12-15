@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isEmailDerivedDisplayName,
   isReservedUsername,
   normalizeUsername,
   RESERVED_USERNAMES,
@@ -117,5 +118,29 @@ describe('username helpers', () => {
       expect(validateUsername(suggestion).ok).toBe(true);
       expect(isReservedUsername(suggestion)).toBe(false);
     });
+  });
+});
+
+describe('isEmailDerivedDisplayName', () => {
+  it('is true for the e-mail local part the signup trigger uses', () => {
+    expect(isEmailDerivedDisplayName('caio.teste', 'caio.teste@example.com')).toBe(true);
+    expect(isEmailDerivedDisplayName('  caio.teste ', 'caio.teste@example.com')).toBe(true);
+  });
+
+  it('is true for empty names and the generic fallback', () => {
+    expect(isEmailDerivedDisplayName(null, 'a@example.com')).toBe(true);
+    expect(isEmailDerivedDisplayName('   ', 'a@example.com')).toBe(true);
+    expect(isEmailDerivedDisplayName('Usuário', null)).toBe(true);
+  });
+
+  it('compares against the local part cut to 50 characters', () => {
+    const local = 'x'.repeat(60);
+    expect(isEmailDerivedDisplayName('x'.repeat(50), `${local}@example.com`)).toBe(true);
+  });
+
+  it('is false for names the person chose or got from Google', () => {
+    expect(isEmailDerivedDisplayName('Caio Pinheiro', 'caio@example.com')).toBe(false);
+    expect(isEmailDerivedDisplayName('Caio', 'caio.p@example.com')).toBe(false);
+    expect(isEmailDerivedDisplayName('caio', null)).toBe(false);
   });
 });
