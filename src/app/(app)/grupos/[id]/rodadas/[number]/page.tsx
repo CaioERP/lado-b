@@ -130,7 +130,13 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     : null;
   const closeConfirmationText = canCloseEarly
     ? formatCloseRoundEarlyConfirmation({
-        pendingMemberNames: pendingMembers.map((member) => member.displayName),
+        // The viewer reads "você" (listed first) instead of their own display name.
+        pendingMemberNames: [
+          ...pendingMembers.filter((member) => member.userId === session.user.id).map(() => 'você'),
+          ...pendingMembers
+            .filter((member) => member.userId !== session.user.id)
+            .map((member) => member.displayName),
+        ],
         nextPickerName: nextPicker?.displayName ?? null,
         isViewerNextPicker: nextPicker?.userId === session.user.id,
         roundsEnabled: group.roundsEnabled,

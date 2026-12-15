@@ -511,4 +511,68 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
       expect(finalA.rows[0]?.within_24h).toBe(true);
     });
   });
+  it('caps closes_at at pick time when every member already rated the picked album', async () => {
+    await withRollback(client, async (db) => {
+      const alice = await createThrowawayUser(db, 'pk_ali');
+      const bob = await createThrowawayUser(db, 'pk_bob');
+      const ratedAlbum = await createThrowawayAlbum(db, 'Disco Ja Avaliado');
+      const halfRatedAlbum = await createThrowawayAlbum(db, 'Disco Meio Avaliado');
+
+      const groupRes = await db.query<{ id: string }>(
+        `insert into public.groups (name, owner_id, rounds_enabled)
+         values ('Grupo Pick', $1, true) returning id`,
+        [alice],
+      );
+      const groupId = groupRes.rows[0]!.id;
+      await db.query(
+        `insert into public.group_members (group_id, user_id, role, rotation_order)
+         values ($1, $2, 'owner', 1), ($1, $3, 'member', 2)`,
+        [groupId, alice, bob],
+      );
+      await db.query(
+        `insert into public.reviews (user_id, album_id, score)
+         values ($1, $3, 8.0), ($2, $3, 6.5), ($1, $4, 7.0)`,
+        [alice, bob, ratedAlbum, halfRatedAlbum],
+      );
+
+      // Partially rated album: picking it keeps the full duration.
+      const r1 = await db.query<{ id: string }>(
+        `insert into public.rounds (group_id, number, picker_id, picker_rotation_order, picker_deadline)
+         values ($1, 1, $2, 1, now() + interval '1 day') returning id`,
+        [groupId, alice],
+      );
+      const half = await db.query<{ all_rated_at: string | null; full: boolean }>(
+        `update public.rounds
+         set album_id = $2, opens_at = now(), closes_at = now() + interval '7 days'
+         where id = $1
+         returning all_rated_at::text, (closes_at = now() + interval '7 days') as full`,
+        [r1.rows[0]!.id, halfRatedAlbum],
+      );
+      expect(half.rows[0]?.all_rated_at).toBeNull();
+      expect(half.rows[0]?.full).toBe(true);
+
+      // Close it so the next round can be created, then pick an album everyone already rated.
+      await db.query(
+        `update public.rounds set opens_at = now() - interval '2 days', closes_at = now() - interval '1 day' where id = $1`,
+        [r1.rows[0]!.id],
+      );
+      const r2 = await db.query<{ id: string }>(
+        `insert into public.rounds (group_id, number, picker_id, picker_rotation_order, picker_deadline)
+         values ($1, 2, $2, 2, now() + interval '1 day') returning id`,
+        [groupId, bob],
+      );
+      const full = await db.query<{ all_rated_at: string | null; capped: boolean; open: boolean }>(
+        `update public.rounds
+         set album_id = $2, opens_at = now(), closes_at = now() + interval '7 days'
+         where id = $1
+         returning all_rated_at::text,
+           (closes_at = now() + interval '24 hours') as capped,
+           (closes_at > opens_at) as open`,
+        [r2.rows[0]!.id, ratedAlbum],
+      );
+      expect(full.rows[0]?.all_rated_at).not.toBeNull();
+      expect(full.rows[0]?.capped).toBe(true);
+      expect(full.rows[0]?.open).toBe(true);
+    });
+  });
 });

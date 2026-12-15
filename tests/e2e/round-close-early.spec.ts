@@ -135,13 +135,13 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
       await expect(closeBtn).toBeVisible();
       await closeBtn.click();
 
-      // Confirmation dialog names the missing member (Nina) and next picker (Rafa).
+      // Confirmation dialog names the missing member (Nina, the viewer, reads "você") and next picker (Rafa).
       const confirmDialog = page.locator('dialog[open]');
       await expect(confirmDialog).toBeVisible();
       await expect(
         confirmDialog.getByRole('heading', { name: 'Encerrar rodada agora?' }),
       ).toBeVisible();
-      await expect(confirmDialog).toContainText('Falta 1 nota: Nina.');
+      await expect(confirmDialog).toContainText('Falta 1 nota: você.');
       await expect(confirmDialog).toContainText('a vez de escolher passa para Rafa');
 
       // Confirm "Encerrar e revelar" -> round closes, notes reveal, closed-early label appears.
