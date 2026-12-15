@@ -10,6 +10,7 @@ import {
 } from '@/lib/domain/match';
 import { CARD_HEIGHT, CARD_WIDTH, truncateCardText } from '@/lib/domain/retention';
 import { formatDecimal, formatScore } from '@/lib/domain/score';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -281,7 +282,7 @@ export async function GET(
           }}
         >
           <span>{`@${target.username}`}</span>
-          <span>ladob.app</span>
+          <span>{getSiteUrl().host}</span>
         </div>
       </div>
     ),

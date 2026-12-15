@@ -11,6 +11,7 @@ import {
   truncateCardText,
 } from '@/lib/domain/retention';
 import { formatAverageScore, formatScore } from '@/lib/domain/score';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -279,7 +280,7 @@ export async function GET(request: NextRequest) {
             }}
           >
             <span>Grupo no Lado B</span>
-            <span>ladob.app</span>
+            <span>{getSiteUrl().host}</span>
           </div>
         </div>
       ),
@@ -522,7 +523,7 @@ export async function GET(request: NextRequest) {
           }}
         >
           <span>{username ? `@${username}` : 'Lado B'}</span>
-          <span>ladob.app</span>
+          <span>{getSiteUrl().host}</span>
         </div>
       </div>
     ),

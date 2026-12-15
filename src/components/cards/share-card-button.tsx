@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { buildShareTextWithLink, resolveShareAppUrl } from '@/lib/domain/share';
 
 interface ShareCardButtonProps {
   cardUrl: string;
@@ -36,6 +37,11 @@ export function ShareCardButton({
         return;
       }
 
+      // Every shared card carries a link to the app so whoever receives it can join.
+      const textWithLink = buildShareTextWithLink(
+        shareText,
+        resolveShareAppUrl(process.env.NEXT_PUBLIC_SITE_URL, window.location.origin),
+      );
       const blob = await response.blob();
       const file = new File([blob], filename, { type: 'image/png' });
 
@@ -49,7 +55,7 @@ export function ShareCardButton({
           await navigator.share({
             files: [file],
             title: shareTitle,
-            text: shareText,
+            text: textWithLink,
           });
           setStatus('Imagem compartilhada');
           return;
@@ -69,7 +75,16 @@ export function ShareCardButton({
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      setStatus('Imagem baixada');
+      let linkCopied = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(textWithLink);
+          linkCopied = true;
+        }
+      } catch {
+        // Clipboard may be blocked; the download still worked.
+      }
+      setStatus(linkCopied ? 'Imagem baixada e texto com o link copiado' : 'Imagem baixada');
     } catch {
       setError('Não foi possível baixar a imagem agora. Tente novamente.');
     } finally {

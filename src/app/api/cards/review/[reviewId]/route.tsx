@@ -10,6 +10,7 @@ import {
   truncateCardText,
 } from '@/lib/domain/retention';
 import { formatScore } from '@/lib/domain/score';
+import { getSiteUrl } from '@/lib/seo/site-url';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -318,7 +319,7 @@ export async function GET(
             </div>
           </div>
 
-          <span style={{ fontSize: 22, color: CARD_COLORS.encarte }}>ladob.app</span>
+          <span style={{ fontSize: 22, color: CARD_COLORS.encarte }}>{getSiteUrl().host}</span>
         </div>
       </div>
     ),
