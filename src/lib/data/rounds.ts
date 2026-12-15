@@ -95,9 +95,16 @@ export interface RoundPageData {
     state: RoundState;
     album: RoundAlbumSummary | null;
     picker: RoundPickerSummary | null;
+    pickerRotationOrder: number | null;
     pickerDeadline: string;
     opensAt: string | null;
     closesAt: string | null;
+    allRatedAt: string | null;
+    closedEarlyById: string | null;
+    closedEarlyBy: {
+      id: string;
+      displayName: string;
+    } | null;
     createdAt: string;
   };
   /** Boolean-only participation for every member (never contains scores). */
@@ -221,7 +228,7 @@ export async function getGroupRoundsOverview(
   const { data: rows, error } = await supabase
     .from('rounds')
     .select(
-      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
     )
     .eq('group_id', groupId)
     .order('number', { ascending: false });
@@ -245,6 +252,7 @@ export async function getGroupRoundsOverview(
         pickerDeadline: row.picker_deadline,
         opensAt: row.opens_at,
         closesAt: row.closes_at,
+        closedEarlyBy: row.closed_early_by,
       },
       nowMs,
     );
@@ -389,7 +397,7 @@ export async function getRoundPageData(
   const roundRes = await supabase
     .from('rounds')
     .select(
-      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      'id, group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at, all_rated_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color), closed_early_by_profile:profiles!rounds_closed_early_by_fkey(id, display_name)',
     )
     .eq('group_id', groupId)
     .eq('number', roundNumber)
@@ -407,6 +415,7 @@ export async function getRoundPageData(
     pickerDeadline: row.picker_deadline,
     opensAt: row.opens_at,
     closesAt: row.closes_at,
+    closedEarlyBy: row.closed_early_by,
   });
 
   let progress: RoundProgressMember[];
@@ -536,9 +545,18 @@ export async function getRoundPageData(
             avatarColor: row.picker.avatar_color,
           }
         : null,
+      pickerRotationOrder: row.picker_rotation_order,
       pickerDeadline: row.picker_deadline,
       opensAt: row.opens_at,
       closesAt: row.closes_at,
+      allRatedAt: row.all_rated_at,
+      closedEarlyById: row.closed_early_by,
+      closedEarlyBy: row.closed_early_by_profile
+        ? {
+            id: row.closed_early_by_profile.id,
+            displayName: row.closed_early_by_profile.display_name,
+          }
+        : null,
       createdAt: row.created_at,
     },
     progress,
@@ -571,6 +589,7 @@ export async function getOpenRoundsForAlbum(
     .eq('album_id', albumId)
     .lte('opens_at', nowIso)
     .gt('closes_at', nowIso)
+    .is('closed_early_by', null)
     .order('closes_at', { ascending: true });
 
   if (error || !data) {
@@ -725,7 +744,7 @@ export const getViewerActiveRounds = cache(
     const { data: rows, error } = await supabase
       .from('rounds')
       .select(
-        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, group:groups!rounds_group_id_fkey(id, name, rounds_enabled), album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, group:groups!rounds_group_id_fkey(id, name, rounds_enabled), album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url)',
       )
       .or(`closes_at.gt.${nowIso},album_id.is.null`)
       .order('closes_at', { ascending: true, nullsFirst: true });
@@ -751,6 +770,7 @@ export const getViewerActiveRounds = cache(
           pickerDeadline: row.picker_deadline,
           opensAt: row.opens_at,
           closesAt: row.closes_at,
+          closedEarlyBy: row.closed_early_by,
         },
         nowMs,
       );

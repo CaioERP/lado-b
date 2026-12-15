@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canCloseRoundEarly,
   computeRevealStagger,
   computeRevealTotalDurationMs,
   deriveRoundState,
+  findNextPickerInRotation,
+  formatAllRatedCountdownLabel,
   formatBlindMemberStatus,
+  formatClosedEarlyByLabel,
+  formatCloseRoundEarlyConfirmation,
   formatMembersAlreadyRatedLabel,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
@@ -64,6 +69,12 @@ describe('round domain helpers', () => {
       expect(deriveRoundState(round, BASE_MS)).toBe('closed');
       expect(deriveRoundState(round, BASE_MS + 1000)).toBe('closed');
       expect(deriveRoundState(round, BASE_MS - 1000)).toBe('open');
+      expect(
+        deriveRoundState(
+          { ...round, closedEarlyBy: '00000000-0000-0000-0000-000000000099' },
+          BASE_MS - 1000,
+        ),
+      ).toBe('closed');
     });
 
     it('detects expired picker deadlines cleanly', () => {
@@ -235,6 +246,118 @@ describe('round domain helpers', () => {
       expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio', 'Duda'])).toBe(
         'Ana, Bruno e mais 2 já avaliaram',
       );
+    });
+  });
+
+  describe('round close early helpers', () => {
+    it('allows only picker or group managers to close an open round early', () => {
+      expect(
+        canCloseRoundEarly({ state: 'open', isViewerPicker: true, canManageGroup: false }),
+      ).toBe(true);
+      expect(
+        canCloseRoundEarly({ state: 'open', isViewerPicker: false, canManageGroup: true }),
+      ).toBe(true);
+      expect(
+        canCloseRoundEarly({ state: 'open', isViewerPicker: false, canManageGroup: false }),
+      ).toBe(false);
+      expect(
+        canCloseRoundEarly({ state: 'closed', isViewerPicker: true, canManageGroup: true }),
+      ).toBe(false);
+      expect(
+        canCloseRoundEarly({ state: 'awaiting_pick', isViewerPicker: true, canManageGroup: true }),
+      ).toBe(false);
+    });
+
+    it('finds the next picker in rotation order and wraps around to the first member', () => {
+      const members = [
+        { userId: 'u1', displayName: 'Nina', rotationOrder: 1 },
+        { userId: 'u2', displayName: 'Rafa', rotationOrder: 2 },
+        { userId: 'u3', displayName: 'Bia', rotationOrder: 3 },
+      ];
+
+      expect(findNextPickerInRotation(members, 'u1', 1)?.displayName).toBe('Rafa');
+      expect(findNextPickerInRotation(members, 'u3', 3)?.displayName).toBe('Nina');
+      expect(findNextPickerInRotation(members, 'u2', null)?.displayName).toBe('Bia');
+      expect(findNextPickerInRotation([], 'u1', 1)).toBeNull();
+    });
+
+    it('formats close-early confirmation for missing members and when everyone already rated', () => {
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: ['Léo'],
+          nextPickerName: 'Bia',
+        }),
+      ).toBe(
+        'Falta 1 nota: Léo. Ao encerrar, as notas são reveladas para todo mundo e a vez de escolher passa para Bia.',
+      );
+
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: ['Léo', 'Davi'],
+        }),
+      ).toBe(
+        'Faltam 2 notas: Léo e Davi. Ao encerrar, as notas são reveladas para todo mundo e a vez de escolher passa para o próximo do rodízio.',
+      );
+
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: ['Léo', 'Davi', 'Bia', 'Theo', 'Rafa'],
+          nextPickerName: 'Nina',
+          isViewerNextPicker: true,
+        }),
+      ).toBe(
+        'Faltam 5 notas: Léo, Davi, Bia e mais 2. Ao encerrar, as notas são reveladas para todo mundo e a vez de escolher passa para você.',
+      );
+
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: ['Léo', 'Davi'],
+          roundsEnabled: false,
+        }),
+      ).toBe('Faltam 2 notas: Léo e Davi. Ao encerrar, as notas são reveladas para todo mundo.');
+
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: [],
+        }),
+      ).toBe('Todo mundo já avaliou. Ao encerrar, as notas são reveladas agora.');
+
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: [],
+          nextPickerName: 'Rafa',
+        }),
+      ).toBe(
+        'Todo mundo já avaliou. Ao encerrar, as notas são reveladas agora e a vez de escolher passa para Rafa.',
+      );
+    });
+
+    it('formats the all-rated countdown notice for members and for users who can close early', () => {
+      expect(formatAllRatedCountdownLabel('2026-12-14T12:00:00.000Z', false, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em até 24 horas.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-14T12:00:00.000Z', true, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em até 24 horas — ou agora, se você encerrar.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-13T13:00:00.000Z', false, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em até 1 hora.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-13T12:45:00.000Z', false, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em até 45 min.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-13T12:00:20.000Z', true, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em menos de 1 min — ou agora, se você encerrar.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-13T11:00:00.000Z', false, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em breve.',
+      );
+    });
+
+    it('formats closed-early attribution for viewer, named user, and deleted profile', () => {
+      expect(formatClosedEarlyByLabel('Nina', false)).toBe('Encerrada antes do prazo por Nina');
+      expect(formatClosedEarlyByLabel('Nina', true)).toBe('Encerrada antes do prazo por você');
+      expect(formatClosedEarlyByLabel(null, false)).toBe('Encerrada antes do prazo');
+      expect(formatClosedEarlyByLabel('   ', false)).toBe('Encerrada antes do prazo');
     });
   });
 });

@@ -49,7 +49,7 @@ const ROUND_FLOW_STEPS = [
   },
   {
     title: 'A rodada fecha e as notas viram juntas',
-    body: 'Quando o prazo acaba, o disco vira para o lado B: as notas aparecem uma por uma e fecham com a nota do grupo.',
+    body: 'Quando todo mundo avalia (em até 24h), quem escolheu ou um admin encerra antes, ou o prazo acaba, o disco vira para o lado B: as notas aparecem uma por uma e fecham com a nota do grupo.',
   },
   {
     title: 'A conversa começa com o grupo',

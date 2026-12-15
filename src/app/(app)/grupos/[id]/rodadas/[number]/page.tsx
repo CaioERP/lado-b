@@ -14,7 +14,12 @@ import { canManageGroup } from '@/lib/domain/group';
 import { formatMissingForGroupScore, toGroupScoreSummary } from '@/lib/domain/group-score';
 import { formatStdDev } from '@/lib/domain/match';
 import {
+  canCloseRoundEarly,
+  findNextPickerInRotation,
+  formatAllRatedCountdownLabel,
   formatBlindMemberStatus,
+  formatClosedEarlyByLabel,
+  formatCloseRoundEarlyConfirmation,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
   formatRoundPickerLabel,
@@ -24,6 +29,7 @@ import {
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { CloseRoundEarlyButton } from './close-round-early-button';
 import { RoundRatingSheet } from './round-rating-sheet';
 import { RoundReveal } from './round-reveal';
 
@@ -114,6 +120,39 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
   const isViewerPicker = round.picker?.id === session.user.id;
+  const canCloseEarly = canCloseRoundEarly({
+    state: round.state,
+    isViewerPicker,
+    canManageGroup: canModerate,
+  });
+  const nextPicker = group.roundsEnabled
+    ? findNextPickerInRotation(progress, round.picker?.id ?? null, round.pickerRotationOrder)
+    : null;
+  const closeConfirmationText = canCloseEarly
+    ? formatCloseRoundEarlyConfirmation({
+        // The viewer reads "você" (listed first) instead of their own display name.
+        pendingMemberNames: [
+          ...pendingMembers.filter((member) => member.userId === session.user.id).map(() => 'você'),
+          ...pendingMembers
+            .filter((member) => member.userId !== session.user.id)
+            .map((member) => member.displayName),
+        ],
+        nextPickerName: nextPicker?.displayName ?? null,
+        isViewerNextPicker: nextPicker?.userId === session.user.id,
+        roundsEnabled: group.roundsEnabled,
+      })
+    : null;
+  const allRatedNotice =
+    round.state === 'open' && round.allRatedAt && round.closesAt
+      ? formatAllRatedCountdownLabel(round.closesAt, canCloseEarly)
+      : null;
+  const closedEarlyLabel =
+    round.state === 'closed' && round.closedEarlyById !== null
+      ? formatClosedEarlyByLabel(
+          round.closedEarlyBy?.displayName ?? null,
+          round.closedEarlyById === session.user.id,
+        )
+      : null;
   const groupScoreSummary = groupScore ? toGroupScoreSummary(groupScore) : null;
   const missingGroupScoreHint =
     groupScore && !groupScore.isComplete
@@ -174,6 +213,12 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
           {round.picker ? (
             <p data-testid="round-picker-label" className="text-caption text-encarte">
               {formatRoundPickerLabel(round.picker.displayName, isViewerPicker, round.state)}
+            </p>
+          ) : null}
+
+          {closedEarlyLabel ? (
+            <p data-testid="round-closed-early-label" className="text-caption text-encarte">
+              {closedEarlyLabel}
             </p>
           ) : null}
         </header>
@@ -254,9 +299,17 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                   <p className="max-w-[58ch] text-body text-encarte">
                     As notas ficam viradas até você publicar a sua ou a rodada fechar.
                   </p>
+                  {allRatedNotice ? (
+                    <p
+                      data-testid="round-all-rated-notice"
+                      className="max-w-[58ch] pt-1 text-caption font-medium text-papel"
+                    >
+                      {allRatedNotice}
+                    </p>
+                  ) : null}
                 </div>
 
-                <div>
+                <div className="flex flex-wrap items-center gap-2.5">
                   <RoundRatingSheet
                     groupId={group.id}
                     groupName={group.name}
@@ -265,6 +318,15 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                     albumTitle={round.album.title}
                     initialOpen={shouldOpenRatingSheet}
                   />
+                  {canCloseEarly && closeConfirmationText ? (
+                    <CloseRoundEarlyButton
+                      groupId={group.id}
+                      roundId={round.id}
+                      roundNumber={round.number}
+                      albumId={round.album.id}
+                      confirmationDescription={closeConfirmationText}
+                    />
+                  ) : null}
                 </div>
               </Surface>
 
@@ -333,6 +395,38 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
           ) : (
             /* State 3: Revealed (open + viewer rated, OR closed) */
             <div className="space-y-8">
+              {round.state === 'open' &&
+              (allRatedNotice || (canCloseEarly && closeConfirmationText)) ? (
+                <Surface as="section" aria-label="Encerrar rodada" className="space-y-3">
+                  {allRatedNotice ? (
+                    <p
+                      data-testid="round-all-rated-notice"
+                      className="max-w-[58ch] text-body text-papel"
+                    >
+                      {allRatedNotice}
+                    </p>
+                  ) : (
+                    <p className="max-w-[58ch] text-caption text-encarte">
+                      {pendingMembers.length === 0
+                        ? 'Todo mundo já avaliou. Você pode encerrar a rodada agora para abrir a próxima.'
+                        : 'Rodada aberta. Você pode encerrar antes do prazo para revelar as notas para todo mundo.'}
+                    </p>
+                  )}
+
+                  {canCloseEarly && closeConfirmationText ? (
+                    <div>
+                      <CloseRoundEarlyButton
+                        groupId={group.id}
+                        roundId={round.id}
+                        roundNumber={round.number}
+                        albumId={round.album.id}
+                        confirmationDescription={closeConfirmationText}
+                      />
+                    </div>
+                  ) : null}
+                </Surface>
+              ) : null}
+
               {comparison && comparison.ratings.length > 0 ? (
                 <RoundReveal
                   roundId={round.id}

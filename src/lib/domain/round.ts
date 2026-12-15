@@ -5,6 +5,7 @@ export interface RoundTimestamps {
   pickerDeadline: string;
   opensAt: string | null;
   closesAt: string | null;
+  closedEarlyBy?: string | null;
 }
 
 export const REVEAL_CARD_DURATION_MS = 400;
@@ -16,12 +17,16 @@ export const POLEMICA_STDDEV_THRESHOLD = 1.8;
 /**
  * Derives the current state of a round from its timestamps and album pick.
  * - awaiting_pick: albumId is null (whether or not pickerDeadline has elapsed before advance)
- * - open: albumId is set and now < closesAt
- * - closed: albumId is set and now >= closesAt
+ * - open: albumId is set, not closed early, and now < closesAt
+ * - closed: albumId is set and (closedEarlyBy is set OR now >= closesAt)
  */
 export function deriveRoundState(round: RoundTimestamps, nowMs: number = Date.now()): RoundState {
   if (!round.albumId || !round.opensAt || !round.closesAt) {
     return 'awaiting_pick';
+  }
+
+  if (round.closedEarlyBy) {
+    return 'closed';
   }
 
   const closesMs = Date.parse(round.closesAt);
@@ -259,4 +264,142 @@ export function resolveRoundScoreTone(options: {
     return 'conflict';
   }
   return options.isViewer ? 'mine' : 'other';
+}
+
+/**
+ * Only the round picker or a group owner/admin can manually close an open round early.
+ */
+export function canCloseRoundEarly(options: {
+  state: RoundState;
+  isViewerPicker: boolean;
+  canManageGroup: boolean;
+}): boolean {
+  return options.state === 'open' && (options.isViewerPicker || options.canManageGroup);
+}
+
+/**
+ * Mirrors `_advance_group_rounds_locked` rotation selection to predict the next picker
+ * once the current round closes (members must already be sorted by rotation_order asc).
+ */
+export function findNextPickerInRotation<
+  T extends { userId: string; displayName: string; rotationOrder: number },
+>(
+  membersInRotationOrder: readonly T[],
+  currentPickerId: string | null,
+  currentPickerRotationOrder: number | null,
+): T | null {
+  if (membersInRotationOrder.length === 0) {
+    return null;
+  }
+
+  const lastOrder =
+    currentPickerRotationOrder ??
+    membersInRotationOrder.find((member) => member.userId === currentPickerId)?.rotationOrder ??
+    0;
+
+  return (
+    membersInRotationOrder.find((member) => member.rotationOrder > lastOrder) ??
+    membersInRotationOrder[0] ??
+    null
+  );
+}
+
+function formatNameListPtBr(names: readonly string[]): string {
+  if (names.length === 0) {
+    return '';
+  }
+  if (names.length === 1) {
+    return names[0]!;
+  }
+  if (names.length <= 4) {
+    return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+  }
+  return `${names.slice(0, 3).join(', ')} e mais ${names.length - 3}`;
+}
+
+/**
+ * Builds the pt-BR confirmation description shown before closing an open round early.
+ */
+export function formatCloseRoundEarlyConfirmation(options: {
+  pendingMemberNames: readonly string[];
+  nextPickerName?: string | null;
+  isViewerNextPicker?: boolean;
+  roundsEnabled?: boolean;
+}): string {
+  const cleanPending = options.pendingMemberNames
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+  const roundsEnabled = options.roundsEnabled ?? true;
+  const cleanNextPicker = options.nextPickerName?.trim() || null;
+
+  if (cleanPending.length === 0) {
+    const nextTurnClause =
+      roundsEnabled && (options.isViewerNextPicker || cleanNextPicker)
+        ? options.isViewerNextPicker
+          ? ' e a vez de escolher passa para você'
+          : ` e a vez de escolher passa para ${cleanNextPicker}`
+        : '';
+    return `Todo mundo já avaliou. Ao encerrar, as notas são reveladas agora${nextTurnClause}.`;
+  }
+
+  const missingPrefix =
+    cleanPending.length === 1
+      ? `Falta 1 nota: ${formatNameListPtBr(cleanPending)}.`
+      : `Faltam ${cleanPending.length} notas: ${formatNameListPtBr(cleanPending)}.`;
+
+  const nextTurnClause = roundsEnabled
+    ? options.isViewerNextPicker
+      ? ' e a vez de escolher passa para você'
+      : cleanNextPicker
+        ? ` e a vez de escolher passa para ${cleanNextPicker}`
+        : ' e a vez de escolher passa para o próximo do rodízio'
+    : '';
+
+  return `${missingPrefix} Ao encerrar, as notas são reveladas para todo mundo${nextTurnClause}.`;
+}
+
+/**
+ * Builds the pt-BR countdown notice shown on an open round once every member has rated
+ * (`all_rated_at` is set), capping the reveal to at most 24h from the last rating.
+ */
+export function formatAllRatedCountdownLabel(
+  closesAtIso: string,
+  canCloseEarly: boolean,
+  nowMs: number = Date.now(),
+): string {
+  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs);
+  const earlySuffix = canCloseEarly ? ' — ou agora, se você encerrar' : '';
+
+  if (timeLeft === 'agora' || timeLeft === 'indisponível') {
+    return `Todo mundo avaliou. As notas serão reveladas em breve${earlySuffix}.`;
+  }
+
+  if (timeLeft === 'menos de 1 min') {
+    return `Todo mundo avaliou. As notas serão reveladas em menos de 1 min${earlySuffix}.`;
+  }
+
+  const expandedTimeLeft = timeLeft.endsWith(' h')
+    ? timeLeft === '1 h'
+      ? '1 hora'
+      : `${timeLeft.slice(0, -2)} horas`
+    : timeLeft;
+
+  return `Todo mundo avaliou. As notas serão reveladas em até ${expandedTimeLeft}${earlySuffix}.`;
+}
+
+/**
+ * Builds the subtle attribution line shown on a closed round that was manually closed early.
+ */
+export function formatClosedEarlyByLabel(
+  closedEarlyByDisplayName: string | null,
+  isClosedByViewer: boolean,
+): string {
+  if (isClosedByViewer) {
+    return 'Encerrada antes do prazo por você';
+  }
+  const cleanName = closedEarlyByDisplayName?.trim();
+  if (cleanName) {
+    return `Encerrada antes do prazo por ${cleanName}`;
+  }
+  return 'Encerrada antes do prazo';
 }
