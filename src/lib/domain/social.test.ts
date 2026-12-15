@@ -5,6 +5,7 @@ import {
   formatPolemicaSpread,
   getNotificationTimeGroup,
   getReactionDefinition,
+  getReactionLabel,
   groupNotificationsByTime,
   isValidNotificationKind,
   isValidReactionKind,
@@ -268,5 +269,22 @@ describe('notification time grouping (Hoje / Esta semana / Antes)', () => {
     expect(sections.map((s) => s.label)).toEqual(['Hoje', 'Antes']);
     expect(sections[0]?.items.map((i) => i.id)).toEqual(['1']);
     expect(sections[1]?.items.map((i) => i.id)).toEqual(['2']);
+
+    const enSections = groupNotificationsByTime(items, now, 'en');
+    expect(enSections.map((s) => s.label)).toEqual(['Today', 'Earlier']);
+  });
+
+  it('formats reactions, comments, and polêmica spread in English', () => {
+    expect(getReactionLabel('fogo', 'en')).toBe('Fire');
+    expect(getReactionLabel('coracao', 'en')).toBe('Love');
+    expect(getReactionLabel('concordo', 'en')).toBe('Agree');
+    expect(validateCommentBody('', 'en')).toEqual({
+      ok: false,
+      error: 'Write a comment before sending.',
+    });
+    expect(formatCommentCountLabel(0, 'en')).toBe('Comment');
+    expect(formatCommentCountLabel(1, 'en')).toBe('1 comment');
+    expect(formatCommentCountLabel(3, 'en')).toBe('3 comments');
+    expect(formatPolemicaSpread(3.5, 9.5, 'en')).toBe('scores range from 3.5 to 9.5');
   });
 });

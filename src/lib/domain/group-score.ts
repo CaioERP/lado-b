@@ -190,11 +190,12 @@ export function formatGroupScoreAriaLabel(score: number, locale: Locale = DEFAUL
 }
 
 /**
- * Optional concise pt-BR hint when a group is missing ratings to unlock "Nota do grupo".
+ * Optional concise localized hint when a group is missing ratings to unlock "Nota do grupo" / "Group score".
  */
 export function formatMissingForGroupScore(
   missingCount: number,
   memberCount: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): string | null {
   const safeMissing = Math.max(0, Math.trunc(missingCount));
   const safeMembers = Math.max(0, Math.trunc(memberCount));
@@ -203,7 +204,6 @@ export function formatMissingForGroupScore(
     return null;
   }
 
-  return safeMissing === 1
-    ? 'Falta 1 membro para a nota do grupo'
-    : `Faltam ${safeMissing} membros para a nota do grupo`;
+  const t = getTranslator(locale, 'social');
+  return t('missingForGroupScore', { count: safeMissing });
 }

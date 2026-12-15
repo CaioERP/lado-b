@@ -17,6 +17,7 @@ import {
   ROUND_DURATION_MIN_DAYS,
   validateGroupSettings,
 } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface RoundsSettingsSectionProps {
   groupId: string;
@@ -40,6 +41,9 @@ export function RoundsSettingsSection({
   rotationMembers,
 }: RoundsSettingsSectionProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('groups');
+  const tCommon = useTranslations('common');
   const [roundsEnabled, setRoundsEnabled] = useState(initialRoundsEnabled);
   const [roundDurationDays, setRoundDurationDays] = useState(initialRoundDurationDays);
   const [pickerTimeoutHours, setPickerTimeoutHours] = useState(initialPickerTimeoutHours);
@@ -65,7 +69,7 @@ export function RoundsSettingsSection({
       }
 
       setRoundsEnabled(true);
-      setToggleNotice('Rodadas iniciadas');
+      setToggleNotice(t('roundsStartedNotice'));
       router.refresh();
     });
   }
@@ -84,11 +88,7 @@ export function RoundsSettingsSection({
 
       setStopSheetOpen(false);
       setRoundsEnabled(false);
-      setToggleNotice(
-        hasOpenRound
-          ? 'Rodadas pausadas. A rodada aberta termina no prazo normal.'
-          : 'Rodadas pausadas',
-      );
+      setToggleNotice(hasOpenRound ? t('roundsPausedWithOpenNotice') : t('roundsPausedNotice'));
       router.refresh();
     });
   }
@@ -98,11 +98,14 @@ export function RoundsSettingsSection({
     setConfigNotice(null);
     setConfigError(null);
 
-    const validation = validateGroupSettings({
-      name: groupName,
-      roundDurationDays,
-      pickerTimeoutHours,
-    });
+    const validation = validateGroupSettings(
+      {
+        name: groupName,
+        roundDurationDays,
+        pickerTimeoutHours,
+      },
+      locale,
+    );
 
     if (!validation.ok) {
       setConfigError(validation.error);
@@ -118,7 +121,7 @@ export function RoundsSettingsSection({
 
       setRoundDurationDays(result.data.roundDurationDays);
       setPickerTimeoutHours(result.data.pickerTimeoutHours);
-      setConfigNotice('Regras das rodadas salvas');
+      setConfigNotice(t('roundsConfigSavedNotice'));
       router.refresh();
     });
   }
@@ -131,33 +134,30 @@ export function RoundsSettingsSection({
     >
       <div className="space-y-1">
         <h2 id="group-rounds-heading" className="text-sub font-semibold text-papel">
-          Rodadas
+          {t('roundsSettingsHeading')}
         </h2>
-        <p className="max-w-[60ch] text-caption text-encarte">
-          Um membro escolhe o disco da vez e as notas ficam às cegas até cada pessoa avaliar ou o
-          prazo fechar.
-        </p>
+        <p className="max-w-[60ch] text-caption text-encarte">{t('roundsSettingsDesc')}</p>
       </div>
 
       <Surface padding="md" className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-body font-semibold text-papel">
-              {roundsEnabled ? 'Rodadas ativas' : 'Rodadas desativadas'}
+              {roundsEnabled ? t('roundsActiveTitle') : t('roundsInactiveTitle')}
             </p>
             <p className="max-w-[52ch] text-caption text-encarte">
               {roundsEnabled
-                ? 'Ao fechar uma rodada, a próxima abre automaticamente seguindo o rodízio.'
+                ? t('roundsActiveDesc')
                 : hasOpenRound && currentRoundNumber
-                  ? `A Rodada ${currentRoundNumber} segue aberta até o prazo, mas nenhuma nova rodada será criada.`
-                  : 'Inicie as rodadas para abrir a primeira escolha seguindo a ordem do rodízio.'}
+                  ? t('roundsInactiveWithOpenDesc', { number: currentRoundNumber })
+                  : t('roundsInactiveDefaultDesc')}
             </p>
             {currentRoundNumber ? (
               <Link
                 href={`/grupos/${groupId}/rodadas/${currentRoundNumber}`}
                 className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80"
               >
-                Abrir Rodada {currentRoundNumber}
+                {t('openRoundLink', { number: currentRoundNumber })}
               </Link>
             ) : null}
           </div>
@@ -170,7 +170,7 @@ export function RoundsSettingsSection({
               onClick={() => setStopSheetOpen(true)}
               className="shrink-0 text-atrito hover:text-atrito"
             >
-              Pausar rodadas
+              {t('pauseRoundsButton')}
             </Button>
           ) : (
             <Button
@@ -180,7 +180,7 @@ export function RoundsSettingsSection({
               onClick={handleStartRounds}
               className="shrink-0"
             >
-              Iniciar rodadas
+              {t('startRoundsButton')}
             </Button>
           )}
         </div>
@@ -208,7 +208,7 @@ export function RoundsSettingsSection({
                 htmlFor="round-duration-input"
                 className="block text-caption font-semibold text-papel"
               >
-                Duração da rodada (dias)
+                {t('roundDurationLabel')}
               </label>
               <input
                 id="round-duration-input"
@@ -225,7 +225,10 @@ export function RoundsSettingsSection({
                 className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha"
               />
               <p id="round-duration-hint" className="text-caption text-encarte">
-                De {ROUND_DURATION_MIN_DAYS} a {ROUND_DURATION_MAX_DAYS} dias (padrão: 7).
+                {t('roundDurationHint', {
+                  min: ROUND_DURATION_MIN_DAYS,
+                  max: ROUND_DURATION_MAX_DAYS,
+                })}
               </p>
             </div>
 
@@ -234,7 +237,7 @@ export function RoundsSettingsSection({
                 htmlFor="picker-timeout-input"
                 className="block text-caption font-semibold text-papel"
               >
-                Prazo para escolher o disco (horas)
+                {t('pickerTimeoutLabel')}
               </label>
               <input
                 id="picker-timeout-input"
@@ -251,7 +254,10 @@ export function RoundsSettingsSection({
                 className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body tabular-nums text-papel focus:border-agulha"
               />
               <p id="picker-timeout-hint" className="text-caption text-encarte">
-                De {PICKER_TIMEOUT_MIN_HOURS} a {PICKER_TIMEOUT_MAX_HOURS} horas (padrão: 48).
+                {t('pickerTimeoutHint', {
+                  min: PICKER_TIMEOUT_MIN_HOURS,
+                  max: PICKER_TIMEOUT_MAX_HOURS,
+                })}
               </p>
             </div>
           </div>
@@ -269,15 +275,15 @@ export function RoundsSettingsSection({
           ) : null}
 
           <Button type="submit" variant="secondary" loading={isSavingConfig}>
-            Salvar regras das rodadas
+            {t('saveRoundsConfigButton')}
           </Button>
         </form>
       </Surface>
 
       <div className="space-y-2.5">
-        <h3 className="text-caption font-semibold text-encarte">Ordem do rodízio</h3>
+        <h3 className="text-caption font-semibold text-encarte">{t('rotationOrderHeading')}</h3>
         <ol
-          aria-label="Ordem do rodízio"
+          aria-label={t('rotationOrderHeading')}
           className="divide-y divide-linha border-t border-linha"
         >
           {rotationMembers.map((member, index) => (
@@ -308,11 +314,9 @@ export function RoundsSettingsSection({
             setStopSheetOpen(false);
           }
         }}
-        title="Pausar rodadas?"
+        title={t('pauseRoundsSheetTitle')}
         description={
-          hasOpenRound
-            ? 'Nenhuma nova rodada será criada. A rodada aberta continua valendo até o prazo normal.'
-            : 'Nenhuma nova rodada será criada. Se houver uma escolha em aberto sem disco, ela será encerrada.'
+          hasOpenRound ? t('pauseRoundsSheetWithOpenDesc') : t('pauseRoundsSheetDefaultDesc')
         }
       >
         <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
@@ -322,7 +326,7 @@ export function RoundsSettingsSection({
             disabled={isToggling}
             onClick={() => setStopSheetOpen(false)}
           >
-            Cancelar
+            {tCommon('cancel')}
           </Button>
           <Button
             type="button"
@@ -330,7 +334,7 @@ export function RoundsSettingsSection({
             loading={isToggling}
             onClick={handleConfirmStopRounds}
           >
-            Pausar rodadas
+            {t('pauseRoundsButton')}
           </Button>
         </div>
       </Sheet>

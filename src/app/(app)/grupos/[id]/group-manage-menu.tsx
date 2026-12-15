@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface GroupManageMenuProps {
   groupId: string;
 }
 
 export function GroupManageMenu({ groupId }: GroupManageMenuProps) {
+  const t = useTranslations('groups');
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -49,7 +51,7 @@ export function GroupManageMenu({ groupId }: GroupManageMenuProps) {
         onClick={() => setOpen((prev) => !prev)}
         className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
       >
-        <span>Gerenciar</span>
+        <span>{t('manageButton')}</span>
         <span
           aria-hidden="true"
           className={[
@@ -66,14 +68,14 @@ export function GroupManageMenu({ groupId }: GroupManageMenuProps) {
           id={menuId}
           className="absolute right-0 z-20 mt-2 min-w-44 rounded-control border border-borda-controle bg-capa p-1.5 sm:left-0 sm:right-auto"
         >
-          <ul aria-label="Gerenciar grupo" className="space-y-0.5">
+          <ul aria-label={t('manageMenuAria')} className="space-y-0.5">
             <li>
               <Link
                 href={`/grupos/${groupId}/configuracoes#convites`}
                 onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center rounded-[8px] px-3 text-body font-semibold text-papel transition-colors hover:bg-linha"
               >
-                Convidar
+                {t('manageInvite')}
               </Link>
             </li>
             <li>
@@ -82,7 +84,7 @@ export function GroupManageMenu({ groupId }: GroupManageMenuProps) {
                 onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center rounded-[8px] px-3 text-body font-semibold text-papel transition-colors hover:bg-linha"
               >
-                Configurações
+                {t('manageSettings')}
               </Link>
             </li>
           </ul>

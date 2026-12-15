@@ -42,14 +42,15 @@ export function parseGroupRole(raw: string | null | undefined): GroupRole {
   return 'member';
 }
 
-export function getRoleLabel(role: GroupRole): string {
+export function getRoleLabel(role: GroupRole, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'groups');
   switch (role) {
     case 'owner':
-      return 'Dono';
+      return t('roleOwner');
     case 'admin':
-      return 'Admin';
+      return t('roleAdmin');
     case 'member':
-      return 'Membro';
+      return t('roleMember');
   }
 }
 
@@ -105,15 +106,19 @@ export function canRemoveGroupAlbum(
   return addedBy !== null && addedBy === viewerId;
 }
 
-export function validateGroupName(raw: string): ValidationResult<string> {
+export function validateGroupName(
+  raw: string,
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<string> {
+  const t = getTranslator(locale, 'groups');
   const trimmed = raw.trim().replace(/\s+/g, ' ');
   if (trimmed.length < GROUP_NAME_MIN_LENGTH) {
-    return { ok: false, error: 'Dê um nome para o grupo.' };
+    return { ok: false, error: t('errGroupNameEmpty') };
   }
   if (trimmed.length > GROUP_NAME_MAX_LENGTH) {
     return {
       ok: false,
-      error: `O nome do grupo pode ter no máximo ${GROUP_NAME_MAX_LENGTH} caracteres.`,
+      error: t('errGroupNameMax', { max: GROUP_NAME_MAX_LENGTH }),
     };
   }
   return { ok: true, value: trimmed };
@@ -121,15 +126,17 @@ export function validateGroupName(raw: string): ValidationResult<string> {
 
 export function validateGroupAlbumNote(
   raw: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
 ): ValidationResult<string | null> {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) {
     return { ok: true, value: null };
   }
   if (trimmed.length > GROUP_ALBUM_NOTE_MAX_LENGTH) {
+    const t = getTranslator(locale, 'groups');
     return {
       ok: false,
-      error: `A nota pode ter no máximo ${GROUP_ALBUM_NOTE_MAX_LENGTH} caracteres.`,
+      error: t('errAlbumNoteMax', { max: GROUP_ALBUM_NOTE_MAX_LENGTH }),
     };
   }
   return { ok: true, value: trimmed };
@@ -143,8 +150,10 @@ export interface GroupSettingsInput {
 
 export function validateGroupSettings(
   input: GroupSettingsInput,
+  locale: Locale = DEFAULT_LOCALE,
 ): ValidationResult<GroupSettingsInput> {
-  const nameResult = validateGroupName(input.name);
+  const t = getTranslator(locale, 'groups');
+  const nameResult = validateGroupName(input.name, locale);
   if (!nameResult.ok) {
     return nameResult;
   }
@@ -158,7 +167,10 @@ export function validateGroupSettings(
   ) {
     return {
       ok: false,
-      error: `A duração da rodada deve ficar entre ${ROUND_DURATION_MIN_DAYS} e ${ROUND_DURATION_MAX_DAYS} dias.`,
+      error: t('errRoundDurationRange', {
+        min: ROUND_DURATION_MIN_DAYS,
+        max: ROUND_DURATION_MAX_DAYS,
+      }),
     };
   }
 
@@ -171,7 +183,10 @@ export function validateGroupSettings(
   ) {
     return {
       ok: false,
-      error: `O prazo para escolher o disco deve ficar entre ${PICKER_TIMEOUT_MIN_HOURS} e ${PICKER_TIMEOUT_MAX_HOURS} horas.`,
+      error: t('errPickerTimeoutRange', {
+        min: PICKER_TIMEOUT_MIN_HOURS,
+        max: PICKER_TIMEOUT_MAX_HOURS,
+      }),
     };
   }
 
@@ -192,9 +207,11 @@ export interface InviteConfigInput {
 
 export function validateInviteConfig(
   input: InviteConfigInput,
+  locale: Locale = DEFAULT_LOCALE,
 ): ValidationResult<{ expiryDays: InviteExpiryDays; maxUses: number }> {
+  const t = getTranslator(locale, 'groups');
   if (!(INVITE_EXPIRY_DAYS_OPTIONS as readonly number[]).includes(input.expiryDays)) {
-    return { ok: false, error: 'Escolha uma validade de 1, 7 ou 30 dias.' };
+    return { ok: false, error: t('errInviteExpiryInvalid') };
   }
 
   const maxUses = Math.trunc(input.maxUses);
@@ -206,7 +223,10 @@ export function validateInviteConfig(
   ) {
     return {
       ok: false,
-      error: `O limite de usos deve ficar entre ${INVITE_MAX_USES_MIN} e ${INVITE_MAX_USES_MAX}.`,
+      error: t('errInviteMaxUsesRange', {
+        min: INVITE_MAX_USES_MIN,
+        max: INVITE_MAX_USES_MAX,
+      }),
     };
   }
 
@@ -267,33 +287,43 @@ export function getInviteErrorDescription(
   }
 }
 
-export function formatInviteExpiry(expiresAtIso: string, nowMs: number = Date.now()): string {
+export function formatInviteExpiry(
+  expiresAtIso: string,
+  nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'groups');
   const expiresMs = Date.parse(expiresAtIso);
   if (!Number.isFinite(expiresMs)) {
-    return 'Validade indisponível';
+    return t('inviteExpiryUnavailable');
   }
 
   const diffMs = expiresMs - nowMs;
   if (diffMs <= 0) {
-    return 'Expirado';
+    return t('inviteExpired');
   }
 
   const diffHours = Math.ceil(diffMs / 3_600_000);
   if (diffHours < 1) {
-    return 'Expira em menos de 1 hora';
+    return t('inviteExpiresUnderOneHour');
   }
   if (diffHours < 24) {
-    return diffHours === 1 ? 'Expira em 1 hora' : `Expira em ${diffHours} horas`;
+    return t('inviteExpiresHours', { count: diffHours });
   }
 
   const diffDays = Math.ceil(diffMs / 86_400_000);
-  return diffDays === 1 ? 'Expira em 1 dia' : `Expira em ${diffDays} dias`;
+  return t('inviteExpiresDays', { count: diffDays });
 }
 
-export function formatInviteUses(uses: number, maxUses: number): string {
+export function formatInviteUses(
+  uses: number,
+  maxUses: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'groups');
   const safeUses = Math.max(0, Math.trunc(uses));
   const safeMax = Math.max(1, Math.trunc(maxUses));
-  return `${safeUses} de ${safeMax} ${safeMax === 1 ? 'uso' : 'usos'}`;
+  return t('inviteUses', { count: safeMax, uses: safeUses });
 }
 
 export function formatMemberCount(count: number, locale: Locale = DEFAULT_LOCALE): string {
@@ -302,18 +332,24 @@ export function formatMemberCount(count: number, locale: Locale = DEFAULT_LOCALE
   return t('inviteMemberCount', { count: safe });
 }
 
-export function formatGroupAlbumCount(count: number): string {
+export function formatGroupAlbumCount(count: number, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'groups');
   const safe = Math.max(0, Math.trunc(count));
   if (safe === 0) {
-    return 'Nenhum disco ainda';
+    return t('albumCountZero');
   }
-  return safe === 1 ? '1 disco' : `${safe} discos`;
+  return t('albumCount', { count: safe });
 }
 
-export function formatRatedProgress(ratedCount: number, memberCount: number): string {
+export function formatRatedProgress(
+  ratedCount: number,
+  memberCount: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'groups');
   const safeRated = Math.max(0, Math.trunc(ratedCount));
   const safeMembers = Math.max(0, Math.trunc(memberCount));
-  return `${safeRated} de ${safeMembers} avaliaram`;
+  return t('ratedProgress', { rated: safeRated, members: safeMembers });
 }
 
 export function isInviteActive(

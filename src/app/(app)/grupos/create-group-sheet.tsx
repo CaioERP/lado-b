@@ -5,11 +5,8 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { createGroupAction } from '@/lib/actions/group';
-import {
-  GROUP_NAME_MAX_LENGTH,
-  USER_MAX_GROUPS,
-  validateGroupName,
-} from '@/lib/domain/group';
+import { GROUP_NAME_MAX_LENGTH, USER_MAX_GROUPS, validateGroupName } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface CreateGroupSheetProps {
   atLimit: boolean;
@@ -18,12 +15,15 @@ interface CreateGroupSheetProps {
 
 export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSheetProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('groups');
+  const tCommon = useTranslations('common');
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const validation = validateGroupName(name);
+  const validation = validateGroupName(name, locale);
   const showInlineError = name.trim().length > 0 && !validation.ok;
 
   function handleOpen() {
@@ -41,7 +41,7 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const check = validateGroupName(name);
+    const check = validateGroupName(name, locale);
     if (!check.ok) {
       setError(check.error);
       return;
@@ -65,19 +65,19 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
   return (
     <>
       <Button type="button" variant={variant} disabled={atLimit} onClick={handleOpen}>
-        Criar grupo
+        {t('createButton')}
       </Button>
 
       <Sheet
         open={open}
         onClose={handleClose}
-        title="Criar grupo"
-        description="Escolha um nome para o grupo. Depois você pode gerar um link de convite para os amigos."
+        title={t('createSheetTitle')}
+        description={t('createSheetDescription')}
       >
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <div className="space-y-2">
             <label htmlFor="new-group-name" className="block text-body font-semibold text-papel">
-              Nome do grupo
+              {t('groupNameLabel')}
             </label>
             <input
               id="new-group-name"
@@ -91,7 +91,7 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
                 }
               }}
               maxLength={GROUP_NAME_MAX_LENGTH}
-              placeholder="Ex.: Domingo de Disco"
+              placeholder={t('groupNamePlaceholder')}
               autoComplete="off"
               required
               aria-invalid={Boolean(error || showInlineError) || undefined}
@@ -106,7 +106,9 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
                 aria-live="polite"
                 className={showInlineError ? 'text-atrito' : 'text-encarte'}
               >
-                {showInlineError ? validation.error : 'Até 40 caracteres.'}
+                {showInlineError
+                  ? validation.error
+                  : t('groupNameHint', { max: GROUP_NAME_MAX_LENGTH })}
               </p>
               <span className="tabular-nums text-encarte">
                 {name.trim().length}/{GROUP_NAME_MAX_LENGTH}
@@ -121,14 +123,12 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
           ) : null}
 
           {atLimit ? (
-            <p className="text-caption text-atrito">
-              Você chegou ao limite de {USER_MAX_GROUPS} grupos.
-            </p>
+            <p className="text-caption text-atrito">{t('limitShort', { max: USER_MAX_GROUPS })}</p>
           ) : null}
 
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
             <Button type="button" variant="ghost" onClick={handleClose} disabled={isPending}>
-              Cancelar
+              {tCommon('cancel')}
             </Button>
             <Button
               type="submit"
@@ -136,7 +136,7 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
               loading={isPending}
               disabled={!validation.ok || atLimit}
             >
-              Criar grupo
+              {t('createButton')}
             </Button>
           </div>
         </form>

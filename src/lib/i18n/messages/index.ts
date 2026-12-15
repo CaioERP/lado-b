@@ -4,8 +4,10 @@ import enAlbum from './en/album';
 import enAuth from './en/auth';
 import enCommon from './en/common';
 import enDiscover from './en/discover';
+import enGroups from './en/groups';
 import enHome from './en/home';
 import enLanding from './en/landing';
+import enNotifications from './en/notifications';
 import enOnboarding from './en/onboarding';
 import enPrivacy from './en/privacy';
 import enProfileEdit from './en/profileEdit';
@@ -13,14 +15,19 @@ import enPush from './en/push';
 import enQueue from './en/queue';
 import enReview from './en/review';
 import enSearch from './en/search';
+import enReveal from './en/reveal';
+import enRounds from './en/rounds';
 import enShell from './en/shell';
+import enSocial from './en/social';
 import enTour from './en/tour';
 import ptAlbum from './pt-BR/album';
 import ptAuth from './pt-BR/auth';
 import ptCommon from './pt-BR/common';
 import ptDiscover from './pt-BR/discover';
+import ptGroups from './pt-BR/groups';
 import ptHome from './pt-BR/home';
 import ptLanding from './pt-BR/landing';
+import ptNotifications from './pt-BR/notifications';
 import ptOnboarding from './pt-BR/onboarding';
 import ptPrivacy from './pt-BR/privacy';
 import ptProfileEdit from './pt-BR/profileEdit';
@@ -28,7 +35,10 @@ import ptPush from './pt-BR/push';
 import ptQueue from './pt-BR/queue';
 import ptReview from './pt-BR/review';
 import ptSearch from './pt-BR/search';
+import ptReveal from './pt-BR/reveal';
+import ptRounds from './pt-BR/rounds';
 import ptShell from './pt-BR/shell';
+import ptSocial from './pt-BR/social';
 import ptTour from './pt-BR/tour';
 
 const ptBRMessages = {
@@ -47,6 +57,11 @@ const ptBRMessages = {
   search: ptSearch,
   queue: ptQueue,
   discover: ptDiscover,
+  groups: ptGroups,
+  rounds: ptRounds,
+  reveal: ptReveal,
+  social: ptSocial,
+  notifications: ptNotifications,
 } as const;
 
 export type Namespace = keyof typeof ptBRMessages;
@@ -73,6 +88,11 @@ const enMessages: AllMessages = {
   search: enSearch,
   queue: enQueue,
   discover: enDiscover,
+  groups: enGroups,
+  rounds: enRounds,
+  reveal: enReveal,
+  social: enSocial,
+  notifications: enNotifications,
 };
 
 export const MESSAGES_BY_LOCALE: Record<Locale, AllMessages> = {

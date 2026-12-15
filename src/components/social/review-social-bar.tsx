@@ -16,12 +16,14 @@ import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
   COMMENT_BODY_MAX_LENGTH,
   formatCommentCountLabel,
+  getReactionLabel,
   REACTIONS,
   type ReactionKind,
   type ReviewCommentItem,
   type ReviewReactionSummary,
   type ReviewSocialData,
 } from '@/lib/domain/social';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 export interface ReviewSocialBarProps {
   groupId: string;
@@ -73,6 +75,10 @@ export function ReviewSocialBar({
   roundNumber,
   className = '',
 }: ReviewSocialBarProps) {
+  const locale = useLocale();
+  const t = useTranslations('social');
+  const tCommon = useTranslations('common');
+
   const panelId = useId();
   const pickerId = useId();
   const composerId = useId();
@@ -171,7 +177,7 @@ export function ReviewSocialBar({
     event.preventDefault();
     const trimmed = composerBody.trim();
     if (!trimmed) {
-      setError('Escreva um comentário antes de enviar.');
+      setError(t('errCommentEmpty'));
       return;
     }
 
@@ -194,7 +200,7 @@ export function ReviewSocialBar({
 
       setComments((current) => [...current, result.data.comment]);
       setComposerBody('');
-      setNotice(result.notice ?? 'Comentário publicado');
+      setNotice(result.notice ?? t('commentPublishedNotice'));
     });
   }
 
@@ -208,7 +214,7 @@ export function ReviewSocialBar({
   function handleSaveEdit(commentId: string) {
     const trimmed = editingBody.trim();
     if (!trimmed) {
-      setError('Escreva um comentário antes de salvar.');
+      setError(t('errCommentEmptyOnSave'));
       return;
     }
 
@@ -238,7 +244,7 @@ export function ReviewSocialBar({
       );
       setEditingId(null);
       setEditingBody('');
-      setNotice(result.notice ?? 'Comentário atualizado');
+      setNotice(result.notice ?? t('commentUpdatedNotice'));
     });
   }
 
@@ -270,13 +276,13 @@ export function ReviewSocialBar({
         setEditingId(null);
         setEditingBody('');
       }
-      setNotice(result.notice ?? 'Comentário excluído');
+      setNotice(result.notice ?? t('commentDeletedNotice'));
     });
   }
 
   const reactionMap = new Map(reactions.map((item) => [item.kind, item]));
   const visibleReactions = REACTIONS.filter((def) => (reactionMap.get(def.kind)?.count ?? 0) > 0);
-  const commentsToggleLabel = formatCommentCountLabel(comments.length);
+  const commentsToggleLabel = formatCommentCountLabel(comments.length, locale);
 
   return (
     <div
@@ -287,7 +293,11 @@ export function ReviewSocialBar({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         {visibleReactions.length > 0 ? (
-          <div role="group" aria-label="Reações" className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label={t('reactionsGroupAria')}
+            className="flex flex-wrap items-center gap-1.5"
+          >
             {visibleReactions.map((def) => {
               const summary = reactionMap.get(def.kind)!;
               const active = summary.reactedByViewer;
@@ -309,7 +319,7 @@ export function ReviewSocialBar({
                   <span aria-hidden="true" className="text-[1rem] leading-none">
                     {def.emoji}
                   </span>
-                  <span className="sr-only">{def.label}</span>
+                  <span className="sr-only">{getReactionLabel(def.kind, locale)}</span>
                   <span className="tabular-nums">
                     <span className="sr-only"> (</span>
                     {summary.count}
@@ -335,7 +345,7 @@ export function ReviewSocialBar({
           ].join(' ')}
         >
           <ReactIcon />
-          <span>Reagir</span>
+          <span>{t('reactButton')}</span>
         </button>
 
         <button
@@ -343,7 +353,7 @@ export function ReviewSocialBar({
           data-testid="review-comments-toggle"
           aria-expanded={commentsOpen}
           aria-controls={panelId}
-          aria-label={comments.length === 0 ? 'Comentar na avaliação' : commentsToggleLabel}
+          aria-label={comments.length === 0 ? t('commentOnReviewAria') : commentsToggleLabel}
           onClick={() => setCommentsOpen((prev) => !prev)}
           className={[
             'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-caption transition-colors',
@@ -364,7 +374,7 @@ export function ReviewSocialBar({
           ref={pickerContainerRef}
           id={pickerId}
           role="group"
-          aria-label="Escolher reação"
+          aria-label={t('chooseReactionAria')}
           data-testid="reaction-picker"
           className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-pill border border-borda-controle bg-capa p-1"
         >
@@ -396,7 +406,7 @@ export function ReviewSocialBar({
                 <span aria-hidden="true" className="text-[1.0625rem] leading-none">
                   {def.emoji}
                 </span>
-                <span className="sr-only">{def.label}</span>
+                <span className="sr-only">{getReactionLabel(def.kind, locale)}</span>
               </button>
             );
           })}
@@ -422,11 +432,9 @@ export function ReviewSocialBar({
           className="space-y-4 border-l-2 border-linha pl-4 pt-1"
         >
           {comments.length === 0 ? (
-            <p className="text-caption text-encarte">
-              Nenhum comentário ainda neste grupo. Puxe o assunto abaixo.
-            </p>
+            <p className="text-caption text-encarte">{t('commentsEmpty')}</p>
           ) : (
-            <List aria-label="Comentários">
+            <List aria-label={t('commentsListAria')}>
               {comments.map((comment) => {
                 const isOwn = comment.author.id === viewerId;
                 const canDelete = isOwn || canModerate;
@@ -451,8 +459,8 @@ export function ReviewSocialBar({
                             {comment.author.displayName}
                           </p>
                           <p className="text-[0.75rem] text-encarte/80">
-                            {formatReviewDatePtBr(comment.createdAt)}
-                            {comment.editedAt ? ' (editado)' : ''}
+                            {formatReviewDatePtBr(comment.createdAt, undefined, locale)}
+                            {comment.editedAt ? t('editedSuffix') : ''}
                           </p>
                         </div>
                       </Link>
@@ -465,7 +473,7 @@ export function ReviewSocialBar({
                               onClick={() => startEdit(comment)}
                               className="inline-flex min-h-11 cursor-pointer items-center px-2 text-caption text-encarte transition-colors hover:text-papel"
                             >
-                              Editar
+                              {t('editCommentButton')}
                             </button>
                           ) : null}
                           {canDelete ? (
@@ -474,7 +482,7 @@ export function ReviewSocialBar({
                               onClick={() => setDeletingComment(comment)}
                               className="inline-flex min-h-11 cursor-pointer items-center px-2 text-caption text-atrito transition-colors hover:text-atrito/80"
                             >
-                              Excluir
+                              {t('deleteCommentButton')}
                             </button>
                           ) : null}
                         </div>
@@ -484,7 +492,7 @@ export function ReviewSocialBar({
                     {isEditing ? (
                       <div className="space-y-2.5 pl-9">
                         <label htmlFor={`edit-${comment.id}`} className="sr-only">
-                          Editar comentário
+                          {t('editCommentLabelSr')}
                         </label>
                         <textarea
                           id={`edit-${comment.id}`}
@@ -509,14 +517,14 @@ export function ReviewSocialBar({
                                 setEditingBody('');
                               }}
                             >
-                              Cancelar
+                              {tCommon('cancel')}
                             </Button>
                             <Button
                               variant="secondary"
                               loading={isMutatingComment}
                               onClick={() => handleSaveEdit(comment.id)}
                             >
-                              Salvar
+                              {t('saveButton')}
                             </Button>
                           </div>
                         </div>
@@ -534,7 +542,7 @@ export function ReviewSocialBar({
 
           <form onSubmit={handleSubmitComment} className="space-y-2.5">
             <label htmlFor={composerId} className="sr-only">
-              Escreva um comentário
+              {t('writeCommentLabelSr')}
             </label>
             <textarea
               id={composerId}
@@ -542,7 +550,7 @@ export function ReviewSocialBar({
               onChange={(e) => setComposerBody(e.target.value)}
               maxLength={COMMENT_BODY_MAX_LENGTH}
               rows={2}
-              placeholder="Escreva um comentário..."
+              placeholder={t('writeCommentPlaceholder')}
               aria-invalid={Boolean(error) || undefined}
               aria-describedby={error ? errorId : undefined}
               className="w-full rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte"
@@ -552,7 +560,7 @@ export function ReviewSocialBar({
                 {composerBody.length}/{COMMENT_BODY_MAX_LENGTH}
               </span>
               <Button type="submit" variant="secondary" loading={isSubmitting}>
-                Comentar
+                {t('commentCta')}
               </Button>
             </div>
           </form>
@@ -567,11 +575,11 @@ export function ReviewSocialBar({
               setDeletingComment(null);
             }
           }}
-          title="Excluir comentário"
+          title={t('deleteCommentSheetTitle')}
           description={
             deletingComment.author.id !== viewerId
-              ? `Você está excluindo o comentário de ${deletingComment.author.displayName} neste grupo.`
-              : 'Essa ação remove o comentário permanentemente deste grupo.'
+              ? t('deleteCommentOtherDesc', { name: deletingComment.author.displayName })
+              : t('deleteCommentOwnDesc')
           }
         >
           <div className="flex flex-wrap justify-end gap-2.5 pt-2">
@@ -580,10 +588,10 @@ export function ReviewSocialBar({
               disabled={isMutatingComment}
               onClick={() => setDeletingComment(null)}
             >
-              Cancelar
+              {tCommon('cancel')}
             </Button>
             <Button variant="danger" loading={isMutatingComment} onClick={handleConfirmDelete}>
-              Excluir comentário
+              {t('deleteCommentConfirm')}
             </Button>
           </div>
         </Sheet>

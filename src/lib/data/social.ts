@@ -13,6 +13,7 @@ import {
   type ReviewReactionSummary,
   type ReviewSocialData,
 } from '@/lib/domain/social';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
 import type { Database } from '@/lib/supabase/database.types';
 
 export type {
@@ -140,6 +141,7 @@ export async function getNotificationsList(
   supabase: SupabaseClient<Database>,
   viewerId: string,
   limit = 60,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<NotificationListItem[]> {
   const boundedLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
   const { data, error } = await supabase
@@ -159,7 +161,7 @@ export async function getNotificationsList(
     if (!isValidNotificationKind(row.kind)) {
       continue;
     }
-    const rendered = renderNotification(row.kind, row.payload);
+    const rendered = renderNotification(row.kind, row.payload, locale);
     items.push({
       id: row.id,
       kind: row.kind,

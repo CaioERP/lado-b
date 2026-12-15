@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function RoundLoading() {
+export default async function RoundLoading() {
+  const t = await getTranslations('rounds');
+
   return (
-    <SkeletonRegion label="Carregando rodada…" className="space-y-8">
+    <SkeletonRegion label={t('loading')} className="space-y-8">
       <div className="space-y-3">
         <div className="flex min-h-11 items-center">
           <Skeleton className="h-4 w-36" />

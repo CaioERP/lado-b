@@ -247,5 +247,7 @@ describe('group score formatting helpers', () => {
     expect(formatMissingForGroupScore(1, 1)).toBeNull();
     expect(formatMissingForGroupScore(1, 6)).toBe('Falta 1 membro para a nota do grupo');
     expect(formatMissingForGroupScore(2, 6)).toBe('Faltam 2 membros para a nota do grupo');
+    expect(formatMissingForGroupScore(1, 6, 'en')).toBe('1 member left for group score');
+    expect(formatMissingForGroupScore(2, 6, 'en')).toBe('2 members left for group score');
   });
 });

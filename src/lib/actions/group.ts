@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { importOrGetAlbumByDeezerId } from '@/lib/catalog/import-album';
+import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
 import {
   getInviteErrorDescription,
@@ -13,9 +13,10 @@ import {
   validateInviteConfig,
   type InviteInvalidReason,
 } from '@/lib/domain/group';
-import { createClient } from '@/lib/supabase/server';
+import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
+import { createClient } from '@/lib/supabase/server';
 
 export type GroupActionResult<T = undefined> =
   (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
@@ -29,47 +30,69 @@ export interface CreatedInvitePayload {
   createdAt: string;
 }
 
-function mapGroupMutationError(message: string): string {
+function mapGroupMutationError(message: string, locale: Locale): string {
+  const t = getTranslator(locale, 'groups');
   if (message.includes('user_group_limit_reached')) {
-    return `Você já participa de ${USER_MAX_GROUPS} grupos. Saia de um grupo para criar ou entrar em outro.`;
+    return t('errUserGroupLimit', { max: USER_MAX_GROUPS });
   }
   if (message.includes('group_full')) {
-    return 'Este grupo já atingiu o limite de 20 membros.';
+    return t('errGroupFull');
   }
   if (message.includes('invalid_group_name') || message.includes('groups_name_length_check')) {
-    return 'O nome do grupo precisa ter entre 1 e 40 caracteres.';
+    return t('errGroupNameRange');
   }
   if (message.includes('not_authorized')) {
-    return 'Você não tem permissão para fazer essa alteração neste grupo.';
+    return t('errNotAuthorized');
   }
   if (message.includes('cannot_remove_owner')) {
-    return 'Não é possível remover quem é dono do grupo.';
+    return t('errCannotRemoveOwner');
   }
   if (message.includes('cannot_remove_self')) {
-    return 'Para sair do grupo, use a opção "Sair do grupo".';
+    return t('errCannotRemoveSelf');
   }
   if (message.includes('target_not_member')) {
-    return 'Essa pessoa não faz mais parte do grupo.';
+    return t('errTargetNotMember');
   }
   if (message.includes('not_a_member')) {
-    return 'Você não faz mais parte deste grupo.';
+    return t('errNotMember');
   }
   if (message.includes('already_owner')) {
-    return 'Você já é dono deste grupo.';
+    return t('errAlreadyOwner');
   }
   if (message.includes('invalid_role') || message.includes('cannot_change_owner_role')) {
-    return 'Não foi possível alterar o papel dessa pessoa.';
+    return t('errCannotChangeRole');
   }
 
-  return 'Não foi possível concluir agora. Tente novamente em instantes.';
+  return t('errGeneric');
 }
 
-async function getAuthenticatedClient() {
+function mapImportAlbumError(
+  result: Extract<ImportAlbumResult, { ok: false }>,
+  locale: Locale,
+): string {
+  const t = getTranslator(locale, 'groups');
+  const tCommon = getTranslator(locale, 'common');
+  switch (result.reason) {
+    case 'invalid_id':
+      return t('errInvalidAlbum');
+    case 'not_found':
+      return t('errImportAlbumNotFound');
+    case 'not_configured':
+      return tCommon('serviceUnavailable');
+    case 'upstream_error':
+      return t('errImportAlbumUnavailable');
+  }
+}
+
+async function getAuthenticatedClient(locale: Locale) {
+  const tCommon = getTranslator(locale, 'common');
+  const tGroups = getTranslator(locale, 'groups');
+
   const supabase = await createClient();
   if (!supabase) {
     return {
       ok: false as const,
-      error: 'Serviço indisponível no momento. Tente novamente.',
+      error: tCommon('serviceUnavailable'),
     };
   }
 
@@ -81,7 +104,7 @@ async function getAuthenticatedClient() {
   if (authError || !user) {
     return {
       ok: false as const,
-      error: 'Sua sessão expirou. Entre novamente para continuar.',
+      error: tGroups('errSessionExpired'),
     };
   }
 
@@ -91,12 +114,13 @@ async function getAuthenticatedClient() {
 export async function createGroupAction(
   rawName: string,
 ): Promise<GroupActionResult<{ groupId: string }>> {
-  const validation = validateGroupName(rawName);
+  const locale = await getLocale();
+  const validation = validateGroupName(rawName, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -106,7 +130,7 @@ export async function createGroupAction(
   });
 
   if (error || !groupId) {
-    return { ok: false, error: mapGroupMutationError(error?.message ?? '') };
+    return { ok: false, error: mapGroupMutationError(error?.message ?? '', locale) };
   }
 
   revalidatePath('/grupos');
@@ -125,12 +149,12 @@ export async function acceptInviteAction(
     return { ok: false, error: getInviteErrorDescription('not_found', locale) };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return {
       ok: false,
       error:
-        auth.error === 'Serviço indisponível no momento. Tente novamente.'
+        auth.error === tCommon('serviceUnavailable')
           ? tCommon('serviceUnavailable')
           : tOnboarding('inviteAuthExpired'),
     };
@@ -141,7 +165,7 @@ export async function acceptInviteAction(
   });
 
   if (error) {
-    return { ok: false, error: mapGroupMutationError(error.message) };
+    return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
   const row = Array.isArray(data) ? data[0] : null;
@@ -174,16 +198,19 @@ export async function createInviteAction(
   expiryDays: number,
   maxUses: number,
 ): Promise<GroupActionResult<CreatedInvitePayload>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const configResult = validateInviteConfig({ expiryDays, maxUses });
+  const configResult = validateInviteConfig({ expiryDays, maxUses }, locale);
   if (!configResult.ok) {
     return { ok: false, error: configResult.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -207,9 +234,7 @@ export async function createInviteAction(
     return {
       ok: false,
       error:
-        error?.code === '42501'
-          ? 'Apenas dono e admins podem criar convites.'
-          : 'Não foi possível criar o link de convite agora. Tente novamente.',
+        error?.code === '42501' ? t('errCreateInviteUnauthorized') : t('errCreateInviteFailed'),
     };
   }
 
@@ -232,11 +257,14 @@ export async function revokeInviteAction(
   groupId: string,
   inviteId: string,
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(inviteId)) {
-    return { ok: false, error: 'Convite inválido.' };
+    return { ok: false, error: t('errInvalidInvite') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -251,11 +279,11 @@ export async function revokeInviteAction(
     .maybeSingle();
 
   if (error) {
-    return { ok: false, error: 'Não foi possível revogar o convite agora. Tente novamente.' };
+    return { ok: false, error: t('errRevokeInviteFailed') };
   }
 
   if (!data) {
-    return { ok: false, error: 'Esse convite já foi revogado ou não foi encontrado.' };
+    return { ok: false, error: t('errInviteAlreadyRevoked') };
   }
 
   revalidatePath(`/grupos/${groupId}/configuracoes`);
@@ -268,16 +296,19 @@ export async function updateGroupSettingsAction(
 ): Promise<
   GroupActionResult<{ name: string; roundDurationDays: number; pickerTimeoutHours: number }>
 > {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const validation = validateGroupSettings(input);
+  const validation = validateGroupSettings(input, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -296,9 +327,7 @@ export async function updateGroupSettingsAction(
   if (error || !data) {
     return {
       ok: false,
-      error: error
-        ? mapGroupMutationError(error.message)
-        : 'Você não tem permissão para editar este grupo.',
+      error: error ? mapGroupMutationError(error.message, locale) : t('errEditGroupUnauthorized'),
     };
   }
 
@@ -320,11 +349,14 @@ export async function deleteGroupAction(
   groupId: string,
   confirmationName: string,
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -336,21 +368,21 @@ export async function deleteGroupAction(
     .maybeSingle();
 
   if (!group) {
-    return { ok: false, error: 'Grupo não encontrado.' };
+    return { ok: false, error: t('errGroupNotFound') };
   }
 
   if (group.owner_id !== auth.user.id) {
-    return { ok: false, error: 'Apenas quem é dono pode excluir o grupo.' };
+    return { ok: false, error: t('errDeleteGroupUnauthorized') };
   }
 
   if (confirmationName.trim() !== group.name.trim()) {
-    return { ok: false, error: `Digite "${group.name}" exatamente para confirmar a exclusão.` };
+    return { ok: false, error: t('errDeleteGroupMismatch', { groupName: group.name }) };
   }
 
   const { error } = await auth.supabase.from('groups').delete().eq('id', groupId);
 
   if (error) {
-    return { ok: false, error: 'Não foi possível excluir o grupo agora. Tente novamente.' };
+    return { ok: false, error: t('errDeleteGroupFailed') };
   }
 
   revalidatePath('/grupos');
@@ -360,11 +392,14 @@ export async function deleteGroupAction(
 export async function leaveGroupAction(
   groupId: string,
 ): Promise<GroupActionResult<{ groupDeleted: boolean }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -374,7 +409,7 @@ export async function leaveGroupAction(
   });
 
   if (error) {
-    return { ok: false, error: mapGroupMutationError(error.message) };
+    return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
   revalidatePath('/grupos');
@@ -386,11 +421,14 @@ export async function removeMemberAction(
   groupId: string,
   targetUserId: string,
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(targetUserId)) {
-    return { ok: false, error: 'Dados inválidos.' };
+    return { ok: false, error: t('errInvalidData') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -401,7 +439,7 @@ export async function removeMemberAction(
   });
 
   if (error) {
-    return { ok: false, error: mapGroupMutationError(error.message) };
+    return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
   revalidatePath('/grupos');
@@ -414,15 +452,18 @@ export async function setMemberRoleAction(
   targetUserId: string,
   role: 'admin' | 'member',
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(targetUserId)) {
-    return { ok: false, error: 'Dados inválidos.' };
+    return { ok: false, error: t('errInvalidData') };
   }
 
   if (role !== 'admin' && role !== 'member') {
-    return { ok: false, error: 'Papel inválido.' };
+    return { ok: false, error: t('errInvalidRole') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -434,7 +475,7 @@ export async function setMemberRoleAction(
   });
 
   if (error) {
-    return { ok: false, error: mapGroupMutationError(error.message) };
+    return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
   revalidatePath(`/grupos/${groupId}`);
@@ -445,11 +486,14 @@ export async function transferOwnershipAction(
   groupId: string,
   newOwnerId: string,
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(newOwnerId)) {
-    return { ok: false, error: 'Dados inválidos.' };
+    return { ok: false, error: t('errInvalidData') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -460,7 +504,7 @@ export async function transferOwnershipAction(
   });
 
   if (error) {
-    return { ok: false, error: mapGroupMutationError(error.message) };
+    return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
   revalidatePath('/grupos');
@@ -474,16 +518,19 @@ export async function addAlbumToGroupAction(
   albumId: string,
   rawNote?: string | null,
 ): Promise<GroupActionResult<{ alreadyInGroup: boolean }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(albumId)) {
-    return { ok: false, error: 'Grupo ou disco inválido.' };
+    return { ok: false, error: t('errInvalidGroupOrAlbum') };
   }
 
-  const noteResult = validateGroupAlbumNote(rawNote);
+  const noteResult = validateGroupAlbumNote(rawNote, locale);
   if (!noteResult.ok) {
     return { ok: false, error: noteResult.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -500,9 +547,9 @@ export async function addAlbumToGroupAction(
       return { ok: true, data: { alreadyInGroup: true } };
     }
     if (error.code === '42501') {
-      return { ok: false, error: 'Você precisa fazer parte do grupo para adicionar discos.' };
+      return { ok: false, error: t('errAddAlbumNotMember') };
     }
-    return { ok: false, error: 'Não foi possível adicionar o disco agora. Tente novamente.' };
+    return { ok: false, error: t('errAddAlbumFailed') };
   }
 
   revalidatePath('/grupos');
@@ -518,20 +565,23 @@ export async function addDeezerAlbumToGroupAction(
   deezerId: number,
   rawNote?: string | null,
 ): Promise<GroupActionResult<{ albumId: string; alreadyInGroup: boolean }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
   if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const noteResult = validateGroupAlbumNote(rawNote);
+  const noteResult = validateGroupAlbumNote(rawNote, locale);
   if (!noteResult.ok) {
     return { ok: false, error: noteResult.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -545,12 +595,12 @@ export async function addDeezerAlbumToGroupAction(
     .maybeSingle();
 
   if (!membership) {
-    return { ok: false, error: 'Você precisa fazer parte do grupo para adicionar discos.' };
+    return { ok: false, error: t('errAddAlbumNotMember') };
   }
 
   const importResult = await importOrGetAlbumByDeezerId(deezerId);
   if (!importResult.ok) {
-    return { ok: false, error: importResult.message };
+    return { ok: false, error: mapImportAlbumError(importResult, locale) };
   }
 
   const { error } = await auth.supabase.from('group_albums').insert({
@@ -566,7 +616,7 @@ export async function addDeezerAlbumToGroupAction(
     }
     return {
       ok: false,
-      error: 'Não foi possível adicionar o disco ao grupo agora. Tente novamente.',
+      error: t('errAddDeezerAlbumFailed'),
     };
   }
 
@@ -582,11 +632,14 @@ export async function removeAlbumFromGroupAction(
   groupId: string,
   albumId: string,
 ): Promise<GroupActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
+
   if (!isUuid(groupId) || !isUuid(albumId)) {
-    return { ok: false, error: 'Grupo ou disco inválido.' };
+    return { ok: false, error: t('errInvalidGroupOrAlbum') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -600,13 +653,13 @@ export async function removeAlbumFromGroupAction(
     .maybeSingle();
 
   if (error) {
-    return { ok: false, error: 'Não foi possível remover o disco agora. Tente novamente.' };
+    return { ok: false, error: t('errRemoveAlbumFailed') };
   }
 
   if (!data) {
     return {
       ok: false,
-      error: 'Apenas quem adicionou o disco ou quem administra o grupo pode removê-lo.',
+      error: t('errRemoveAlbumUnauthorized'),
     };
   }
 

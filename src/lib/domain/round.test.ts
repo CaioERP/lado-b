@@ -373,5 +373,52 @@ describe('round domain helpers', () => {
       expect(formatClosedEarlyByLabel(null, false)).toBe('Encerrada antes do prazo');
       expect(formatClosedEarlyByLabel('   ', false)).toBe('Encerrada antes do prazo');
     });
+
+    it('formats round headlines, pickers, blind status, and close-early copy in English', () => {
+      expect(
+        formatPickerTurnHeadline('Nina', false, '2026-12-14T19:00:00.000Z', BASE_MS, 'en'),
+      ).toBe('Nina’s turn to pick · due in 31h');
+      expect(formatPickerTurnHeadline('You', true, '2026-12-13T11:00:00.000Z', BASE_MS, 'en')).toBe(
+        'Your turn to pick · deadline passed',
+      );
+      expect(formatRoundPickerLabel('Bia', false, 'closed', 'en')).toBe('Picked by Bia');
+      expect(formatRoundPickerLabel('Bia', true, 'closed', 'en')).toBe('Picked by you');
+      expect(formatRoundPickerLabel('Bia', false, 'awaiting_pick', 'en')).toBe('Bia is picking');
+      expect(formatBlindMemberStatus('Bia', true, 'en')).toBe('Bia has rated');
+      expect(formatBlindMemberStatus('Léo', false, 'en')).toBe('Léo hasn’t rated yet');
+      expect(formatMembersAlreadyRatedLabel(['Ana'], 'en')).toBe('Ana already rated');
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno'], 'en')).toBe(
+        'Ana and Bruno already rated',
+      );
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio', 'Duda'], 'en')).toBe(
+        'Ana, Bruno, and 2 more already rated',
+      );
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: ['Léo'],
+          nextPickerName: 'Bia',
+          locale: 'en',
+        }),
+      ).toBe(
+        '1 score missing: Léo. Closing reveals all scores to everyone and the pick moves to Bia.',
+      );
+      expect(
+        formatCloseRoundEarlyConfirmation({
+          pendingMemberNames: [],
+          isViewerNextPicker: true,
+          locale: 'en',
+        }),
+      ).toBe(
+        'Everyone has rated. Closing reveals all scores now and it becomes your turn to pick.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-14T12:00:00.000Z', true, BASE_MS, 'en')).toBe(
+        'Everyone has rated. Scores will be revealed within 24 hours — or now if you close it.',
+      );
+      expect(formatAllRatedCountdownLabel('2026-12-13T13:00:00.000Z', false, BASE_MS, 'en')).toBe(
+        'Everyone has rated. Scores will be revealed within 1 hour.',
+      );
+      expect(formatClosedEarlyByLabel('Nina', false, 'en')).toBe('Closed early by Nina');
+      expect(formatClosedEarlyByLabel('Nina', true, 'en')).toBe('Closed early by you');
+    });
   });
 });

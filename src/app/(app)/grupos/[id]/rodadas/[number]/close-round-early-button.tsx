@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { closeRoundEarlyAction } from '@/lib/actions/round';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface CloseRoundEarlyButtonProps {
   groupId: string;
@@ -22,6 +23,8 @@ export function CloseRoundEarlyButton({
   confirmationDescription,
 }: CloseRoundEarlyButtonProps) {
   const router = useRouter();
+  const t = useTranslations('rounds');
+  const tCommon = useTranslations('common');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -59,13 +62,13 @@ export function CloseRoundEarlyButton({
         data-testid="close-round-early-button"
         onClick={handleOpen}
       >
-        Encerrar rodada agora
+        {t('closeEarlyButton')}
       </Button>
 
       <Sheet
         open={open}
         onClose={handleClose}
-        title="Encerrar rodada agora?"
+        title={t('closeEarlySheetTitle')}
         description={confirmationDescription}
       >
         {error ? (
@@ -76,10 +79,10 @@ export function CloseRoundEarlyButton({
 
         <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" disabled={isPending} onClick={handleClose}>
-            Cancelar
+            {tCommon('cancel')}
           </Button>
           <Button type="button" variant="danger" loading={isPending} onClick={handleConfirm}>
-            Encerrar e revelar
+            {t('closeEarlyConfirmButton')}
           </Button>
         </div>
       </Sheet>

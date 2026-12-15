@@ -1,9 +1,12 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
 import { Surface } from '@/components/ui/surface';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function GroupLoading() {
+export default async function GroupLoading() {
+  const t = await getTranslations('groups');
+
   return (
-    <SkeletonRegion label="Carregando grupo…" className="space-y-6">
+    <SkeletonRegion label={t('loadingDetail')} className="space-y-6">
       <div className="space-y-4">
         <div className="flex min-h-11 items-center">
           <Skeleton className="h-4 w-32" />

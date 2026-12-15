@@ -96,13 +96,18 @@ export function formatPickerTurnHeadline(
   isViewerPicker: boolean,
   pickerDeadlineIso: string,
   nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const timeLeft = formatTimeLeftPtBr(pickerDeadlineIso, nowMs);
-  const who = isViewerPicker ? 'Sua vez de escolher' : `Vez de ${pickerDisplayName} escolher`;
-  if (timeLeft === 'agora') {
-    return `${who} · prazo encerrado`;
+  const t = getTranslator(locale, 'rounds');
+  const tCommon = getTranslator(locale, 'common');
+  const timeLeft = formatTimeLeftPtBr(pickerDeadlineIso, nowMs, locale);
+  const who = isViewerPicker
+    ? t('pickerTurnSelf')
+    : t('pickerTurnOther', { name: pickerDisplayName });
+  if (timeLeft === tCommon('timeLeftNow')) {
+    return t('pickerTurnExpired', { who });
   }
-  return `${who} · prazo em ${timeLeft}`;
+  return t('pickerTurnDueIn', { who, time: timeLeft });
 }
 
 export function formatRoundClosesLabel(
@@ -131,25 +136,36 @@ export function formatRoundProgressLabel(
 }
 
 /**
- * Formats the round picker line in the header, switching to "Você escolheu"
+ * Formats the round picker line in the header, switching to "Você escolheu" / "Picked by you"
  * when the signed-in viewer is the picker.
  */
 export function formatRoundPickerLabel(
   pickerDisplayName: string,
   isViewerPicker: boolean,
   state: RoundState,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
+  const t = getTranslator(locale, 'rounds');
   if (state === 'awaiting_pick') {
-    return isViewerPicker ? 'Sua vez de escolher' : `Escolha com ${pickerDisplayName}`;
+    return isViewerPicker
+      ? t('pickerAwaitingSelf')
+      : t('pickerAwaitingOther', { name: pickerDisplayName });
   }
-  return isViewerPicker ? 'Você escolheu' : `Escolhido por ${pickerDisplayName}`;
+  return isViewerPicker ? t('pickedBySelf') : t('pickedByOther', { name: pickerDisplayName });
 }
 
 /**
  * Accessible status text for each member in the compact blind-round avatar strip.
  */
-export function formatBlindMemberStatus(displayName: string, hasReviewed: boolean): string {
-  return hasReviewed ? `${displayName} já avaliou` : `${displayName} ainda não`;
+export function formatBlindMemberStatus(
+  displayName: string,
+  hasReviewed: boolean,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'rounds');
+  return hasReviewed
+    ? t('blindMemberRated', { name: displayName })
+    : t('blindMemberPending', { name: displayName });
 }
 
 /**
@@ -335,28 +351,35 @@ export function findNextPickerInRotation<
   );
 }
 
-function formatNameListPtBr(names: readonly string[]): string {
+function formatNameList(names: readonly string[], locale: Locale): string {
   if (names.length === 0) {
     return '';
   }
   if (names.length === 1) {
     return names[0]!;
   }
+  const t = getTranslator(locale, 'rounds');
   if (names.length <= 4) {
-    return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+    return `${names.slice(0, -1).join(', ')}${t('listConjunction')}${names[names.length - 1]}`;
   }
-  return `${names.slice(0, 3).join(', ')} e mais ${names.length - 3}`;
+  return t('listMoreSuffix', {
+    list: names.slice(0, 3).join(', '),
+    rest: names.length - 3,
+  });
 }
 
 /**
- * Builds the pt-BR confirmation description shown before closing an open round early.
+ * Builds the localized confirmation description shown before closing an open round early.
  */
 export function formatCloseRoundEarlyConfirmation(options: {
   pendingMemberNames: readonly string[];
   nextPickerName?: string | null;
   isViewerNextPicker?: boolean;
   roundsEnabled?: boolean;
+  locale?: Locale;
 }): string {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const t = getTranslator(locale, 'rounds');
   const cleanPending = options.pendingMemberNames
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
@@ -364,58 +387,59 @@ export function formatCloseRoundEarlyConfirmation(options: {
   const cleanNextPicker = options.nextPickerName?.trim() || null;
 
   if (cleanPending.length === 0) {
-    const nextTurnClause =
+    const nextClause =
       roundsEnabled && (options.isViewerNextPicker || cleanNextPicker)
         ? options.isViewerNextPicker
-          ? ' e a vez de escolher passa para você'
-          : ` e a vez de escolher passa para ${cleanNextPicker}`
+          ? t('closeConfirmNextSelf')
+          : t('closeConfirmNextOther', { name: cleanNextPicker! })
         : '';
-    return `Todo mundo já avaliou. Ao encerrar, as notas são reveladas agora${nextTurnClause}.`;
+    return t('closeConfirmAllRated', { nextClause });
   }
 
-  const missingPrefix =
-    cleanPending.length === 1
-      ? `Falta 1 nota: ${formatNameListPtBr(cleanPending)}.`
-      : `Faltam ${cleanPending.length} notas: ${formatNameListPtBr(cleanPending)}.`;
-
-  const nextTurnClause = roundsEnabled
+  const nextClause = roundsEnabled
     ? options.isViewerNextPicker
-      ? ' e a vez de escolher passa para você'
+      ? t('closeConfirmNextSelf')
       : cleanNextPicker
-        ? ` e a vez de escolher passa para ${cleanNextPicker}`
-        : ' e a vez de escolher passa para o próximo do rodízio'
+        ? t('closeConfirmNextOther', { name: cleanNextPicker })
+        : t('closeConfirmNextGeneric')
     : '';
 
-  return `${missingPrefix} Ao encerrar, as notas são reveladas para todo mundo${nextTurnClause}.`;
+  return t('closeConfirmMissing', {
+    count: cleanPending.length,
+    names: formatNameList(cleanPending, locale),
+    nextClause,
+  });
 }
 
 /**
- * Builds the pt-BR countdown notice shown on an open round once every member has rated
+ * Builds the localized countdown notice shown on an open round once every member has rated
  * (`all_rated_at` is set), capping the reveal to at most 24h from the last rating.
  */
 export function formatAllRatedCountdownLabel(
   closesAtIso: string,
   canCloseEarly: boolean,
   nowMs: number = Date.now(),
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs);
-  const earlySuffix = canCloseEarly ? ' — ou agora, se você encerrar' : '';
+  const t = getTranslator(locale, 'rounds');
+  const tCommon = getTranslator(locale, 'common');
+  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs, locale);
+  const earlySuffix = canCloseEarly ? t('allRatedEarlySuffix') : '';
 
-  if (timeLeft === 'agora' || timeLeft === 'indisponível') {
-    return `Todo mundo avaliou. As notas serão reveladas em breve${earlySuffix}.`;
+  if (timeLeft === tCommon('timeLeftNow') || timeLeft === tCommon('timeLeftUnavailable')) {
+    return t('allRatedSoon', { earlySuffix });
   }
 
-  if (timeLeft === 'menos de 1 min') {
-    return `Todo mundo avaliou. As notas serão reveladas em menos de 1 min${earlySuffix}.`;
+  if (timeLeft === tCommon('timeLeftUnderOneMinute')) {
+    return t('allRatedUnderOneMin', { earlySuffix });
   }
 
-  const expandedTimeLeft = timeLeft.endsWith(' h')
-    ? timeLeft === '1 h'
-      ? '1 hora'
-      : `${timeLeft.slice(0, -2)} horas`
+  const hoursMatch = /^(\d+)\s?h$/.exec(timeLeft);
+  const expandedTimeLeft = hoursMatch
+    ? t('allRatedHours', { count: Number.parseInt(hoursMatch[1]!, 10) })
     : timeLeft;
 
-  return `Todo mundo avaliou. As notas serão reveladas em até ${expandedTimeLeft}${earlySuffix}.`;
+  return t('allRatedWithin', { time: expandedTimeLeft, earlySuffix });
 }
 
 /**
@@ -424,13 +448,15 @@ export function formatAllRatedCountdownLabel(
 export function formatClosedEarlyByLabel(
   closedEarlyByDisplayName: string | null,
   isClosedByViewer: boolean,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
+  const t = getTranslator(locale, 'rounds');
   if (isClosedByViewer) {
-    return 'Encerrada antes do prazo por você';
+    return t('closedEarlyBySelf');
   }
   const cleanName = closedEarlyByDisplayName?.trim();
   if (cleanName) {
-    return `Encerrada antes do prazo por ${cleanName}`;
+    return t('closedEarlyByOther', { name: cleanName });
   }
-  return 'Encerrada antes do prazo';
+  return t('closedEarlyGeneric');
 }

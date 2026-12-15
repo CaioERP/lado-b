@@ -17,6 +17,7 @@ import {
   INVITE_MAX_USES_MIN,
   type InviteExpiryDays,
 } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface InviteManagerProps {
   groupId: string;
@@ -65,6 +66,9 @@ const getCanShareSnapshot = () =>
 const getCanShareServerSnapshot = () => false;
 
 export function InviteManager({ groupId, groupName, initialInvites }: InviteManagerProps) {
+  const locale = useLocale();
+  const t = useTranslations('groups');
+  const tCommon = useTranslations('common');
   const [invites, setInvites] = useState<GroupInviteItem[]>(initialInvites);
   const [expiryDays, setExpiryDays] = useState<InviteExpiryDays>(INVITE_DEFAULT_EXPIRY_DAYS);
   const [maxUses, setMaxUses] = useState<number>(INVITE_DEFAULT_MAX_USES);
@@ -112,7 +116,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
       };
 
       setInvites((prev) => [created, ...prev]);
-      setNotice('Link de convite criado');
+      setNotice(t('inviteCreatedNotice'));
     });
   }
 
@@ -121,12 +125,12 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
     const url = buildInviteUrl(invite.token);
     const ok = await copyTextToClipboard(url);
     if (!ok) {
-      setError('Não foi possível copiar automaticamente. Selecione e copie o link manualmente.');
+      setError(t('copyLinkError'));
       return;
     }
 
     setCopiedId(invite.id);
-    setNotice('Link copiado');
+    setNotice(t('linkCopiedNotice'));
   }
 
   async function handleShareLink(invite: GroupInviteItem) {
@@ -136,8 +140,8 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
 
     try {
       await navigator.share({
-        title: `Convite para ${groupName} no Lado B`,
-        text: `Entra no grupo ${groupName} no Lado B pra avaliar discos junto:`,
+        title: t('shareInviteTitle', { groupName }),
+        text: t('shareInviteText', { groupName }),
         url: buildInviteUrl(invite.token),
       });
     } catch {
@@ -164,7 +168,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
 
       setInvites((prev) => prev.filter((item) => item.id !== target.id));
       setInviteToRevoke(null);
-      setNotice('Convite revogado');
+      setNotice(t('inviteRevokedNotice'));
     });
   }
 
@@ -172,12 +176,9 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
     <section id="convites" aria-labelledby="invites-heading" className="space-y-4">
       <div className="space-y-1">
         <h2 id="invites-heading" className="text-sub font-semibold text-papel">
-          Convites
+          {t('invitesHeading')}
         </h2>
-        <p className="text-caption text-encarte">
-          Gere links exclusivos para chamar amigos. Quem ainda não tem conta cria o perfil e entra
-          direto no grupo.
-        </p>
+        <p className="text-caption text-encarte">{t('invitesDesc')}</p>
       </div>
 
       <Surface padding="md">
@@ -188,7 +189,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                 htmlFor="invite-expiry-days"
                 className="block text-caption font-semibold text-papel"
               >
-                Validade
+                {t('inviteExpiryLabel')}
               </label>
               <select
                 id="invite-expiry-days"
@@ -198,7 +199,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
               >
                 {INVITE_EXPIRY_DAYS_OPTIONS.map((days) => (
                   <option key={days} value={days}>
-                    {days === 1 ? '1 dia' : `${days} dias`}
+                    {t('inviteExpiryOption', { count: days })}
                   </option>
                 ))}
               </select>
@@ -209,7 +210,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                 htmlFor="invite-max-uses"
                 className="block text-caption font-semibold text-papel"
               >
-                Limite de usos
+                {t('inviteMaxUsesLabel')}
               </label>
               <input
                 id="invite-max-uses"
@@ -224,7 +225,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
           </div>
 
           <Button type="submit" variant="primary" loading={isCreating}>
-            Criar link de convite
+            {t('createInviteButton')}
           </Button>
         </form>
       </Surface>
@@ -242,9 +243,9 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
       ) : null}
 
       {invites.length === 0 ? (
-        <p className="text-body text-encarte">Nenhum link de convite ativo no momento.</p>
+        <p className="text-body text-encarte">{t('noActiveInvites')}</p>
       ) : (
-        <List aria-label="Links de convite ativos">
+        <List aria-label={t('activeInvitesAria')}>
           {invites.map((invite) => {
             const isCopied = copiedId === invite.id;
             const invitePath = `/convite/${invite.token}`;
@@ -256,10 +257,10 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                     {invitePath}
                   </p>
                   <p className="text-caption tabular-nums text-encarte">
-                    {formatInviteUses(invite.uses, invite.maxUses)}
+                    {formatInviteUses(invite.uses, invite.maxUses, locale)}
                   </p>
                   <p className="text-caption text-encarte">
-                    {formatInviteExpiry(invite.expiresAt)}
+                    {formatInviteExpiry(invite.expiresAt, undefined, locale)}
                   </p>
                 </div>
 
@@ -270,7 +271,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                     onClick={() => handleCopyLink(invite)}
                     className={isCopied ? 'border-agulha/60 text-agulha' : ''}
                   >
-                    {isCopied ? 'Link copiado' : 'Copiar link'}
+                    {isCopied ? t('linkCopiedNotice') : t('copyLinkButton')}
                   </Button>
 
                   {canShare ? (
@@ -279,7 +280,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                       variant="secondary"
                       onClick={() => handleShareLink(invite)}
                     >
-                      Compartilhar
+                      {t('shareButton')}
                     </Button>
                   ) : null}
 
@@ -292,7 +293,7 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
                     }}
                     className="text-atrito hover:bg-capa hover:text-atrito"
                   >
-                    Revogar
+                    {t('revokeButton')}
                   </Button>
                 </div>
               </li>
@@ -308,8 +309,8 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
             setInviteToRevoke(null);
           }
         }}
-        title="Revogar convite?"
-        description="Quem tentar abrir esse link não vai mais conseguir entrar no grupo. Quem já entrou continua membro normalmente."
+        title={t('revokeInviteSheetTitle')}
+        description={t('revokeInviteSheetDesc')}
       >
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
           <Button
@@ -318,15 +319,10 @@ export function InviteManager({ groupId, groupName, initialInvites }: InviteMana
             disabled={isRevoking}
             onClick={() => setInviteToRevoke(null)}
           >
-            Cancelar
+            {tCommon('cancel')}
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            loading={isRevoking}
-            onClick={handleConfirmRevoke}
-          >
-            Revogar convite
+          <Button type="button" variant="danger" loading={isRevoking} onClick={handleConfirmRevoke}>
+            {t('revokeInviteConfirm')}
           </Button>
         </div>
       </Sheet>

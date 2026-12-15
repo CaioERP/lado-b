@@ -21,6 +21,7 @@ import {
   getRoleLabel,
   type GroupRole,
 } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface GroupMembersListProps {
   groupId: string;
@@ -44,6 +45,9 @@ export function GroupMembersList({
   members,
 }: GroupMembersListProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('groups');
+  const tCommon = useTranslations('common');
   const [dialog, setDialog] = useState<MemberActionDialog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -88,7 +92,7 @@ export function GroupMembersList({
           setDialog(null);
           return;
         }
-        setNotice(`${dialog.member.displayName} removido do grupo`);
+        setNotice(t('memberRemovedNotice', { name: dialog.member.displayName }));
         setDialog(null);
         router.refresh();
         return;
@@ -103,8 +107,8 @@ export function GroupMembersList({
         }
         setNotice(
           dialog.nextRole === 'admin'
-            ? `${dialog.member.displayName} agora é admin`
-            : `${dialog.member.displayName} agora é membro`,
+            ? t('memberNowAdminNotice', { name: dialog.member.displayName })
+            : t('memberNowMemberNotice', { name: dialog.member.displayName }),
         );
         setDialog(null);
         router.refresh();
@@ -118,7 +122,7 @@ export function GroupMembersList({
           setDialog(null);
           return;
         }
-        setNotice(`Propriedade transferida para ${dialog.member.displayName}`);
+        setNotice(t('ownershipTransferredNotice', { name: dialog.member.displayName }));
         setDialog(null);
         router.refresh();
       }
@@ -131,43 +135,49 @@ export function GroupMembersList({
   let sheetConfirmVariant: 'primary' | 'danger' = 'primary';
 
   if (dialog?.kind === 'remove') {
-    sheetTitle = `Remover ${dialog.member.displayName}?`;
-    sheetDescription = `${dialog.member.displayName} vai perder acesso ao grupo "${groupName}". Para voltar, precisará de um novo link de convite.`;
-    sheetConfirmLabel = 'Remover membro';
+    sheetTitle = t('removeMemberSheetTitle', { name: dialog.member.displayName });
+    sheetDescription = t('removeMemberSheetDesc', {
+      name: dialog.member.displayName,
+      groupName,
+    });
+    sheetConfirmLabel = t('removeMemberConfirm');
     sheetConfirmVariant = 'danger';
   } else if (dialog?.kind === 'role') {
     sheetTitle =
       dialog.nextRole === 'admin'
-        ? `Tornar ${dialog.member.displayName} admin?`
-        : `Remover papel de admin de ${dialog.member.displayName}?`;
+        ? t('makeAdminSheetTitle', { name: dialog.member.displayName })
+        : t('removeAdminSheetTitle', { name: dialog.member.displayName });
     sheetDescription =
       dialog.nextRole === 'admin'
-        ? 'Admins podem gerar e revogar convites, editar configurações e remover membros comuns.'
-        : `${dialog.member.displayName} continua no grupo como membro comum.`;
-    sheetConfirmLabel = dialog.nextRole === 'admin' ? 'Tornar admin' : 'Remover admin';
+        ? t('makeAdminSheetDesc')
+        : t('removeAdminSheetDesc', { name: dialog.member.displayName });
+    sheetConfirmLabel = dialog.nextRole === 'admin' ? t('makeAdminButton') : t('removeAdminButton');
     sheetConfirmVariant = 'primary';
   } else if (dialog?.kind === 'transfer') {
-    sheetTitle = `Transferir dono para ${dialog.member.displayName}?`;
-    sheetDescription = `${dialog.member.displayName} passará a ser dono de "${groupName}" e você passará a ser admin.`;
-    sheetConfirmLabel = 'Transferir dono';
+    sheetTitle = t('transferOwnerSheetTitle', { name: dialog.member.displayName });
+    sheetDescription = t('transferOwnerSheetDesc', {
+      name: dialog.member.displayName,
+      groupName,
+    });
+    sheetConfirmLabel = t('transferOwnerButton');
     sheetConfirmVariant = 'primary';
   } else if (dialog?.kind === 'leave') {
-    sheetTitle = `Sair de ${groupName}?`;
+    sheetTitle = t('leaveGroupSheetTitle', { groupName });
     if (viewerRole === 'owner' && oldestRemainingMember) {
-      sheetDescription = `Como você é dono do grupo, ${oldestRemainingMember.displayName} (membro mais antigo) vai assumir como dono.`;
+      sheetDescription = t('leaveGroupOwnerTransferDesc', {
+        name: oldestRemainingMember.displayName,
+      });
     } else if (viewerRole === 'owner') {
-      sheetDescription =
-        'Você é a única pessoa restante neste grupo. Ao sair, o grupo e a lista de discos serão excluídos permanentemente.';
+      sheetDescription = t('leaveGroupOwnerLastDesc');
     } else {
-      sheetDescription =
-        'Você perderá acesso a este grupo e só poderá voltar com um novo link de convite.';
+      sheetDescription = t('leaveGroupMemberDesc');
     }
-    sheetConfirmLabel = 'Sair do grupo';
+    sheetConfirmLabel = t('leaveGroupButton');
     sheetConfirmVariant = 'danger';
   }
 
   return (
-    <section aria-label="Membros do grupo" className="space-y-6">
+    <section aria-label={t('membersSectionAria')} className="space-y-6">
       {notice ? (
         <p role="status" aria-live="polite" className="text-caption text-agulha">
           {notice}
@@ -180,7 +190,7 @@ export function GroupMembersList({
         </p>
       ) : null}
 
-      <List aria-label="Lista de membros">
+      <List aria-label={t('membersListAria')}>
         {members.map((member) => {
           const isSelf = member.userId === viewerId;
           const allowRoleChange = canChangeMemberRole(viewerRole, member.role, isSelf);
@@ -206,7 +216,9 @@ export function GroupMembersList({
                     <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
                       {member.displayName}
                       {isSelf ? (
-                        <span className="ml-1.5 text-caption font-normal text-encarte">(você)</span>
+                        <span className="ml-1.5 text-caption font-normal text-encarte">
+                          {t('youParen')}
+                        </span>
                       ) : null}
                     </p>
                     <p className="truncate text-caption text-encarte">@{member.username}</p>
@@ -215,7 +227,7 @@ export function GroupMembersList({
 
                 {member.role !== 'member' ? (
                   <span className="shrink-0 rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
-                    {getRoleLabel(member.role)}
+                    {getRoleLabel(member.role, locale)}
                   </span>
                 ) : null}
               </div>
@@ -235,7 +247,7 @@ export function GroupMembersList({
                       }}
                       className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-borda-controle bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                     >
-                      {member.role === 'admin' ? 'Remover admin' : 'Tornar admin'}
+                      {member.role === 'admin' ? t('removeAdminButton') : t('makeAdminButton')}
                     </button>
                   ) : null}
 
@@ -248,7 +260,7 @@ export function GroupMembersList({
                       }}
                       className="inline-flex min-h-11 cursor-pointer items-center rounded-control border border-borda-controle bg-capa px-3 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                     >
-                      Transferir dono
+                      {t('transferOwnerButton')}
                     </button>
                   ) : null}
 
@@ -261,7 +273,7 @@ export function GroupMembersList({
                       }}
                       className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-3 text-caption font-semibold text-atrito transition-colors hover:bg-capa"
                     >
-                      Remover
+                      {tCommon('remove')}
                     </button>
                   ) : null}
                 </div>
@@ -281,7 +293,7 @@ export function GroupMembersList({
           }}
           className="text-atrito hover:bg-capa hover:text-atrito"
         >
-          Sair do grupo
+          {t('leaveGroupButton')}
         </Button>
       </div>
 
@@ -293,7 +305,7 @@ export function GroupMembersList({
       >
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" disabled={isPending} onClick={closeDialog}>
-            Cancelar
+            {tCommon('cancel')}
           </Button>
           <Button
             type="button"

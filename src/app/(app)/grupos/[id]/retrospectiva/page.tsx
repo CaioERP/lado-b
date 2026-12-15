@@ -5,6 +5,7 @@ import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getGroupRetrospective } from '@/lib/data/retention';
 import { parseRetroPeriod } from '@/lib/domain/retention';
+import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -14,35 +15,33 @@ interface GroupRetrospectivaPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({
-  params,
-}: GroupRetrospectivaPageProps): Promise<Metadata> {
-  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
+export async function generateMetadata({ params }: GroupRetrospectivaPageProps): Promise<Metadata> {
+  const [{ id }, session, t] = await Promise.all([
+    params,
+    getSessionIdentity(),
+    getTranslations('groups'),
+  ]);
   if (!isUuid(id)) {
-    return { title: 'Retrospectiva do grupo' };
+    return { title: t('metadataRetroTitle') };
   }
 
   if (!session) {
-    return { title: 'Retrospectiva do grupo' };
+    return { title: t('metadataRetroTitle') };
   }
 
   const group = await getGroupRow(session.supabase, id);
   if (!group) {
-    return { title: 'Grupo não encontrado' };
+    return { title: t('metadataNotFound') };
   }
 
-  return { title: `Retrospectiva · ${group.name}` };
+  return { title: t('metadataRetroForGroup', { name: group.name }) };
 }
 
 export default async function GroupRetrospectivaPage({
   params,
   searchParams,
 }: GroupRetrospectivaPageProps) {
-  const [session, { id }, query] = await Promise.all([
-    getSessionIdentity(),
-    params,
-    searchParams,
-  ]);
+  const [session, { id }, query] = await Promise.all([getSessionIdentity(), params, searchParams]);
   if (!session) {
     redirect('/login');
   }

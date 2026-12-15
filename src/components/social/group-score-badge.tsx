@@ -1,20 +1,23 @@
+'use client';
+
 import { formatRatedProgress } from '@/lib/domain/group';
 import { formatGroupScoreAriaLabel, type GroupScoreSummary } from '@/lib/domain/group-score';
-import { formatStdDev } from '@/lib/domain/match';
+import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 export interface GroupScoreBadgeProps {
   groupScore: GroupScoreSummary;
   variant: 'prominent' | 'compact';
   /** Optional secondary label shown in the metadata row (e.g. "média do grupo"). */
   subtitle?: string;
-  /** Whether to show the inline "Polêmica" pill on the prominent variant (default true). */
+  /** Whether to show the inline "Polêmica" / "Controversy" pill on the prominent variant (default true). */
   showPolemicaBadge?: boolean;
   className?: string;
 }
 
 /**
- * Compact or prominent "Nota do grupo" badge rendered ONLY when every current member
- * of the group has a visible review for the album. Uses Contraponto (#B9A6FF) for the
+ * Compact or prominent "Nota do grupo" / "Group score" badge rendered ONLY when every current
+ * member of the group has a visible review for the album. Uses Contraponto (#B9A6FF) for the
  * joint group score and Atrito (#FF8A65) when the existing polêmica threshold is met.
  */
 export function GroupScoreBadge({
@@ -24,8 +27,17 @@ export function GroupScoreBadge({
   showPolemicaBadge = true,
   className = '',
 }: GroupScoreBadgeProps) {
-  const ariaLabel = formatGroupScoreAriaLabel(groupScore.score);
-  const stdDevText = formatStdDev(groupScore.stdDev);
+  const locale = useLocale();
+  const t = useTranslations('social');
+  const ariaLabel = formatGroupScoreAriaLabel(groupScore.score, locale);
+  const stdDevText =
+    groupScore.stdDev !== null && Number.isFinite(groupScore.stdDev) && groupScore.stdDev >= 0
+      ? groupScore.stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
+        ? t('stdDevDivided')
+        : groupScore.stdDev < 1.0
+          ? t('stdDevSimilar')
+          : t('stdDevMixed')
+      : null;
 
   if (variant === 'compact') {
     return (
@@ -44,7 +56,7 @@ export function GroupScoreBadge({
           <span aria-hidden="true">{groupScore.formatted}</span>
         </span>
         <span className="text-[0.6875rem] font-semibold leading-tight text-encarte">
-          Nota do grupo
+          {t('groupScoreLabel')}
         </span>
       </div>
     );
@@ -68,13 +80,13 @@ export function GroupScoreBadge({
 
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-body font-semibold text-papel">Nota do grupo</span>
+          <span className="text-body font-semibold text-papel">{t('groupScoreLabel')}</span>
           {showPolemicaBadge && groupScore.isControversial ? (
             <span
               data-testid="group-score-polemica"
               className="inline-flex items-center rounded-pill border border-atrito/40 bg-vinil px-2.5 py-0.5 text-[0.75rem] font-semibold leading-none text-atrito"
             >
-              Polêmica
+              {t('polemicaBadge')}
             </span>
           ) : null}
         </div>
@@ -86,7 +98,7 @@ export function GroupScoreBadge({
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          <span>{formatRatedProgress(groupScore.ratedCount, groupScore.memberCount)}</span>
+          <span>{formatRatedProgress(groupScore.ratedCount, groupScore.memberCount, locale)}</span>
           {stdDevText ? (
             <>
               <span aria-hidden="true">·</span>

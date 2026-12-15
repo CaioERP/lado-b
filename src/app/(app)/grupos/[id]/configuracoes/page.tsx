@@ -4,6 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow, getGroupSettingsData } from '@/lib/data/groups';
 import { canDeleteGroup, canManageGroup } from '@/lib/domain/group';
+import { TranslationsProvider } from '@/lib/i18n/provider';
+import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { DeleteGroupSection } from './delete-group-section';
 import { GroupSettingsForm } from './group-settings-form';
@@ -17,21 +19,29 @@ interface GroupSettingsPageProps {
 }
 
 export async function generateMetadata({ params }: GroupSettingsPageProps): Promise<Metadata> {
-  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
+  const [{ id }, session, t] = await Promise.all([
+    params,
+    getSessionIdentity(),
+    getTranslations('groups'),
+  ]);
   if (!isUuid(id) || !session) {
-    return { title: 'Configurações do grupo' };
+    return { title: t('metadataSettingsTitle') };
   }
 
   const group = await getGroupRow(session.supabase, id);
   if (!group) {
-    return { title: 'Grupo não encontrado' };
+    return { title: t('metadataNotFound') };
   }
 
-  return { title: `Configurações — ${group.name}` };
+  return { title: t('metadataSettingsForGroup', { name: group.name }) };
 }
 
 export default async function GroupSettingsPage({ params }: GroupSettingsPageProps) {
-  const [session, { id }] = await Promise.all([getSessionIdentity(), params]);
+  const [session, { id }, t] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    getTranslations('groups'),
+  ]);
   if (!session) {
     redirect('/login');
   }
@@ -47,48 +57,50 @@ export default async function GroupSettingsPage({ params }: GroupSettingsPagePro
   }
 
   return (
-    <div className="space-y-8">
-      <header className="space-y-3">
-        <Link
-          href={`/grupos/${settingsData.group.id}`}
-          className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
-        >
-          Voltar para {settingsData.group.name}
-        </Link>
+    <TranslationsProvider namespaces={['groups']}>
+      <div className="space-y-8">
+        <header className="space-y-3">
+          <Link
+            href={`/grupos/${settingsData.group.id}`}
+            className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+          >
+            {t('backToGroup', { name: settingsData.group.name })}
+          </Link>
 
-        <div className="space-y-1">
-          <h1 className="display-condensed text-headline text-papel">Configurações</h1>
-          <p className="text-body text-encarte">{settingsData.group.name}</p>
-        </div>
-      </header>
+          <div className="space-y-1">
+            <h1 className="display-condensed text-headline text-papel">{t('settingsHeading')}</h1>
+            <p className="text-body text-encarte">{settingsData.group.name}</p>
+          </div>
+        </header>
 
-      <InviteManager
-        groupId={settingsData.group.id}
-        groupName={settingsData.group.name}
-        initialInvites={settingsData.activeInvites}
-      />
+        <InviteManager
+          groupId={settingsData.group.id}
+          groupName={settingsData.group.name}
+          initialInvites={settingsData.activeInvites}
+        />
 
-      <RoundsSettingsSection
-        groupId={settingsData.group.id}
-        groupName={settingsData.group.name}
-        initialRoundsEnabled={settingsData.group.roundsEnabled}
-        initialRoundDurationDays={settingsData.group.roundDurationDays}
-        initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
-        hasOpenRound={settingsData.hasOpenRound}
-        currentRoundNumber={settingsData.currentRoundNumber}
-        rotationMembers={settingsData.rotationMembers}
-      />
+        <RoundsSettingsSection
+          groupId={settingsData.group.id}
+          groupName={settingsData.group.name}
+          initialRoundsEnabled={settingsData.group.roundsEnabled}
+          initialRoundDurationDays={settingsData.group.roundDurationDays}
+          initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
+          hasOpenRound={settingsData.hasOpenRound}
+          currentRoundNumber={settingsData.currentRoundNumber}
+          rotationMembers={settingsData.rotationMembers}
+        />
 
-      <GroupSettingsForm
-        groupId={settingsData.group.id}
-        initialName={settingsData.group.name}
-        initialRoundDurationDays={settingsData.group.roundDurationDays}
-        initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
-      />
+        <GroupSettingsForm
+          groupId={settingsData.group.id}
+          initialName={settingsData.group.name}
+          initialRoundDurationDays={settingsData.group.roundDurationDays}
+          initialPickerTimeoutHours={settingsData.group.pickerTimeoutHours}
+        />
 
-      {canDeleteGroup(settingsData.viewerRole) ? (
-        <DeleteGroupSection groupId={settingsData.group.id} groupName={settingsData.group.name} />
-      ) : null}
-    </div>
+        {canDeleteGroup(settingsData.viewerRole) ? (
+          <DeleteGroupSection groupId={settingsData.group.id} groupName={settingsData.group.name} />
+        ) : null}
+      </div>
+    </TranslationsProvider>
   );
 }

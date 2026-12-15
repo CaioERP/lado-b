@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function GruposLoading() {
+export default async function GruposLoading() {
+  const t = await getTranslations('groups');
+
   return (
-    <SkeletonRegion label="Carregando grupos…" className="space-y-6">
+    <SkeletonRegion label={t('loadingList')} className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <Skeleton className="h-8 w-28" />

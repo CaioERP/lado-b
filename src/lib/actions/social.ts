@@ -8,6 +8,9 @@ import {
   type ReactionKind,
   type ReviewCommentItem,
 } from '@/lib/domain/social';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export type SocialActionResult<T = undefined> =
@@ -20,12 +23,15 @@ interface RevalidationContext {
   roundNumber?: number;
 }
 
-async function getAuthenticatedClient() {
+async function getAuthenticatedClient(locale: Locale) {
+  const tCommon = getTranslator(locale, 'common');
+  const tSocial = getTranslator(locale, 'social');
+
   const supabase = await createClient();
   if (!supabase) {
     return {
       ok: false as const,
-      error: 'Serviço indisponível no momento. Tente novamente.',
+      error: tCommon('serviceUnavailable'),
     };
   }
 
@@ -37,7 +43,7 @@ async function getAuthenticatedClient() {
   if (authError || !user) {
     return {
       ok: false as const,
-      error: 'Sua sessão expirou. Entre novamente para continuar.',
+      error: tSocial('errSessionExpired'),
     };
   }
 
@@ -62,15 +68,18 @@ export async function toggleReactionAction(input: {
   albumId?: string;
   roundNumber?: number;
 }): Promise<SocialActionResult<{ reacted: boolean }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'social');
+
   if (!isUuid(input.groupId) || !isUuid(input.reviewId)) {
-    return { ok: false, error: 'Avaliação ou grupo inválido.' };
+    return { ok: false, error: t('errInvalidReviewOrGroup') };
   }
 
   if (!isValidReactionKind(input.kind)) {
-    return { ok: false, error: 'Reação inválida.' };
+    return { ok: false, error: t('errInvalidReaction') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -85,7 +94,7 @@ export async function toggleReactionAction(input: {
     .maybeSingle();
 
   if (selectError) {
-    return { ok: false, error: 'Não foi possível atualizar sua reação agora. Tente novamente.' };
+    return { ok: false, error: t('errReactionUpdateFailed') };
   }
 
   if (existing) {
@@ -98,7 +107,7 @@ export async function toggleReactionAction(input: {
       .eq('kind', input.kind);
 
     if (deleteError) {
-      return { ok: false, error: 'Não foi possível remover sua reação agora. Tente novamente.' };
+      return { ok: false, error: t('errReactionRemoveFailed') };
     }
 
     revalidateSocialPaths(input);
@@ -120,10 +129,10 @@ export async function toggleReactionAction(input: {
     if (insertError.code === '42501') {
       return {
         ok: false,
-        error: 'Você não pode reagir a esta avaliação neste grupo.',
+        error: t('errReactionUnauthorized'),
       };
     }
-    return { ok: false, error: 'Não foi possível salvar sua reação agora. Tente novamente.' };
+    return { ok: false, error: t('errReactionSaveFailed') };
   }
 
   revalidateSocialPaths(input);
@@ -137,16 +146,19 @@ export async function createCommentAction(input: {
   albumId?: string;
   roundNumber?: number;
 }): Promise<SocialActionResult<{ comment: ReviewCommentItem }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'social');
+
   if (!isUuid(input.groupId) || !isUuid(input.reviewId)) {
-    return { ok: false, error: 'Avaliação ou grupo inválido.' };
+    return { ok: false, error: t('errInvalidReviewOrGroup') };
   }
 
-  const validation = validateCommentBody(input.body);
+  const validation = validateCommentBody(input.body, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -166,19 +178,19 @@ export async function createCommentAction(input: {
 
   if (error || !data || !data.author || !data.author.username) {
     if (error?.code === '42501') {
-      return { ok: false, error: 'Você não pode comentar nesta avaliação neste grupo.' };
+      return { ok: false, error: t('errCommentUnauthorized') };
     }
     if (error?.code === '23514') {
-      return { ok: false, error: 'O comentário precisa ter entre 1 e 1000 caracteres.' };
+      return { ok: false, error: t('errCommentRange') };
     }
-    return { ok: false, error: 'Não foi possível publicar seu comentário agora. Tente novamente.' };
+    return { ok: false, error: t('errCommentPublishFailed') };
   }
 
   revalidateSocialPaths(input);
 
   return {
     ok: true,
-    notice: 'Comentário publicado',
+    notice: t('commentPublishedNotice'),
     data: {
       comment: {
         id: data.id,
@@ -204,16 +216,19 @@ export async function editCommentAction(input: {
   albumId?: string;
   roundNumber?: number;
 }): Promise<SocialActionResult<{ body: string; editedAt: string | null }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'social');
+
   if (!isUuid(input.commentId) || !isUuid(input.groupId)) {
-    return { ok: false, error: 'Comentário inválido.' };
+    return { ok: false, error: t('errInvalidComment') };
   }
 
-  const validation = validateCommentBody(input.body);
+  const validation = validateCommentBody(input.body, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -228,18 +243,18 @@ export async function editCommentAction(input: {
     .maybeSingle();
 
   if (error) {
-    return { ok: false, error: 'Não foi possível salvar a edição agora. Tente novamente.' };
+    return { ok: false, error: t('errCommentEditFailed') };
   }
 
   if (!data) {
-    return { ok: false, error: 'Você só pode editar seus próprios comentários.' };
+    return { ok: false, error: t('errCommentEditOwnOnly') };
   }
 
   revalidateSocialPaths(input);
 
   return {
     ok: true,
-    notice: 'Comentário atualizado',
+    notice: t('commentUpdatedNotice'),
     data: {
       body: data.body,
       editedAt: data.edited_at,
@@ -253,11 +268,14 @@ export async function deleteCommentAction(input: {
   albumId?: string;
   roundNumber?: number;
 }): Promise<SocialActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'social');
+
   if (!isUuid(input.commentId) || !isUuid(input.groupId)) {
-    return { ok: false, error: 'Comentário inválido.' };
+    return { ok: false, error: t('errInvalidComment') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -271,25 +289,28 @@ export async function deleteCommentAction(input: {
     .maybeSingle();
 
   if (error) {
-    return { ok: false, error: 'Não foi possível excluir o comentário agora. Tente novamente.' };
+    return { ok: false, error: t('errCommentDeleteFailed') };
   }
 
   if (!data) {
-    return { ok: false, error: 'Você não tem permissão para excluir este comentário.' };
+    return { ok: false, error: t('errCommentDeleteUnauthorized') };
   }
 
   revalidateSocialPaths(input);
-  return { ok: true, notice: 'Comentário excluído' };
+  return { ok: true, notice: t('commentDeletedNotice') };
 }
 
 export async function markNotificationReadAction(
   notificationId: string,
 ): Promise<SocialActionResult> {
+  const locale = await getLocale();
+  const tNotif = getTranslator(locale, 'notifications');
+
   if (!isUuid(notificationId)) {
-    return { ok: false, error: 'Notificação inválida.' };
+    return { ok: false, error: tNotif('errInvalidNotification') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -302,7 +323,7 @@ export async function markNotificationReadAction(
     .is('read_at', null);
 
   if (error) {
-    return { ok: false, error: 'Não foi possível marcar a notificação como lida.' };
+    return { ok: false, error: tNotif('errMarkReadFailed') };
   }
 
   revalidatePath('/', 'layout');
@@ -311,7 +332,10 @@ export async function markNotificationReadAction(
 }
 
 export async function markAllNotificationsReadAction(): Promise<SocialActionResult> {
-  const auth = await getAuthenticatedClient();
+  const locale = await getLocale();
+  const tNotif = getTranslator(locale, 'notifications');
+
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -323,10 +347,10 @@ export async function markAllNotificationsReadAction(): Promise<SocialActionResu
     .is('read_at', null);
 
   if (error) {
-    return { ok: false, error: 'Não foi possível marcar as notificações como lidas agora.' };
+    return { ok: false, error: tNotif('errMarkAllReadFailed') };
   }
 
   revalidatePath('/', 'layout');
   revalidatePath('/notificacoes');
-  return { ok: true, notice: 'Todas as notificações foram marcadas como lidas' };
+  return { ok: true, notice: tNotif('allMarkedReadNotice') };
 }

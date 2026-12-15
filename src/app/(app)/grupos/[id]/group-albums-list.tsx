@@ -18,6 +18,7 @@ import {
   formatRatedProgress,
   type GroupRole,
 } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface GroupAlbumsListProps {
   groupId: string;
@@ -37,6 +38,9 @@ export function GroupAlbumsList({
   openRoundNumber = null,
 }: GroupAlbumsListProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('groups');
+  const tCommon = useTranslations('common');
   const [albums, setAlbums] = useState(initialAlbums);
   const [editing, setEditing] = useState(false);
   const [albumToRemove, setAlbumToRemove] = useState<GroupAlbumItem | null>(null);
@@ -72,7 +76,7 @@ export function GroupAlbumsList({
         return next;
       });
       setAlbumToRemove(null);
-      setNotice(`"${target.title}" removido do grupo`);
+      setNotice(t('albumRemovedNotice', { title: target.title }));
       router.refresh();
     });
   }
@@ -80,24 +84,22 @@ export function GroupAlbumsList({
   if (albums.length === 0) {
     return (
       <section className="space-y-4 py-6">
-        <p className="max-w-[54ch] text-body text-encarte">
-          Nenhum disco no grupo ainda. Adicione o primeiro para começar a comparar notas.
-        </p>
+        <p className="max-w-[54ch] text-body text-encarte">{t('albumsEmpty')}</p>
         <Link
           href={`/buscar?grupo=${groupId}`}
           className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
         >
-          Buscar discos
+          {t('searchAlbumsCta')}
         </Link>
       </section>
     );
   }
 
   return (
-    <section aria-label="Álbuns do grupo" className="space-y-3">
+    <section aria-label={t('albumsSectionAria')} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-caption tabular-nums text-encarte">
-          {formatGroupAlbumCount(albums.length)}
+          {formatGroupAlbumCount(albums.length, locale)}
         </p>
         {hasAnyRemovable ? (
           <EditListToggleButton
@@ -106,8 +108,8 @@ export function GroupAlbumsList({
               setError(null);
               setEditing((prev) => !prev);
             }}
-            editAriaLabel="Editar lista de discos do grupo"
-            doneAriaLabel="Concluir edição dos discos do grupo"
+            editAriaLabel={t('editAlbumsAria')}
+            doneAriaLabel={t('doneEditingAlbumsAria')}
           />
         ) : null}
       </div>
@@ -124,7 +126,7 @@ export function GroupAlbumsList({
         </p>
       ) : null}
 
-      <List aria-label="Discos do grupo">
+      <List aria-label={t('albumsListAria')}>
         {albums.map((album) => {
           const canRemove = canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId);
           const isBlindOpenRoundAlbum =
@@ -155,16 +157,16 @@ export function GroupAlbumsList({
                       <p className="text-caption tabular-nums text-encarte">
                         {isBlindOpenRoundAlbum
                           ? openRoundNumber
-                            ? `Rodada ${openRoundNumber} aberta · notas ocultas`
-                            : 'Rodada aberta · notas ocultas'
-                          : formatRatedProgress(album.ratedCount, album.memberCount)}
+                            ? t('openRoundHiddenWithNumber', { number: openRoundNumber })
+                            : t('openRoundHidden')
+                          : formatRatedProgress(album.ratedCount, album.memberCount, locale)}
                       </p>
                       {album.groupScore?.isControversial ? (
                         <span
                           data-testid="group-score-polemica"
                           className="inline-flex items-center rounded-pill border border-atrito/40 bg-capa px-2 py-0.5 text-[0.75rem] font-semibold leading-none text-atrito"
                         >
-                          Polêmica
+                          {t('polemicaPill')}
                         </span>
                       ) : null}
                     </div>
@@ -176,7 +178,7 @@ export function GroupAlbumsList({
                 {editing && canRemove ? (
                   <div className="flex shrink-0 items-center self-center pl-1">
                     <RemoveItemButton
-                      ariaLabel={`Remover ${album.title} do grupo`}
+                      ariaLabel={t('removeAlbumAria', { title: album.title })}
                       onClick={() => {
                         setError(null);
                         setAlbumToRemove(album);
@@ -188,7 +190,7 @@ export function GroupAlbumsList({
                     {album.viewerScore !== null ? (
                       <div className="flex flex-col items-end">
                         <Score value={album.viewerScore} size="sm" tone="mine" />
-                        <span className="text-[0.75rem] text-encarte">sua nota</span>
+                        <span className="text-[0.75rem] text-encarte">{t('yourScoreLabel')}</span>
                       </div>
                     ) : null}
 
@@ -219,10 +221,10 @@ export function GroupAlbumsList({
             setAlbumToRemove(null);
           }
         }}
-        title="Remover disco do grupo?"
+        title={t('removeAlbumSheetTitle')}
         description={
           albumToRemove
-            ? `"${albumToRemove.title}" sairá da lista do grupo. As avaliações individuais de cada membro continuam salvas nos perfis.`
+            ? t('removeAlbumSheetDescription', { title: albumToRemove.title })
             : undefined
         }
       >
@@ -233,10 +235,10 @@ export function GroupAlbumsList({
             disabled={isPending}
             onClick={() => setAlbumToRemove(null)}
           >
-            Cancelar
+            {tCommon('cancel')}
           </Button>
           <Button type="button" variant="danger" loading={isPending} onClick={handleConfirmRemove}>
-            Remover disco
+            {t('removeAlbumConfirm')}
           </Button>
         </div>
       </Sheet>

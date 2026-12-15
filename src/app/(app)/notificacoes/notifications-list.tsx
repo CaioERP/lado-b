@@ -5,16 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
-import {
-  markAllNotificationsReadAction,
-  markNotificationReadAction,
-} from '@/lib/actions/social';
+import { markAllNotificationsReadAction, markNotificationReadAction } from '@/lib/actions/social';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
   groupNotificationsByTime,
   type NotificationIconKind,
   type NotificationListItem,
 } from '@/lib/domain/social';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface NotificationsListProps {
   initialItems: NotificationListItem[];
@@ -110,17 +108,19 @@ function NotificationIcon({ kind }: { kind: NotificationIconKind }) {
 
 export function NotificationsList({ initialItems }: NotificationsListProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('notifications');
   const [items, setItems] = useState<NotificationListItem[]>(initialItems);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const unreadCount = useMemo(
-    () => items.filter((item) => item.readAt === null).length,
-    [items],
-  );
+  const unreadCount = useMemo(() => items.filter((item) => item.readAt === null).length, [items]);
 
-  const sections = useMemo(() => groupNotificationsByTime(items), [items]);
+  const sections = useMemo(
+    () => groupNotificationsByTime(items, undefined, locale),
+    [items, locale],
+  );
 
   function handleMarkAllRead() {
     setError(null);
@@ -137,7 +137,7 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
       setItems((current) =>
         current.map((item) => (item.readAt ? item : { ...item, readAt: nowIso })),
       );
-      setNotice(result.notice ?? 'Todas as notificações foram marcadas como lidas');
+      setNotice(result.notice ?? t('allMarkedReadNotice'));
       router.refresh();
     });
   }
@@ -157,16 +157,13 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
   if (items.length === 0) {
     return (
       <div className="space-y-4 py-6">
-        <p className="max-w-[56ch] text-body text-encarte">
-          Nenhuma notificação ainda. Quando alguém reagir, comentar, seguir você ou abrir uma rodada
-          nos seus grupos, tudo aparece aqui.
-        </p>
+        <p className="max-w-[56ch] text-body text-encarte">{t('empty')}</p>
         <div>
           <Link
             href="/grupos"
             className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
           >
-            Ver grupos
+            {t('viewGroupsCta')}
           </Link>
         </div>
       </div>
@@ -178,10 +175,10 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
       {unreadCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-caption tabular-nums text-encarte">
-            {unreadCount === 1 ? '1 não lida' : `${unreadCount} não lidas`}
+            {t('unreadCount', { count: unreadCount })}
           </p>
           <Button variant="secondary" loading={isPending} onClick={handleMarkAllRead}>
-            Marcar todas como lidas
+            {t('markAllReadButton')}
           </Button>
         </div>
       ) : null}
@@ -203,7 +200,7 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
           <section key={section.key} aria-label={section.label} className="space-y-2">
             <h2 className="text-caption font-semibold text-encarte">{section.label}</h2>
 
-            <List aria-label={`Notificações — ${section.label}`}>
+            <List aria-label={t('sectionListAria', { label: section.label })}>
               {section.items.map((item) => {
                 const unread = item.readAt === null;
                 return (
@@ -238,7 +235,7 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
                           {item.text}
                         </p>
                         <p className="text-caption text-encarte/80">
-                          {formatReviewDatePtBr(item.createdAt)}
+                          {formatReviewDatePtBr(item.createdAt, undefined, locale)}
                         </p>
                       </div>
 
@@ -248,7 +245,7 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
                             aria-hidden="true"
                             className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-agulha"
                           />
-                          <span className="sr-only">Não lida</span>
+                          <span className="sr-only">{t('unreadSr')}</span>
                         </>
                       ) : null}
                     </Link>

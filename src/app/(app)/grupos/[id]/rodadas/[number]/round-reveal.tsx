@@ -33,6 +33,7 @@ import {
 } from '@/lib/domain/round';
 import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 export interface RoundRevealEntry {
   reviewId: string;
@@ -138,6 +139,8 @@ export function RoundReveal({
   roundPolemica,
   afterReveal,
 }: RoundRevealProps) {
+  const locale = useLocale();
+  const t = useTranslations('reveal');
   const storageKey = useMemo(() => getRevealStorageKey(viewerId, roundId), [viewerId, roundId]);
 
   const orderedEntries = useMemo(() => sortRevealEntriesAscending(entries), [entries]);
@@ -206,13 +209,15 @@ export function RoundReveal({
   }, [orderedEntries, staggerTimings, viewerId]);
 
   const buildRevealAnnouncement = useCallback(() => {
-    const countLabel =
-      orderedEntries.length === 1 ? '1 nota revelada' : `${orderedEntries.length} notas reveladas`;
+    const countLabel = t('announcementScoresCount', { count: orderedEntries.length });
     if (groupScoreSummary) {
-      return `Lado B aberto. ${countLabel}. Nota do grupo ${groupScoreSummary.formatted} de 10.`;
+      return t('announcementWithGroupScore', {
+        countLabel,
+        score: groupScoreSummary.formatted,
+      });
     }
-    return `Lado B aberto. ${countLabel}.`;
-  }, [orderedEntries.length, groupScoreSummary]);
+    return t('announcementPlain', { countLabel });
+  }, [orderedEntries.length, groupScoreSummary, t]);
 
   const startReveal = useCallback(() => {
     persistRevealSeen(storageKey);
@@ -312,10 +317,10 @@ export function RoundReveal({
 
   const statusText =
     effectivePhase === 'animating'
-      ? 'Virando o disco'
+      ? t('statusAnimating')
       : effectivePhase === 'ready'
-        ? 'Pronto para virar'
-        : 'Lado B aberto';
+        ? t('statusReady')
+        : t('statusDone');
 
   return (
     <div className="space-y-8">
@@ -339,7 +344,7 @@ export function RoundReveal({
               tabIndex={-1}
               className="text-sub font-semibold text-papel focus:outline-none"
             >
-              {effectivePhase === 'done' ? 'Avaliações' : 'Notas reveladas'}
+              {effectivePhase === 'done' ? t('headingDone') : t('headingRevealing')}
             </h2>
             <p data-testid="round-reveal-status" className="text-caption text-encarte">
               {statusText}
@@ -348,11 +353,11 @@ export function RoundReveal({
 
           {effectivePhase === 'ready' ? (
             <Button variant="primary" onClick={startReveal} className="px-3.5 py-2 text-caption">
-              Virar o disco
+              {t('startButton')}
             </Button>
           ) : effectivePhase === 'animating' ? (
             <Button variant="secondary" onClick={skipReveal} className="px-3.5 py-2 text-caption">
-              Virar tudo
+              {t('skipButton')}
             </Button>
           ) : null}
         </div>
@@ -360,7 +365,7 @@ export function RoundReveal({
         {effectivePhase !== 'done' ? (
           <ul
             ref={cardsRef}
-            aria-label="Notas dos membros na rodada"
+            aria-label={t('cardsListAria')}
             data-testid="round-reveal-cards"
             className="grid grid-cols-2 gap-3"
           >
@@ -422,7 +427,7 @@ export function RoundReveal({
                             {entry.displayName}
                             {isViewer ? (
                               <span className="ml-1.5 text-caption font-normal text-agulha">
-                                (você)
+                                {t('youParen')}
                               </span>
                             ) : null}
                           </p>
@@ -458,7 +463,10 @@ export function RoundReveal({
             })}
           </ul>
         ) : (
-          <List aria-label={`Avaliações da Rodada ${roundNumber}`} data-testid="round-reviews-list">
+          <List
+            aria-label={t('reviewsListAria', { number: roundNumber })}
+            data-testid="round-reviews-list"
+          >
             {orderedEntries.map((review) => {
               const isViewer = review.userId === viewerId;
               const tone = resolveRoundScoreTone({
@@ -493,13 +501,13 @@ export function RoundReveal({
                           {review.displayName}
                           {isViewer ? (
                             <span className="ml-1.5 text-caption font-normal text-agulha">
-                              (você)
+                              {t('youParen')}
                             </span>
                           ) : null}
                         </p>
                         <p className="truncate text-caption text-encarte">@{review.username}</p>
                         <p className="text-caption text-encarte/80">
-                          {formatReviewDatePtBr(review.createdAt)}
+                          {formatReviewDatePtBr(review.createdAt, undefined, locale)}
                         </p>
                       </div>
                     </Link>
@@ -509,7 +517,7 @@ export function RoundReveal({
 
                   {review.favoriteTrackTitle ? (
                     <p className="text-caption text-encarte">
-                      Faixa favorita:{' '}
+                      {t('favoriteTrackLabel')}{' '}
                       <span className="text-papel">
                         {formatTrackDisplayTitle(review.favoriteTrackTitle)}
                       </span>
@@ -517,7 +525,7 @@ export function RoundReveal({
                   ) : null}
 
                   {review.tags.length > 0 ? (
-                    <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
+                    <ul aria-label={t('tagsAria')} className="flex flex-wrap gap-1.5">
                       {review.tags.map((tag) => (
                         <li
                           key={tag}
@@ -552,7 +560,7 @@ export function RoundReveal({
         )}
       </section>
 
-      {/* Finale: "Nota do grupo" + polêmica enter LAST, only after the final card flips */}
+      {/* Finale: "Nota do grupo" / "Group score" + polêmica enter LAST, only after the final card flips */}
       {effectivePhase === 'done' && (groupScoreSummary || roundPolemica) ? (
         <div
           data-testid="round-reveal-finale"

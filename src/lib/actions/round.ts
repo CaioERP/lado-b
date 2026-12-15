@@ -1,47 +1,72 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { importOrGetAlbumByDeezerId } from '@/lib/catalog/import-album';
+import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export type RoundActionResult<T = undefined> =
   (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
 
-function mapRoundMutationError(message: string): string {
+function mapRoundMutationError(message: string, locale: Locale): string {
+  const t = getTranslator(locale, 'rounds');
   if (message.includes('not_authorized')) {
-    return 'Apenas dono e admins podem gerenciar as rodadas deste grupo.';
+    return t('errManageUnauthorized');
   }
   if (message.includes('not_a_member')) {
-    return 'Você não faz parte deste grupo.';
+    return t('errNotMember');
   }
   if (message.includes('not_current_picker')) {
-    return 'Não é a sua vez de escolher o disco desta rodada.';
+    return t('errNotCurrentPicker');
   }
   if (message.includes('picker_deadline_expired')) {
-    return 'O prazo para escolher acabou e a vez passou para o próximo membro.';
+    return t('errPickerDeadlineExpired');
   }
   if (message.includes('round_already_picked')) {
-    return 'Esta rodada já tem um disco escolhido.';
+    return t('errAlreadyPicked');
   }
   if (message.includes('round_not_found')) {
-    return 'Rodada não encontrada.';
+    return t('errNotFound');
   }
   if (message.includes('album_not_found')) {
-    return 'Disco não encontrado no catálogo.';
+    return t('errAlbumNotFound');
   }
   if (message.includes('active_round_already_exists')) {
-    return 'Já existe uma rodada ativa neste grupo.';
+    return t('errActiveRoundExists');
   }
-  return 'Não foi possível concluir agora. Tente novamente em instantes.';
+  return t('errGeneric');
 }
 
-async function getAuthenticatedClient() {
+function mapImportAlbumError(
+  result: Extract<ImportAlbumResult, { ok: false }>,
+  locale: Locale,
+): string {
+  const t = getTranslator(locale, 'rounds');
+  const tCommon = getTranslator(locale, 'common');
+  switch (result.reason) {
+    case 'invalid_id':
+      return t('errInvalidAlbum');
+    case 'not_found':
+      return t('errAlbumNotFound');
+    case 'not_configured':
+      return tCommon('serviceUnavailable');
+    case 'upstream_error':
+      return t('errImportAlbumUnavailable');
+  }
+}
+
+async function getAuthenticatedClient(locale: Locale) {
+  const tCommon = getTranslator(locale, 'common');
+  const tRounds = getTranslator(locale, 'rounds');
+
   const supabase = await createClient();
   if (!supabase) {
     return {
       ok: false as const,
-      error: 'Serviço indisponível no momento. Tente novamente.',
+      error: tCommon('serviceUnavailable'),
     };
   }
 
@@ -53,7 +78,7 @@ async function getAuthenticatedClient() {
   if (authError || !user) {
     return {
       ok: false as const,
-      error: 'Sua sessão expirou. Entre novamente para continuar.',
+      error: tRounds('errSessionExpired'),
     };
   }
 
@@ -63,11 +88,14 @@ async function getAuthenticatedClient() {
 export async function startRoundsAction(
   groupId: string,
 ): Promise<RoundActionResult<{ roundId: string | null }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'rounds');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -77,7 +105,7 @@ export async function startRoundsAction(
   });
 
   if (error) {
-    return { ok: false, error: mapRoundMutationError(error.message) };
+    return { ok: false, error: mapRoundMutationError(error.message, locale) };
   }
 
   revalidatePath(`/grupos/${groupId}`);
@@ -86,11 +114,14 @@ export async function startRoundsAction(
 }
 
 export async function stopRoundsAction(groupId: string): Promise<RoundActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'rounds');
+
   if (!isUuid(groupId)) {
-    return { ok: false, error: 'Grupo inválido.' };
+    return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -100,7 +131,7 @@ export async function stopRoundsAction(groupId: string): Promise<RoundActionResu
   });
 
   if (error) {
-    return { ok: false, error: mapRoundMutationError(error.message) };
+    return { ok: false, error: mapRoundMutationError(error.message, locale) };
   }
 
   revalidatePath(`/grupos/${groupId}`);
@@ -108,23 +139,24 @@ export async function stopRoundsAction(groupId: string): Promise<RoundActionResu
   return { ok: true };
 }
 
-function mapCloseRoundEarlyError(message: string): string {
+function mapCloseRoundEarlyError(message: string, locale: Locale): string {
+  const t = getTranslator(locale, 'rounds');
   if (message.includes('not_authorized')) {
-    return 'Só quem escolheu o disco ou um admin do grupo pode encerrar a rodada.';
+    return t('errCloseUnauthorized');
   }
   if (message.includes('not_a_member')) {
-    return 'Você não faz parte deste grupo.';
+    return t('errNotMember');
   }
   if (message.includes('round_already_closed')) {
-    return 'Esta rodada já foi encerrada.';
+    return t('errAlreadyClosed');
   }
   if (message.includes('round_not_open')) {
-    return 'Esta rodada ainda não está aberta para encerrar.';
+    return t('errNotOpenToClose');
   }
   if (message.includes('round_not_found')) {
-    return 'Rodada não encontrada.';
+    return t('errNotFound');
   }
-  return 'Não foi possível encerrar a rodada agora. Tente novamente em instantes.';
+  return t('errCloseFailed');
 }
 
 export async function closeRoundEarlyAction(
@@ -133,11 +165,14 @@ export async function closeRoundEarlyAction(
   roundNumber: number,
   albumId?: string | null,
 ): Promise<RoundActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'rounds');
+
   if (!isUuid(groupId) || !isUuid(roundId) || !Number.isInteger(roundNumber) || roundNumber < 1) {
-    return { ok: false, error: 'Rodada inválida.' };
+    return { ok: false, error: t('errInvalidRound') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -147,7 +182,7 @@ export async function closeRoundEarlyAction(
   });
 
   if (error) {
-    return { ok: false, error: mapCloseRoundEarlyError(error.message) };
+    return { ok: false, error: mapCloseRoundEarlyError(error.message, locale) };
   }
 
   revalidatePath(`/grupos/${groupId}/rodadas/${roundNumber}`);
@@ -165,15 +200,18 @@ export async function pickDeezerAlbumForRoundAction(
   roundId: string,
   deezerId: number,
 ): Promise<RoundActionResult<{ groupId: string; roundNumber: number; albumId: string }>> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'rounds');
+
   if (!isUuid(groupId) || !isUuid(roundId)) {
-    return { ok: false, error: 'Rodada inválida.' };
+    return { ok: false, error: t('errInvalidRound') };
   }
 
   if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const auth = await getAuthenticatedClient();
+  const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
@@ -189,20 +227,20 @@ export async function pickDeezerAlbumForRoundAction(
     .maybeSingle();
 
   if (!roundCheck) {
-    return { ok: false, error: 'Rodada não encontrada.' };
+    return { ok: false, error: t('errNotFound') };
   }
 
   if (roundCheck.album_id !== null) {
-    return { ok: false, error: 'Esta rodada já tem um disco escolhido.' };
+    return { ok: false, error: t('errAlreadyPicked') };
   }
 
   if (roundCheck.picker_id !== auth.user.id) {
-    return { ok: false, error: 'Não é a sua vez de escolher o disco desta rodada.' };
+    return { ok: false, error: t('errNotCurrentPicker') };
   }
 
   const importResult = await importOrGetAlbumByDeezerId(deezerId);
   if (!importResult.ok) {
-    return { ok: false, error: importResult.message };
+    return { ok: false, error: mapImportAlbumError(importResult, locale) };
   }
 
   const { data, error } = await auth.supabase.rpc('pick_round_album', {
@@ -211,12 +249,12 @@ export async function pickDeezerAlbumForRoundAction(
   });
 
   if (error) {
-    return { ok: false, error: mapRoundMutationError(error.message) };
+    return { ok: false, error: mapRoundMutationError(error.message, locale) };
   }
 
   const row = Array.isArray(data) ? data[0] : null;
   if (!row) {
-    return { ok: false, error: 'Não foi possível abrir a rodada agora. Tente novamente.' };
+    return { ok: false, error: t('errOpenRoundFailed') };
   }
 
   revalidatePath(`/grupos/${groupId}`);

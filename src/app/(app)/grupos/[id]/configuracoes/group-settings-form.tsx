@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Surface } from '@/components/ui/surface';
 import { updateGroupSettingsAction } from '@/lib/actions/group';
 import { GROUP_NAME_MAX_LENGTH, validateGroupSettings } from '@/lib/domain/group';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface GroupSettingsFormProps {
   groupId: string;
@@ -21,6 +22,8 @@ export function GroupSettingsForm({
   initialPickerTimeoutHours,
 }: GroupSettingsFormProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('groups');
   const [name, setName] = useState(initialName);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,11 +34,14 @@ export function GroupSettingsForm({
     setNotice(null);
     setError(null);
 
-    const validation = validateGroupSettings({
-      name,
-      roundDurationDays: initialRoundDurationDays,
-      pickerTimeoutHours: initialPickerTimeoutHours,
-    });
+    const validation = validateGroupSettings(
+      {
+        name,
+        roundDurationDays: initialRoundDurationDays,
+        pickerTimeoutHours: initialPickerTimeoutHours,
+      },
+      locale,
+    );
 
     if (!validation.ok) {
       setError(validation.error);
@@ -50,25 +56,31 @@ export function GroupSettingsForm({
       }
 
       setName(result.data.name);
-      setNotice('Nome do grupo salvo');
+      setNotice(t('groupNameSavedNotice'));
       router.refresh();
     });
   }
 
   return (
-    <section aria-labelledby="group-settings-heading" className="space-y-4 border-t border-linha pt-6">
+    <section
+      aria-labelledby="group-settings-heading"
+      className="space-y-4 border-t border-linha pt-6"
+    >
       <div className="space-y-1">
         <h2 id="group-settings-heading" className="text-sub font-semibold text-papel">
-          Dados do grupo
+          {t('groupDetailsHeading')}
         </h2>
-        <p className="text-caption text-encarte">Altere o nome exibido para os membros do grupo.</p>
+        <p className="text-caption text-encarte">{t('groupDetailsDesc')}</p>
       </div>
 
       <Surface padding="md">
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
-            <label htmlFor="group-name-input" className="block text-caption font-semibold text-papel">
-              Nome do grupo
+            <label
+              htmlFor="group-name-input"
+              className="block text-caption font-semibold text-papel"
+            >
+              {t('groupNameLabel')}
             </label>
             <input
               id="group-name-input"
@@ -97,7 +109,7 @@ export function GroupSettingsForm({
           ) : null}
 
           <Button type="submit" variant="secondary" loading={isPending}>
-            Salvar configurações
+            {t('saveSettingsButton')}
           </Button>
         </form>
       </Surface>

@@ -1,7 +1,10 @@
+'use client';
+
 import Link from 'next/link';
 import { Cover } from '@/components/ui/cover';
 import { formatScore } from '@/lib/domain/score';
 import { formatPolemicaSpread, type PolemicaData } from '@/lib/domain/social';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface PolemicaBlockProps {
   polemica: PolemicaData;
@@ -10,10 +13,13 @@ interface PolemicaBlockProps {
 }
 
 export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps) {
-  const spreadText = formatPolemicaSpread(polemica.minScore, polemica.maxScore);
+  const locale = useLocale();
+  const t = useTranslations('social');
+  const spreadText = formatPolemicaSpread(polemica.minScore, polemica.maxScore, locale);
+  const capitalizedSpread = spreadText.charAt(0).toUpperCase() + spreadText.slice(1);
   const minScoreLabel = formatScore(polemica.minScore);
   const maxScoreLabel = formatScore(polemica.maxScore);
-  const heading = variant === 'group' ? 'Polêmica do grupo' : 'Polêmica na rodada';
+  const heading = variant === 'group' ? t('polemicaGroupHeading') : t('polemicaRoundHeading');
   const albumHref = `/album/${polemica.albumId}?grupo=${groupId}`;
 
   return (
@@ -29,7 +35,7 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
           <Link href={albumHref} className="shrink-0">
             <Cover
               src={polemica.albumCoverUrl}
-              alt={`Capa de ${polemica.albumTitle}`}
+              alt={t('coverAlt', { title: polemica.albumTitle })}
               size="sm"
               seed={`${polemica.albumArtist}-${polemica.albumTitle}`}
             />
@@ -41,9 +47,7 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
                 {polemica.albumTitle}
               </Link>
             </p>
-            <p className="text-caption tabular-nums text-papel/90">
-              {spreadText.charAt(0).toUpperCase() + spreadText.slice(1)}
-            </p>
+            <p className="text-caption tabular-nums text-papel/90">{capitalizedSpread}</p>
             <p className="text-caption tabular-nums text-encarte">
               <Link
                 href={`/u/${polemica.minRater.username}`}
@@ -51,22 +55,20 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
               >
                 {polemica.minRater.displayName}
               </Link>{' '}
-              deu {minScoreLabel} e{' '}
+              {t('polemicaGavePrefix', { minScore: minScoreLabel })}{' '}
               <Link
                 href={`/u/${polemica.maxRater.username}`}
                 className="font-semibold text-papel hover:text-agulha"
               >
                 {polemica.maxRater.displayName}
               </Link>{' '}
-              deu {maxScoreLabel}
+              {t('polemicaGaveSuffix', { maxScore: maxScoreLabel })}
             </p>
           </div>
         </div>
       ) : (
         <div className="mt-1 space-y-1">
-          <p className="text-body font-semibold tabular-nums text-papel">
-            {spreadText.charAt(0).toUpperCase() + spreadText.slice(1)}
-          </p>
+          <p className="text-body font-semibold tabular-nums text-papel">{capitalizedSpread}</p>
           <p className="text-caption tabular-nums text-encarte">
             <Link
               href={`/u/${polemica.minRater.username}`}
@@ -74,14 +76,14 @@ export function PolemicaBlock({ polemica, groupId, variant }: PolemicaBlockProps
             >
               {polemica.minRater.displayName}
             </Link>{' '}
-            deu {minScoreLabel} e{' '}
+            {t('polemicaGavePrefix', { minScore: minScoreLabel })}{' '}
             <Link
               href={`/u/${polemica.maxRater.username}`}
               className="font-semibold text-papel hover:text-agulha"
             >
               {polemica.maxRater.displayName}
             </Link>{' '}
-            deu {maxScoreLabel}
+            {t('polemicaGaveSuffix', { maxScore: maxScoreLabel })}
           </p>
         </div>
       )}

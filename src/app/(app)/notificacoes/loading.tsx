@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function NotificationsLoading() {
+export default async function NotificationsLoading() {
+  const t = await getTranslations('notifications');
+
   return (
-    <SkeletonRegion label="Carregando notificações…" className="space-y-6">
+    <SkeletonRegion label={t('loading')} className="space-y-6">
       <div>
         <Skeleton className="h-8 w-40" />
       </div>

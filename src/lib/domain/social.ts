@@ -94,41 +94,67 @@ export function getReactionDefinition(kind: ReactionKind): ReactionDefinition {
   return REACTION_BY_KIND[kind];
 }
 
+export function getReactionLabel(kind: ReactionKind, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'social');
+  switch (kind) {
+    case 'fogo':
+      return t('reactionFogo');
+    case 'coracao':
+      return t('reactionCoracao');
+    case 'risada':
+      return t('reactionRisada');
+    case 'concordo':
+      return t('reactionConcordo');
+    case 'discordo':
+      return t('reactionDiscordo');
+  }
+}
+
 export const COMMENT_BODY_MIN_LENGTH = 1;
 export const COMMENT_BODY_MAX_LENGTH = 1000;
 
 export type CommentValidationResult = { ok: true; value: string } | { ok: false; error: string };
 
-export function validateCommentBody(raw: string | null | undefined): CommentValidationResult {
+export function validateCommentBody(
+  raw: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): CommentValidationResult {
+  const t = getTranslator(locale, 'social');
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Escreva um comentário antes de enviar.' };
+    return { ok: false, error: t('errCommentEmpty') };
   }
 
   const trimmed = raw.trim();
   if (trimmed.length < COMMENT_BODY_MIN_LENGTH) {
-    return { ok: false, error: 'Escreva um comentário antes de enviar.' };
+    return { ok: false, error: t('errCommentEmpty') };
   }
 
   if (trimmed.length > COMMENT_BODY_MAX_LENGTH) {
     return {
       ok: false,
-      error: `O comentário pode ter no máximo ${COMMENT_BODY_MAX_LENGTH} caracteres.`,
+      error: t('errCommentMax', { max: COMMENT_BODY_MAX_LENGTH }),
     };
   }
 
   return { ok: true, value: trimmed };
 }
 
-export function formatCommentCountLabel(count: number): string {
+export function formatCommentCountLabel(count: number, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'social');
   const safe = Math.max(0, Math.trunc(count));
   if (safe === 0) {
-    return 'Comentar';
+    return t('commentCta');
   }
-  return safe === 1 ? '1 comentário' : `${safe} comentários`;
+  return t('commentCount', { count: safe });
 }
 
-export function formatPolemicaSpread(minScore: number, maxScore: number): string {
-  return `as notas vão de ${formatScore(minScore)} a ${formatScore(maxScore)}`;
+export function formatPolemicaSpread(
+  minScore: number,
+  maxScore: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'social');
+  return t('polemicaSpread', { min: formatScore(minScore), max: formatScore(maxScore) });
 }
 
 export const NOTIFICATION_KINDS = [
@@ -429,9 +455,25 @@ export interface NotificationTimeSection<T> {
   items: T[];
 }
 
+export function getNotificationTimeGroupLabel(
+  group: NotificationTimeGroup,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'notifications');
+  switch (group) {
+    case 'hoje':
+      return t('timeGroupToday');
+    case 'esta_semana':
+      return t('timeGroupThisWeek');
+    case 'antes':
+      return t('timeGroupEarlier');
+  }
+}
+
 export function groupNotificationsByTime<T extends { createdAt: string }>(
   items: readonly T[],
   now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
 ): NotificationTimeSection<T>[] {
   const buckets: Record<NotificationTimeGroup, T[]> = {
     hoje: [],
@@ -449,7 +491,7 @@ export function groupNotificationsByTime<T extends { createdAt: string }>(
     if (buckets[key].length > 0) {
       sections.push({
         key,
-        label: NOTIFICATION_TIME_GROUP_LABELS[key],
+        label: getNotificationTimeGroupLabel(key, locale),
         items: buckets[key],
       });
     }

@@ -202,4 +202,36 @@ describe('invite labels and formatting', () => {
       ),
     ).toBe(false);
   });
+
+  it('formats roles, validators, invite labels, and counts in English', () => {
+    const now = Date.UTC(2026, 11, 13, 12, 0, 0);
+    expect(getRoleLabel('owner', 'en')).toBe('Owner');
+    expect(getRoleLabel('admin', 'en')).toBe('Admin');
+    expect(getRoleLabel('member', 'en')).toBe('Member');
+
+    expect(validateGroupName('   ', 'en')).toEqual({
+      ok: false,
+      error: 'Enter a name for the group.',
+    });
+    expect(
+      validateGroupSettings({ name: 'Club', roundDurationDays: 0, pickerTimeoutHours: 48 }, 'en'),
+    ).toEqual({
+      ok: false,
+      error: 'Round duration must be between 1 and 30 days.',
+    });
+
+    expect(formatInviteExpiry(new Date(now - 1000).toISOString(), now, 'en')).toBe('Expired');
+    expect(formatInviteExpiry(new Date(now + 5 * 3_600_000).toISOString(), now, 'en')).toBe(
+      'Expires in 5 hours',
+    );
+    expect(formatInviteExpiry(new Date(now + 7 * 86_400_000).toISOString(), now, 'en')).toBe(
+      'Expires in 7 days',
+    );
+    expect(formatInviteUses(0, 1, 'en')).toBe('0 of 1 use');
+    expect(formatInviteUses(3, 20, 'en')).toBe('3 of 20 uses');
+    expect(formatGroupAlbumCount(0, 'en')).toBe('No albums yet');
+    expect(formatGroupAlbumCount(1, 'en')).toBe('1 album');
+    expect(formatGroupAlbumCount(8, 'en')).toBe('8 albums');
+    expect(formatRatedProgress(4, 6, 'en')).toBe('4 of 6 rated');
+  });
 });
