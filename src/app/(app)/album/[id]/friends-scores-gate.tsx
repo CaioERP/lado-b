@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface FriendsScoresGateProps {
   hasViewerReview: boolean;
@@ -18,6 +19,7 @@ export function FriendsScoresGate({
   hasVisibleOtherRatings,
   children,
 }: FriendsScoresGateProps) {
+  const t = useTranslations('album');
   const [revealed, setRevealed] = useState(false);
 
   if (hasViewerReview || !hasVisibleOtherRatings || revealed) {
@@ -26,16 +28,14 @@ export function FriendsScoresGate({
 
   return (
     <section
-      aria-label="Notas dos amigos"
+      aria-label={t('friendsScoresAria')}
       data-testid="friends-scores-gate"
       className="space-y-3 border-t border-linha pt-6"
     >
-      <p className="max-w-[58ch] text-body text-encarte">
-        As médias e avaliações dos amigos ficam guardadas até você publicar a sua nota.
-      </p>
+      <p className="max-w-[58ch] text-body text-encarte">{t('friendsScoresGateBody')}</p>
       <div>
         <Button type="button" variant="secondary" onClick={() => setRevealed(true)}>
-          Ver notas dos amigos (pode influenciar)
+          {t('friendsScoresRevealCta')}
         </Button>
       </div>
     </section>

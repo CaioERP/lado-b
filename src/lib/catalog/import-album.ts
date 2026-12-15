@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { after } from 'next/server';
+import { DEFAULT_LOCALE } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import { fetchDeezerAlbumWithTracks } from './deezer';
 import { fetchLastfmCuratedGenres } from './lastfm';
@@ -85,12 +88,22 @@ export function parseDeezerIdParam(raw: string): number | null {
  *
  * Idempotent and safe under concurrent requests via `onConflict` upserts.
  */
+async function getCatalogTranslator() {
+  try {
+    const locale = await getLocale();
+    return getTranslator(locale, 'album');
+  } catch {
+    return getTranslator(DEFAULT_LOCALE, 'album');
+  }
+}
+
 export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<ImportAlbumResult> {
+  const t = await getCatalogTranslator();
   if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
     return {
       ok: false,
       reason: 'invalid_id',
-      message: 'Identificador de álbum inválido.',
+      message: t('catalogInvalidAlbumId'),
     };
   }
 
@@ -99,7 +112,7 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     return {
       ok: false,
       reason: 'not_configured',
-      message: 'Catálogo indisponível no momento. Tente novamente em instantes.',
+      message: t('catalogUnavailable'),
     };
   }
 
@@ -155,7 +168,7 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     return {
       ok: false,
       reason: 'upstream_error',
-      message: 'Não foi possível salvar este disco no catálogo agora. Tente novamente.',
+      message: t('catalogSaveAlbumError'),
     };
   }
 
@@ -182,7 +195,10 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     const curatedGenres = await curatedGenresPromise;
 
     // 1) Broad genres (from Deezer + parent genres required by curated Last.fm tags).
-    const broadMap = new Map<string, { slug: string; name: string; source: 'deezer' | 'curated' }>();
+    const broadMap = new Map<
+      string,
+      { slug: string; name: string; source: 'deezer' | 'curated' }
+    >();
     for (const genre of bundle.genres) {
       broadMap.set(genre.slug, { slug: genre.slug, name: genre.name, source: 'deezer' });
     }
@@ -240,7 +256,10 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     }
 
     // 3) Link album_genres (weight 0.50 for broad Deezer genres, 1.00 for curated fine genres).
-    const albumGenreRows = new Map<string, { album_id: string; genre_id: string; weight: number }>();
+    const albumGenreRows = new Map<
+      string,
+      { album_id: string; genre_id: string; weight: number }
+    >();
 
     for (const genre of bundle.genres) {
       const genreId = broadIdBySlug.get(genre.slug);
@@ -268,7 +287,7 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
     return {
       ok: false,
       reason: 'upstream_error',
-      message: 'Não foi possível importar as faixas deste disco agora. Tente novamente.',
+      message: t('catalogImportTracksError'),
     };
   }
 

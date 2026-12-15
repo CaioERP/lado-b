@@ -18,6 +18,7 @@ import {
   type RankedDiscoveryItem,
 } from '@/lib/domain/discovery';
 import { formatScore } from '@/lib/domain/score';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface DiscoveryListProps {
   items: RankedDiscoveryItem[];
@@ -30,6 +31,8 @@ interface DiscoveryListProps {
 
 export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('discover');
   const [dismissedIds, setDismissedIds] = useState<Record<number, boolean>>({});
   const [queuedIds, setQueuedIds] = useState<Record<number, boolean>>({});
   const [pendingQueueId, setPendingQueueId] = useState<number | null>(null);
@@ -57,7 +60,7 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
       }
 
       setQueuedIds((prev) => ({ ...prev, [albumId]: true }));
-      setNotice(`"${albumTitle}" adicionado à sua fila`);
+      setNotice(t('noticeAddedToQueue', { title: albumTitle }));
       router.refresh();
     });
   }
@@ -71,8 +74,8 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
     setDismissedIds((prev) => ({ ...prev, [albumId]: true }));
     setNotice(
       kind === 'known'
-        ? `"${albumTitle}" marcado como já conhecido`
-        : `"${albumTitle}" removido das sugestões`,
+        ? t('noticeMarkedKnown', { title: albumTitle })
+        : t('noticeDismissed', { title: albumTitle }),
     );
 
     startTransition(async () => {
@@ -94,7 +97,7 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
 
   return (
     <section
-      aria-label="Sugestões de discos"
+      aria-label={t('suggestionsRegionAria')}
       data-cold-deezer-calls={coldMetrics?.deezerCalls}
       data-cold-elapsed-ms={coldMetrics?.elapsedMs}
       className="space-y-4"
@@ -114,21 +117,19 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
       {visibleItems.length === 0 ? (
         <div className="space-y-3 border-t border-linha pt-6">
           <p className="max-w-[58ch] text-body text-encarte">
-            {level === 'ladob'
-              ? 'Nenhum disco fora do radar apareceu neste nível agora. Experimente Equilibrado ou clique em Novas sugestões.'
-              : 'Você já viu todas as sugestões deste lote. Troque de nível ou clique em Novas sugestões mais tarde.'}
+            {level === 'ladob' ? t('emptyLadob') : t('emptyDefault')}
           </p>
           {level === 'ladob' ? (
             <Link
               href="/descobrir?nivel=equilibrado"
               className="inline-flex min-h-11 items-center text-caption font-semibold text-papel underline underline-offset-4 hover:text-agulha"
             >
-              Ver nível Equilibrado
+              {t('switchToBalancedCta')}
             </Link>
           ) : null}
         </div>
       ) : (
-        <List aria-label="Discos sugeridos">
+        <List aria-label={t('suggestionsListAria')}>
           {visibleItems.map((item) => {
             const c = item.candidate;
             const isQueued = Boolean(queuedIds[c.deezerAlbumId]);
@@ -154,15 +155,13 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
                         </p>
                         {item.wildcard ? (
                           <span className="inline-flex shrink-0 items-center rounded-pill border border-contraponto/50 bg-contraponto/15 px-2.5 py-0.5 text-caption font-semibold leading-snug text-contraponto">
-                            Aposta
+                            {t('wildcardBadge')}
                           </span>
                         ) : null}
                       </div>
 
                       {item.wildcard ? (
-                        <p className="text-caption text-contraponto/90">
-                          Sugestão mais ousada, fora do seu radar habitual
-                        </p>
+                        <p className="text-caption text-contraponto/90">{t('wildcardSubtitle')}</p>
                       ) : null}
 
                       <p className="truncate text-caption text-encarte">
@@ -174,21 +173,24 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
 
                       {c.source === 'graph' ? (
                         <p className="text-caption text-papel/90">
-                          Porque você deu{' '}
+                          {t('graphReasonPrefix')}{' '}
                           <span className="font-semibold tabular-nums">
                             {formatScore(c.reason.seedScore)}
                           </span>{' '}
-                          pro <em className="italic">{c.reason.seedAlbumTitle}</em>
-                          {c.reason.viaArtistName ? `, via ${c.reason.viaArtistName}` : ''}
+                          {t('graphReasonFor')}{' '}
+                          <em className="italic">{c.reason.seedAlbumTitle}</em>
+                          {c.reason.viaArtistName
+                            ? t('graphReasonVia', { artist: c.reason.viaArtistName })
+                            : ''}
                         </p>
                       ) : (
                         <p className="text-caption font-semibold tabular-nums text-contraponto">
-                          {formatFriendDiscoveryReason(c.reason)}
+                          {formatFriendDiscoveryReason(c.reason, locale)}
                         </p>
                       )}
 
                       <p className="text-caption tabular-nums text-encarte">
-                        {formatDeezerFansPtBr(item.effectiveArtistFans)}
+                        {formatDeezerFansPtBr(item.effectiveArtistFans, locale)}
                       </p>
                     </div>
                   </Link>
@@ -202,9 +204,13 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
                     disabled={isQueued || (pendingQueueId !== null && !isQueueLoading)}
                     loading={isQueueLoading}
                     onClick={() => handleAddToQueue(item)}
-                    aria-label={isQueued ? `Na fila: ${c.title}` : `Pôr na fila: ${c.title}`}
+                    aria-label={
+                      isQueued
+                        ? t('inQueueAria', { title: c.title })
+                        : t('addToQueueAria', { title: c.title })
+                    }
                   >
-                    {isQueued ? 'Na fila' : 'Pôr na fila'}
+                    {isQueued ? t('inQueueCta') : t('addToQueueCta')}
                   </Button>
 
                   <Button
@@ -212,9 +218,9 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
                     variant="ghost"
                     className="px-2! text-caption!"
                     onClick={() => handleFeedback(item, 'known')}
-                    aria-label={`Já conheço ${c.title}`}
+                    aria-label={t('knownAria', { title: c.title })}
                   >
-                    Já conheço
+                    {t('knownCta')}
                   </Button>
 
                   <Button
@@ -222,9 +228,9 @@ export function DiscoveryList({ items, level, coldMetrics }: DiscoveryListProps)
                     variant="ghost"
                     className="px-2! text-caption!"
                     onClick={() => handleFeedback(item, 'dislike')}
-                    aria-label={`Não curti ${c.title}`}
+                    aria-label={t('dislikeAria', { title: c.title })}
                   >
-                    Não curti
+                    {t('dislikeCta')}
                   </Button>
                 </div>
               </li>

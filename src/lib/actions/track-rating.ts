@@ -4,6 +4,9 @@ import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseScoreInput } from '@/lib/domain/score';
 import { deriveViewerFavoriteTrack } from '@/lib/domain/track-rating';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { createClient } from '@/lib/supabase/server';
 
@@ -85,36 +88,41 @@ export interface DeleteTrackRatingInput {
 
 export type DeleteTrackRatingResult = { ok: true } | { ok: false; error: string };
 
-function mapTrackRatingDbError(code: string | undefined, message: string): string {
+function mapTrackRatingDbError(code: string | undefined, message: string, locale: Locale): string {
+  const t = getTranslator(locale, 'album');
   if (code === '23514' && message.includes('track_ratings_score_step_check')) {
-    return 'Escolha uma nota entre 0 e 10, em passos de 0.5.';
+    return t('errScoreRange');
   }
 
   if (code === '23503') {
     if (message.includes('track_ratings_track_same_album_fkey')) {
-      return 'Esta faixa não pertence a este disco.';
+      return t('errTrackNotInAlbum');
     }
-    return 'Disco ou faixa não encontrado.';
+    return t('errAlbumOrTrackNotFound');
   }
 
-  return 'Não foi possível salvar a nota da faixa agora. Tente novamente em instantes.';
+  return t('errTrackSaveGeneric');
 }
 
 export async function saveTrackRatingAction(
   input: SaveTrackRatingInput,
 ): Promise<SaveTrackRatingResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'album');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
-    return { ok: false, error: 'Faixa inválida.' };
+    return { ok: false, error: t('errInvalidTrack') };
   }
 
   const score = parseScoreInput(input.score);
   if (score === null) {
-    return { ok: false, error: 'Escolha uma nota entre 0 e 10, em passos de 0.5.' };
+    return { ok: false, error: t('errScoreRange') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -123,7 +131,7 @@ export async function saveTrackRatingAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para avaliar esta faixa.' };
+    return { ok: false, error: t('errTrackSaveSession') };
   }
 
   const { error: upsertError } = await supabase.from('track_ratings').upsert(
@@ -139,7 +147,7 @@ export async function saveTrackRatingAction(
   if (upsertError) {
     return {
       ok: false,
-      error: mapTrackRatingDbError(upsertError.code, upsertError.message),
+      error: mapTrackRatingDbError(upsertError.code, upsertError.message, locale),
     };
   }
 
@@ -154,13 +162,17 @@ export async function saveTrackRatingAction(
 export async function deleteTrackRatingAction(
   input: DeleteTrackRatingInput,
 ): Promise<DeleteTrackRatingResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'album');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
-    return { ok: false, error: 'Faixa inválida.' };
+    return { ok: false, error: t('errInvalidTrack') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -169,7 +181,7 @@ export async function deleteTrackRatingAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para remover esta nota.' };
+    return { ok: false, error: t('errTrackRemoveSession') };
   }
 
   const { error: deleteError } = await supabase
@@ -180,7 +192,7 @@ export async function deleteTrackRatingAction(
     .eq('album_id', input.albumId);
 
   if (deleteError) {
-    return { ok: false, error: 'Não foi possível remover a nota da faixa agora. Tente novamente.' };
+    return { ok: false, error: t('errTrackRemoveGeneric') };
   }
 
   await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId, input.trackId);

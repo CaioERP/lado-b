@@ -18,14 +18,18 @@ import { resolveAlbumYear } from '@/lib/domain/album';
 import { canManageGroup } from '@/lib/domain/group';
 import {
   computeGroupScore,
-  formatMissingForGroupScore,
+  MIN_GROUP_SCORE_MEMBERS,
   toGroupScoreSummary,
 } from '@/lib/domain/group-score';
-import { formatStdDev } from '@/lib/domain/match';
-import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
+import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { REACTION_KINDS } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { deriveViewerFavoriteTrack, formatTrackDisplayTitle } from '@/lib/domain/track-rating';
+import { intlLocale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { TranslationsProvider } from '@/lib/i18n/provider';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { AlbumActions } from './album-actions';
 import { FriendsScoresGate } from './friends-scores-gate';
 import { ReviewComposer } from './review-composer';
@@ -46,18 +50,22 @@ function firstParam(value: string | string[] | undefined): string {
 }
 
 export async function generateMetadata({ params }: AlbumPageProps): Promise<Metadata> {
-  const [{ id }, session] = await Promise.all([params, getSessionIdentity()]);
+  const [{ id }, session, t] = await Promise.all([
+    params,
+    getSessionIdentity(),
+    getTranslations('album'),
+  ]);
   if (!isUuid(id)) {
-    return { title: 'Disco não encontrado' };
+    return { title: t('metadataNotFound') };
   }
 
   if (!session) {
-    return { title: 'Disco' };
+    return { title: t('metadataFallback') };
   }
 
   const album = await getAlbumRow(session.supabase, id);
   if (!album) {
-    return { title: 'Disco não encontrado' };
+    return { title: t('metadataNotFound') };
   }
 
   return {
@@ -66,10 +74,17 @@ export async function generateMetadata({ params }: AlbumPageProps): Promise<Meta
 }
 
 export default async function AlbumPage({ params, searchParams }: AlbumPageProps) {
-  const [session, { id }, query] = await Promise.all([getSessionIdentity(), params, searchParams]);
+  const [session, { id }, query, locale] = await Promise.all([
+    getSessionIdentity(),
+    params,
+    searchParams,
+    getLocale(),
+  ]);
   if (!session) {
     redirect('/login');
   }
+
+  const t = getTranslator(locale, 'album');
 
   const [pageData, viewerGroups, openRounds] = await Promise.all([
     getAlbumPageData(session.supabase, id, session.user.id),
@@ -105,7 +120,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
       if (a.hasAlbum !== b.hasAlbum) {
         return a.hasAlbum ? -1 : 1;
       }
-      return a.name.localeCompare(b.name, 'pt-BR');
+      return a.name.localeCompare(b.name, intlLocale(locale));
     });
 
   const requestedGroupId = firstParam(query.grupo).trim();
@@ -140,10 +155,25 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     ? otherReviews.filter((review) => !groupMemberIdsInComparison.has(review.userId))
     : otherReviews;
 
-  const groupStdDevText =
-    groupComparison && groupComparison.ratingCount >= 2
-      ? formatStdDev(groupComparison.stdDev)
-      : null;
+  const groupStdDevText = (() => {
+    const stdDev = groupComparison?.stdDev ?? null;
+    if (
+      !groupComparison ||
+      groupComparison.ratingCount < 2 ||
+      stdDev === null ||
+      !Number.isFinite(stdDev) ||
+      stdDev < 0
+    ) {
+      return null;
+    }
+    if (stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD) {
+      return t('stdDevSplit');
+    }
+    if (stdDev < 1.0) {
+      return t('stdDevClose');
+    }
+    return t('stdDevVaried');
+  })();
 
   const groupScore =
     selectedGroup && groupComparison
@@ -151,8 +181,11 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
       : null;
   const groupScoreSummary = groupScore ? toGroupScoreSummary(groupScore) : null;
   const missingGroupScoreHint =
-    groupScore && !groupScore.isComplete
-      ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount)
+    groupScore &&
+    !groupScore.isComplete &&
+    groupScore.memberCount >= MIN_GROUP_SCORE_MEMBERS &&
+    groupScore.missingCount > 0
+      ? t('missingForGroupScore', { count: groupScore.missingCount })
       : null;
 
   const streaming = buildStreamingLinks({
@@ -194,417 +227,425 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
 
   const displayYear = resolveAlbumYear(album);
   const displayTrackCount = tracks.length > 0 ? tracks.length : album.track_count;
-  const trackCountLabel = displayTrackCount === 1 ? '1 faixa' : `${displayTrackCount} faixas`;
-  const reviewCountLabel = stats.reviewCount === 1 ? 'avaliação' : 'avaliações';
+  const trackCountLabel = t('trackCount', { count: displayTrackCount });
+  const reviewCountLabel = t('reviewCountUnit', { count: stats.reviewCount });
+  const now = new Date();
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-3.5">
-        <div className="flex items-start gap-4 sm:gap-5">
-          <Cover
-            src={album.cover_url}
-            alt={`Capa de ${album.title}`}
-            size="lg"
-            seed={`${album.artist}-${album.title}`}
-            className="h-24 w-24 shrink-0 sm:h-36 sm:w-36"
-          />
+    <TranslationsProvider namespaces={['album', 'review']}>
+      <div className="space-y-6">
+        <header className="space-y-3.5">
+          <div className="flex items-start gap-4 sm:gap-5">
+            <Cover
+              src={album.cover_url}
+              alt={t('coverAlt', { title: album.title })}
+              size="lg"
+              seed={`${album.artist}-${album.title}`}
+              className="h-24 w-24 shrink-0 sm:h-36 sm:w-36"
+            />
 
-          <div className="min-w-0 flex-1 space-y-1">
-            <h1 className="display-condensed text-title text-papel sm:text-headline">
-              {album.title}
-            </h1>
-            <p className="text-body text-papel/90 sm:text-sub">{album.artist}</p>
-            <p className="pt-0.5 text-caption tabular-nums text-encarte">
-              {displayYear ? `${displayYear}, ${trackCountLabel}` : trackCountLabel}
-            </p>
-
-            {genres.length > 0 ? (
-              <ul aria-label="Gêneros" className="flex flex-wrap gap-1.5 pt-1">
-                {genres.slice(0, 5).map((genre) => (
-                  <li
-                    key={genre.id}
-                    className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                  >
-                    {genre.name}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </div>
-
-        <AlbumActions
-          key={`${album.id}-${inQueue}-${Boolean(viewerReview)}-${pinnedPosition ?? 'none'}`}
-          albumId={album.id}
-          albumTitle={album.title}
-          streaming={streaming}
-          initialInQueue={inQueue}
-          hasReview={Boolean(viewerReview)}
-          initialPinnedPosition={pinnedPosition}
-          initialGroups={viewerGroups}
-        />
-      </header>
-
-      {/* Viewer review composer */}
-      <ReviewComposer
-        key={`composer-${album.id}`}
-        albumId={album.id}
-        albumTitle={album.title}
-        initialReview={viewerReview}
-        openRounds={openRounds}
-        derivedFavoriteTrack={derivedFavoriteTrack}
-      />
-
-      {/* Blind-round notice stays directly visible and never bypasses server blind rules */}
-      {isSelectedGroupBlind && selectedGroup && selectedOpenRound ? (
-        <section
-          aria-labelledby="album-group-comparison-heading"
-          className="space-y-3 border-t border-linha pt-6"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="album-group-comparison-heading" className="text-sub font-semibold text-papel">
-              Notas no grupo
-            </h2>
-            <Link
-              href={`/grupos/${selectedGroup.id}`}
-              className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
-            >
-              {selectedGroup.name}
-            </Link>
-          </div>
-          <p className="max-w-[60ch] text-body text-encarte">
-            As notas de {selectedGroup.name} estão ocultas na Rodada {selectedOpenRound.roundNumber}{' '}
-            até você publicar a sua ou a rodada fechar.
-          </p>
-          <Link
-            href={`/grupos/${selectedOpenRound.groupId}/rodadas/${selectedOpenRound.roundNumber}`}
-            className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80"
-          >
-            Abrir Rodada {selectedOpenRound.roundNumber}
-          </Link>
-        </section>
-      ) : null}
-
-      {/* Friends' scores, stats, and reviews (hidden behind opt-in gate before viewer rates) */}
-      <FriendsScoresGate
-        key={`gate-${album.id}-${Boolean(viewerReview)}`}
-        hasViewerReview={Boolean(viewerReview)}
-        hasVisibleOtherRatings={hasVisibleOtherRatings}
-      >
-        {/* Album stats */}
-        {stats.reviewCount > 0 || viewerReview ? (
-          <section aria-label="Estatísticas do disco" className="border-t border-linha pt-5">
-            <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-              <div className="flex items-baseline gap-2.5">
-                <Score
-                  value={
-                    stats.averageScore !== null ? Math.round(stats.averageScore * 10) / 10 : null
-                  }
-                  size="md"
-                  tone="other"
-                />
-                <span className="text-caption text-encarte">
-                  {stats.averageScore !== null ? 'média' : 'Sem média ainda'}
-                </span>
-              </div>
-
-              <p className="text-body text-encarte">
-                <strong className="font-semibold tabular-nums text-papel">
-                  {stats.reviewCount}
-                </strong>{' '}
-                {reviewCountLabel}
+            <div className="min-w-0 flex-1 space-y-1">
+              <h1 className="display-condensed text-title text-papel sm:text-headline">
+                {album.title}
+              </h1>
+              <p className="text-body text-papel/90 sm:text-sub">{album.artist}</p>
+              <p className="pt-0.5 text-caption tabular-nums text-encarte">
+                {displayYear ? `${displayYear}, ${trackCountLabel}` : trackCountLabel}
               </p>
-            </div>
-          </section>
-        ) : null}
 
-        {/* Group comparison (dot plot, mean, std dev, and group members' reviews) */}
-        {selectedGroup && groupComparison && !isSelectedGroupBlind ? (
-          <section
-            aria-labelledby="album-group-comparison-heading"
-            className="space-y-5 border-t border-linha pt-6"
-          >
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2
-                  id="album-group-comparison-heading"
-                  className="text-sub font-semibold text-papel"
-                >
-                  Notas no grupo
-                </h2>
-                <Link
-                  href={`/grupos/${selectedGroup.id}`}
-                  className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
-                >
-                  {selectedGroup.name}
-                </Link>
-              </div>
-
-              {comparisonGroups.length > 1 ? (
-                <nav aria-label="Escolher grupo para comparar" className="flex flex-wrap gap-2">
-                  {comparisonGroups.map((group) => {
-                    const isActive = group.id === selectedGroup.id;
-                    return (
-                      <Link
-                        key={group.id}
-                        href={`/album/${album.id}?grupo=${group.id}`}
-                        aria-current={isActive ? 'true' : undefined}
-                        className={[
-                          'inline-flex min-h-11 items-center rounded-pill border px-3.5 py-2 text-caption font-semibold transition-colors',
-                          isActive
-                            ? 'border-contraponto bg-capa text-contraponto'
-                            : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
-                        ].join(' ')}
-                      >
-                        {group.name}
-                      </Link>
-                    );
-                  })}
-                </nav>
+              {genres.length > 0 ? (
+                <ul aria-label={t('genresAria')} className="flex flex-wrap gap-1.5 pt-1">
+                  {genres.slice(0, 5).map((genre) => (
+                    <li
+                      key={genre.id}
+                      className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
+                    >
+                      {genre.name}
+                    </li>
+                  ))}
+                </ul>
               ) : null}
             </div>
+          </div>
 
-            {groupComparison.ratingCount === 0 ? (
-              <p className="max-w-[60ch] text-body text-encarte">
-                Nenhum membro de {selectedGroup.name} avaliou este disco ainda.
-              </p>
-            ) : (
-              <>
-                {groupScoreSummary ? (
-                  <GroupScoreBadge
-                    groupScore={groupScoreSummary}
-                    variant="prominent"
-                    subtitle="média do grupo"
-                  />
-                ) : (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                      <p className="text-caption tabular-nums text-encarte">
-                        {groupComparison.ratingCount} de {groupComparison.memberCount} avaliaram
-                      </p>
+          <AlbumActions
+            key={`${album.id}-${inQueue}-${Boolean(viewerReview)}-${pinnedPosition ?? 'none'}`}
+            albumId={album.id}
+            albumTitle={album.title}
+            streaming={streaming}
+            initialInQueue={inQueue}
+            hasReview={Boolean(viewerReview)}
+            initialPinnedPosition={pinnedPosition}
+            initialGroups={viewerGroups}
+          />
+        </header>
 
-                      {groupStdDevText ? (
-                        <p className="text-caption tabular-nums text-papel/90">{groupStdDevText}</p>
-                      ) : (
-                        <p className="text-caption text-encarte">Só 1 nota no grupo até agora</p>
-                      )}
-                    </div>
+        {/* Viewer review composer */}
+        <ReviewComposer
+          key={`composer-${album.id}`}
+          albumId={album.id}
+          albumTitle={album.title}
+          initialReview={viewerReview}
+          openRounds={openRounds}
+          derivedFavoriteTrack={derivedFavoriteTrack}
+        />
 
-                    {missingGroupScoreHint ? (
-                      <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
-                    ) : null}
-                  </div>
-                )}
-
-                <DotPlot
-                  points={groupComparison.ratings.map((item) => ({
-                    id: item.reviewId,
-                    userId: item.userId,
-                    username: item.username,
-                    displayName: item.displayName,
-                    avatarUrl: item.avatarUrl,
-                    avatarColor: item.avatarColor,
-                    score: item.score,
-                    isViewer: item.userId === session.user.id,
-                  }))}
-                  mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
-                  stdDev={groupComparison.stdDev}
-                  groupName={selectedGroup.name}
-                />
-
-                <List aria-label={`Avaliações de ${selectedGroup.name}`}>
-                  {groupComparison.ratings.map((review) => {
-                    const isViewer = review.userId === session.user.id;
-                    return (
-                      <li
-                        key={review.reviewId}
-                        id={`review-${review.reviewId}`}
-                        className="space-y-2.5 py-4"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <Link
-                            href={`/u/${review.username}`}
-                            className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
-                          >
-                            <Avatar
-                              name={review.displayName}
-                              src={review.avatarUrl}
-                              color={review.avatarColor}
-                              size="sm"
-                              decorative
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                                {review.displayName}
-                                {isViewer ? (
-                                  <span className="ml-1.5 text-caption font-normal text-agulha">
-                                    (você)
-                                  </span>
-                                ) : null}
-                              </p>
-                              <p className="truncate text-caption text-encarte">
-                                @{review.username}
-                              </p>
-                              <p className="text-caption text-encarte/80">
-                                {formatReviewDatePtBr(review.createdAt)}
-                              </p>
-                            </div>
-                          </Link>
-
-                          <Score
-                            value={review.score}
-                            size="md"
-                            tone={isViewer ? 'mine' : 'contraponto'}
-                            className="shrink-0"
-                          />
-                        </div>
-
-                        {review.favoriteTrackTitle ? (
-                          <p className="text-caption text-encarte">
-                            Faixa favorita:{' '}
-                            <span className="text-papel">
-                              {formatTrackDisplayTitle(review.favoriteTrackTitle)}
-                            </span>
-                          </p>
-                        ) : null}
-
-                        {review.tags.length > 0 ? (
-                          <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-                            {review.tags.map((tag) => (
-                              <li
-                                key={tag}
-                                className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                              >
-                                {tag}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-
-                        {review.body ? (
-                          <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                            {review.body}
-                          </p>
-                        ) : null}
-
-                        <ReviewSocialBar
-                          key={`${selectedGroup.id}-${review.reviewId}`}
-                          groupId={selectedGroup.id}
-                          reviewId={review.reviewId}
-                          viewerId={session.user.id}
-                          canModerate={canModerateSelectedGroup}
-                          albumId={album.id}
-                          initialSocial={
-                            groupSocialByReviewId[review.reviewId] ?? {
-                              reactions: REACTION_KINDS.map((kind) => ({
-                                kind,
-                                count: 0,
-                                reactedByViewer: false,
-                              })),
-                              comments: [],
-                            }
-                          }
-                        />
-                      </li>
-                    );
-                  })}
-                </List>
-              </>
-            )}
-          </section>
-        ) : null}
-
-        {/* Other users' reviews (outside the selected group, or all other reviews when no group section) */}
-        {!groupComparison || nonGroupOtherReviews.length > 0 ? (
+        {/* Blind-round notice stays directly visible and never bypasses server blind rules */}
+        {isSelectedGroupBlind && selectedGroup && selectedOpenRound ? (
           <section
-            aria-labelledby="album-reviews-heading"
+            aria-labelledby="album-group-comparison-heading"
             className="space-y-3 border-t border-linha pt-6"
           >
-            <h2 id="album-reviews-heading" className="text-sub font-semibold text-papel">
-              {groupComparison ? 'Outras avaliações' : 'Avaliações'}
-            </h2>
-
-            {nonGroupOtherReviews.length === 0 ? (
-              <p className="max-w-[60ch] text-body text-encarte">
-                {viewerReview
-                  ? 'Ninguém mais avaliou este disco ainda.'
-                  : 'Nenhuma avaliação por aqui ainda. Seja a primeira pessoa a dar nota.'}
-              </p>
-            ) : (
-              <List aria-label="Avaliações de outros usuários">
-                {nonGroupOtherReviews.map((review) => (
-                  <li key={review.id} className="space-y-2.5 py-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <Link
-                        href={`/u/${review.author.username}`}
-                        className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
-                      >
-                        <Avatar
-                          name={review.author.displayName}
-                          src={review.author.avatarUrl}
-                          color={review.author.avatarColor}
-                          size="sm"
-                          decorative
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                            {review.author.displayName}
-                          </p>
-                          <p className="truncate text-caption text-encarte">
-                            @{review.author.username}
-                          </p>
-                          <p className="text-caption text-encarte/80">
-                            {formatReviewDatePtBr(review.createdAt)}
-                          </p>
-                        </div>
-                      </Link>
-
-                      <Score value={review.score} size="md" tone="other" className="shrink-0" />
-                    </div>
-
-                    {review.favoriteTrackTitle ? (
-                      <p className="text-caption text-encarte">
-                        Faixa favorita:{' '}
-                        <span className="text-papel">
-                          {formatTrackDisplayTitle(review.favoriteTrackTitle)}
-                        </span>
-                      </p>
-                    ) : null}
-
-                    {review.tags.length > 0 ? (
-                      <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-                        {review.tags.map((tag) => (
-                          <li
-                            key={tag}
-                            className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                          >
-                            {tag}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-
-                    {review.body ? (
-                      <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                        {review.body}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </List>
-            )}
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="album-group-comparison-heading" className="text-sub font-semibold text-papel">
+                {t('groupScoresHeading')}
+              </h2>
+              <Link
+                href={`/grupos/${selectedGroup.id}`}
+                className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
+              >
+                {selectedGroup.name}
+              </Link>
+            </div>
+            <p className="max-w-[60ch] text-body text-encarte">
+              {t('blindRoundNotice', {
+                groupName: selectedGroup.name,
+                roundNumber: selectedOpenRound.roundNumber,
+              })}
+            </p>
+            <Link
+              href={`/grupos/${selectedOpenRound.groupId}/rodadas/${selectedOpenRound.roundNumber}`}
+              className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80"
+            >
+              {t('openRoundLink', { roundNumber: selectedOpenRound.roundNumber })}
+            </Link>
           </section>
         ) : null}
-      </FriendsScoresGate>
 
-      {/* Tracklist with optional per-track ratings */}
-      <TracklistSection
-        key={`tracklist-${album.id}`}
-        albumId={album.id}
-        tracks={tracks}
-        initialRatings={trackRatings}
-        canRate
-      />
-    </div>
+        {/* Friends' scores, stats, and reviews (hidden behind opt-in gate before viewer rates) */}
+        <FriendsScoresGate
+          key={`gate-${album.id}-${Boolean(viewerReview)}`}
+          hasViewerReview={Boolean(viewerReview)}
+          hasVisibleOtherRatings={hasVisibleOtherRatings}
+        >
+          {/* Album stats */}
+          {stats.reviewCount > 0 || viewerReview ? (
+            <section aria-label={t('statsAria')} className="border-t border-linha pt-5">
+              <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+                <div className="flex items-baseline gap-2.5">
+                  <Score
+                    value={
+                      stats.averageScore !== null ? Math.round(stats.averageScore * 10) / 10 : null
+                    }
+                    size="md"
+                    tone="other"
+                  />
+                  <span className="text-caption text-encarte">
+                    {stats.averageScore !== null ? t('averageLabel') : t('noAverageYet')}
+                  </span>
+                </div>
+
+                <p className="text-body text-encarte">
+                  <strong className="font-semibold tabular-nums text-papel">
+                    {stats.reviewCount}
+                  </strong>{' '}
+                  {reviewCountLabel}
+                </p>
+              </div>
+            </section>
+          ) : null}
+
+          {/* Group comparison (dot plot, mean, std dev, and group members' reviews) */}
+          {selectedGroup && groupComparison && !isSelectedGroupBlind ? (
+            <section
+              aria-labelledby="album-group-comparison-heading"
+              className="space-y-5 border-t border-linha pt-6"
+            >
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2
+                    id="album-group-comparison-heading"
+                    className="text-sub font-semibold text-papel"
+                  >
+                    {t('groupScoresHeading')}
+                  </h2>
+                  <Link
+                    href={`/grupos/${selectedGroup.id}`}
+                    className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto transition-colors hover:text-contraponto/80"
+                  >
+                    {selectedGroup.name}
+                  </Link>
+                </div>
+
+                {comparisonGroups.length > 1 ? (
+                  <nav aria-label={t('chooseGroupAria')} className="flex flex-wrap gap-2">
+                    {comparisonGroups.map((group) => {
+                      const isActive = group.id === selectedGroup.id;
+                      return (
+                        <Link
+                          key={group.id}
+                          href={`/album/${album.id}?grupo=${group.id}`}
+                          aria-current={isActive ? 'true' : undefined}
+                          className={[
+                            'inline-flex min-h-11 items-center rounded-pill border px-3.5 py-2 text-caption font-semibold transition-colors',
+                            isActive
+                              ? 'border-contraponto bg-capa text-contraponto'
+                              : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
+                          ].join(' ')}
+                        >
+                          {group.name}
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                ) : null}
+              </div>
+
+              {groupComparison.ratingCount === 0 ? (
+                <p className="max-w-[60ch] text-body text-encarte">
+                  {t('groupNoRatingsYet', { groupName: selectedGroup.name })}
+                </p>
+              ) : (
+                <>
+                  {groupScoreSummary ? (
+                    <GroupScoreBadge
+                      groupScore={groupScoreSummary}
+                      variant="prominent"
+                      subtitle={t('groupAverageSubtitle')}
+                    />
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                        <p className="text-caption tabular-nums text-encarte">
+                          {t('groupRatedProgress', {
+                            rated: groupComparison.ratingCount,
+                            total: groupComparison.memberCount,
+                          })}
+                        </p>
+
+                        {groupStdDevText ? (
+                          <p className="text-caption tabular-nums text-papel/90">
+                            {groupStdDevText}
+                          </p>
+                        ) : (
+                          <p className="text-caption text-encarte">{t('groupSingleRating')}</p>
+                        )}
+                      </div>
+
+                      {missingGroupScoreHint ? (
+                        <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
+                      ) : null}
+                    </div>
+                  )}
+
+                  <DotPlot
+                    points={groupComparison.ratings.map((item) => ({
+                      id: item.reviewId,
+                      userId: item.userId,
+                      username: item.username,
+                      displayName: item.displayName,
+                      avatarUrl: item.avatarUrl,
+                      avatarColor: item.avatarColor,
+                      score: item.score,
+                      isViewer: item.userId === session.user.id,
+                    }))}
+                    mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
+                    stdDev={groupComparison.stdDev}
+                    groupName={selectedGroup.name}
+                  />
+
+                  <List aria-label={t('groupReviewsAria', { groupName: selectedGroup.name })}>
+                    {groupComparison.ratings.map((review) => {
+                      const isViewer = review.userId === session.user.id;
+                      return (
+                        <li
+                          key={review.reviewId}
+                          id={`review-${review.reviewId}`}
+                          className="space-y-2.5 py-4"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <Link
+                              href={`/u/${review.username}`}
+                              className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
+                            >
+                              <Avatar
+                                name={review.displayName}
+                                src={review.avatarUrl}
+                                color={review.avatarColor}
+                                size="sm"
+                                decorative
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                                  {review.displayName}
+                                  {isViewer ? (
+                                    <span className="ml-1.5 text-caption font-normal text-agulha">
+                                      {t('youSuffix')}
+                                    </span>
+                                  ) : null}
+                                </p>
+                                <p className="truncate text-caption text-encarte">
+                                  @{review.username}
+                                </p>
+                                <p className="text-caption text-encarte/80">
+                                  {formatReviewDatePtBr(review.createdAt, now, locale)}
+                                </p>
+                              </div>
+                            </Link>
+
+                            <Score
+                              value={review.score}
+                              size="md"
+                              tone={isViewer ? 'mine' : 'contraponto'}
+                              className="shrink-0"
+                            />
+                          </div>
+
+                          {review.favoriteTrackTitle ? (
+                            <p className="text-caption text-encarte">
+                              {t('favoriteTrackLabel')}{' '}
+                              <span className="text-papel">
+                                {formatTrackDisplayTitle(review.favoriteTrackTitle)}
+                              </span>
+                            </p>
+                          ) : null}
+
+                          {review.tags.length > 0 ? (
+                            <ul aria-label={t('tagsAria')} className="flex flex-wrap gap-1.5">
+                              {review.tags.map((tag) => (
+                                <li
+                                  key={tag}
+                                  className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
+                                >
+                                  {formatReviewTag(tag, locale)}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+
+                          {review.body ? (
+                            <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
+                              {review.body}
+                            </p>
+                          ) : null}
+
+                          <ReviewSocialBar
+                            key={`${selectedGroup.id}-${review.reviewId}`}
+                            groupId={selectedGroup.id}
+                            reviewId={review.reviewId}
+                            viewerId={session.user.id}
+                            canModerate={canModerateSelectedGroup}
+                            albumId={album.id}
+                            initialSocial={
+                              groupSocialByReviewId[review.reviewId] ?? {
+                                reactions: REACTION_KINDS.map((kind) => ({
+                                  kind,
+                                  count: 0,
+                                  reactedByViewer: false,
+                                })),
+                                comments: [],
+                              }
+                            }
+                          />
+                        </li>
+                      );
+                    })}
+                  </List>
+                </>
+              )}
+            </section>
+          ) : null}
+
+          {/* Other users' reviews (outside the selected group, or all other reviews when no group section) */}
+          {!groupComparison || nonGroupOtherReviews.length > 0 ? (
+            <section
+              aria-labelledby="album-reviews-heading"
+              className="space-y-3 border-t border-linha pt-6"
+            >
+              <h2 id="album-reviews-heading" className="text-sub font-semibold text-papel">
+                {groupComparison ? t('otherReviewsHeading') : t('reviewsHeading')}
+              </h2>
+
+              {nonGroupOtherReviews.length === 0 ? (
+                <p className="max-w-[60ch] text-body text-encarte">
+                  {viewerReview ? t('noOtherReviewsWithYours') : t('noReviewsBeFirst')}
+                </p>
+              ) : (
+                <List aria-label={t('otherReviewsListAria')}>
+                  {nonGroupOtherReviews.map((review) => (
+                    <li key={review.id} className="space-y-2.5 py-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <Link
+                          href={`/u/${review.author.username}`}
+                          className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
+                        >
+                          <Avatar
+                            name={review.author.displayName}
+                            src={review.author.avatarUrl}
+                            color={review.author.avatarColor}
+                            size="sm"
+                            decorative
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                              {review.author.displayName}
+                            </p>
+                            <p className="truncate text-caption text-encarte">
+                              @{review.author.username}
+                            </p>
+                            <p className="text-caption text-encarte/80">
+                              {formatReviewDatePtBr(review.createdAt, now, locale)}
+                            </p>
+                          </div>
+                        </Link>
+
+                        <Score value={review.score} size="md" tone="other" className="shrink-0" />
+                      </div>
+
+                      {review.favoriteTrackTitle ? (
+                        <p className="text-caption text-encarte">
+                          {t('favoriteTrackLabel')}{' '}
+                          <span className="text-papel">
+                            {formatTrackDisplayTitle(review.favoriteTrackTitle)}
+                          </span>
+                        </p>
+                      ) : null}
+
+                      {review.tags.length > 0 ? (
+                        <ul aria-label={t('tagsAria')} className="flex flex-wrap gap-1.5">
+                          {review.tags.map((tag) => (
+                            <li
+                              key={tag}
+                              className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
+                            >
+                              {formatReviewTag(tag, locale)}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+
+                      {review.body ? (
+                        <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
+                          {review.body}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </List>
+              )}
+            </section>
+          ) : null}
+        </FriendsScoresGate>
+
+        {/* Tracklist with optional per-track ratings */}
+        <TracklistSection
+          key={`tracklist-${album.id}`}
+          albumId={album.id}
+          tracks={tracks}
+          initialRatings={trackRatings}
+          canRate
+        />
+      </div>
+    </TranslationsProvider>
   );
 }

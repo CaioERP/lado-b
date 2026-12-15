@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { pickDeezerAlbumForRoundAction } from '@/lib/actions/round';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface RoundPickAlbumButtonProps {
   groupId: string;
@@ -29,6 +30,8 @@ export function RoundPickAlbumButton({
   membersRatedLabel = null,
 }: RoundPickAlbumButtonProps) {
   const router = useRouter();
+  const t = useTranslations('search');
+  const tCommon = useTranslations('common');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -59,7 +62,7 @@ export function RoundPickAlbumButton({
         }}
         className="shrink-0"
       >
-        Escolher disco
+        {t('pickAlbumCta')}
       </Button>
 
       <Sheet
@@ -69,14 +72,18 @@ export function RoundPickAlbumButton({
             setOpen(false);
           }
         }}
-        title={`Abrir Rodada ${roundNumber}?`}
-        description={`"${albumTitle}" (${albumArtist}) será o disco da Rodada ${roundNumber} de ${groupName}. As notas ficam às cegas até cada membro avaliar ou o prazo fechar.`}
+        title={t('pickRoundSheetTitle', { roundNumber })}
+        description={t('pickRoundSheetDescription', {
+          albumTitle,
+          albumArtist,
+          roundNumber,
+          groupName,
+        })}
       >
         <div className="space-y-4 pt-2">
           {membersRatedLabel ? (
             <p className="rounded-control border border-linha bg-capa px-3.5 py-2.5 text-caption text-papel">
-              {membersRatedLabel} este disco. Essas notas já contam para a rodada, sem precisar
-              avaliar de novo.
+              {t('pickRoundMembersRatedInfo', { membersRatedLabel })}
             </p>
           ) : null}
 
@@ -93,10 +100,10 @@ export function RoundPickAlbumButton({
               disabled={isPending}
               onClick={() => setOpen(false)}
             >
-              Cancelar
+              {tCommon('cancel')}
             </Button>
             <Button type="button" variant="primary" loading={isPending} onClick={handleConfirmPick}>
-              Confirmar escolha
+              {t('confirmPickCta')}
             </Button>
           </div>
         </div>

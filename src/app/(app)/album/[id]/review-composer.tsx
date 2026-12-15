@@ -13,8 +13,10 @@ import type { AlbumReviewItem } from '@/lib/data/albums';
 import type { OpenAlbumRoundLink } from '@/lib/data/rounds';
 import { buildCardDownloadFilename } from '@/lib/domain/retention';
 import {
+  isValidReviewTag,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_QUICK_TAGS,
+  REVIEW_TAG_MESSAGE_KEYS,
   type ReviewQuickTag,
 } from '@/lib/domain/review';
 import {
@@ -26,6 +28,7 @@ import {
   stepScore,
 } from '@/lib/domain/score';
 import { formatTrackDisplayTitle, type ViewerFavoriteTrack } from '@/lib/domain/track-rating';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -51,6 +54,9 @@ export function ReviewComposer({
   onPublished,
 }: ReviewComposerProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('review');
+  const tCommon = useTranslations('common');
   const [savedReview, setSavedReview] = useState<AlbumReviewItem | null>(initialReview);
   const [isEditing, setIsEditing] = useState<boolean>(initialReview === null);
 
@@ -125,7 +131,7 @@ export function ReviewComposer({
     setNotice(null);
 
     if (score === null) {
-      setError('Escolha uma nota de 0 a 10 antes de publicar.');
+      setError(t('chooseScoreBeforePublish'));
       return;
     }
 
@@ -216,7 +222,11 @@ export function ReviewComposer({
   const activeInteger = score !== null ? Math.floor(score) : null;
   const hasHalfStep = score !== null && score % 1 !== 0;
   const scoreHelperText =
-    score === null ? 'Escolha uma nota de 0 a 10' : formatScoreAriaLabel(score);
+    score === null ? t('chooseScorePrompt') : formatScoreAriaLabel(score, locale);
+
+  function getTagLabel(tag: string): string {
+    return isValidReviewTag(tag) ? t(REVIEW_TAG_MESSAGE_KEYS[tag]) : tag;
+  }
 
   const displayFavoriteTrackTitle = derivedFavoriteTrack
     ? derivedFavoriteTrack.title
@@ -233,10 +243,13 @@ export function ReviewComposer({
         >
           {openRounds.map((round) => (
             <p key={round.roundId} className="text-caption text-papel">
-              Conta para a{' '}
-              <strong className="font-semibold text-contraponto">Rodada {round.roundNumber}</strong>{' '}
-              em <strong className="font-semibold text-papel">{round.groupName}</strong>. Ao
-              publicar, as notas dos amigos viram.
+              {t('openRoundBannerPrefix')}{' '}
+              <strong className="font-semibold text-contraponto">
+                {t('openRoundBannerRound', { roundNumber: round.roundNumber })}
+              </strong>{' '}
+              {t('openRoundBannerIn')}{' '}
+              <strong className="font-semibold text-papel">{round.groupName}</strong>
+              {t('openRoundBannerSuffix')}
             </p>
           ))}
         </div>
@@ -265,7 +278,7 @@ export function ReviewComposer({
         <div className="space-y-4">
           <div className="flex items-end justify-between gap-4">
             <div>
-              <p className="text-caption text-encarte">Sua nota</p>
+              <p className="text-caption text-encarte">{t('yourScore')}</p>
               <Score value={savedReview.score} size="lg" tone="mine" />
             </div>
 
@@ -273,11 +286,12 @@ export function ReviewComposer({
               <ShareCardButton
                 cardUrl={`/api/cards/review/${savedReview.id}`}
                 filename={buildCardDownloadFilename('review', albumTitle)}
-                shareTitle={`Minha nota para ${albumTitle} — Lado B`}
-                shareText={`Avaliei ${albumTitle} no Lado B`}
+                label={t('shareCta')}
+                shareTitle={t('shareTitle', { albumTitle })}
+                shareText={t('shareText', { albumTitle })}
               />
               <Button type="button" variant="secondary" onClick={openEditMode}>
-                Editar avaliação
+                {t('editReviewCta')}
               </Button>
               <Button
                 type="button"
@@ -285,14 +299,14 @@ export function ReviewComposer({
                 onClick={() => setDeleteSheetOpen(true)}
                 className="text-atrito hover:bg-vinil/60 hover:text-atrito"
               >
-                Excluir
+                {t('deleteCta')}
               </Button>
             </div>
           </div>
 
           {displayFavoriteTrackTitle ? (
             <p className="text-caption text-encarte">
-              Faixa favorita:{' '}
+              {t('favoriteTrackLabel')}{' '}
               <span className="font-semibold text-papel">{displayFavoriteTrackTitle}</span>
               {derivedFavoriteTrack ? (
                 <span className="ml-1.5 tabular-nums text-agulha">
@@ -303,13 +317,13 @@ export function ReviewComposer({
           ) : null}
 
           {savedReview.tags.length > 0 ? (
-            <ul aria-label="Suas tags" className="flex flex-wrap gap-2">
+            <ul aria-label={t('yourTagsAria')} className="flex flex-wrap gap-2">
               {savedReview.tags.map((tag) => (
                 <li
                   key={tag}
                   className="rounded-pill border border-linha bg-vinil px-3 py-1 text-caption text-papel"
                 >
-                  {tag}
+                  {getTagLabel(tag)}
                 </li>
               ))}
             </ul>
@@ -330,8 +344,11 @@ export function ReviewComposer({
                   className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
                 >
                   {openRounds.length === 1
-                    ? 'Ver as notas da rodada'
-                    : `Ver as notas — ${round.groupName} (Rodada ${round.roundNumber})`}
+                    ? t('viewRoundScoresSingle')
+                    : t('viewRoundScoresMulti', {
+                        groupName: round.groupName,
+                        roundNumber: round.roundNumber,
+                      })}
                 </Link>
               ))}
             </div>
@@ -343,10 +360,10 @@ export function ReviewComposer({
             <div className="flex items-baseline justify-between gap-4">
               <div>
                 {embedded ? (
-                  <p className="text-caption font-semibold text-papel">Sua nota</p>
+                  <p className="text-caption font-semibold text-papel">{t('yourScore')}</p>
                 ) : (
                   <h2 className="text-sub font-semibold text-papel">
-                    {savedReview ? 'Editar sua avaliação' : 'Avaliar este disco'}
+                    {savedReview ? t('editHeading') : t('rateHeading')}
                   </h2>
                 )}
                 <p
@@ -363,7 +380,7 @@ export function ReviewComposer({
             <div className="space-y-2.5">
               <div
                 role="radiogroup"
-                aria-label="Nota de 0 a 10"
+                aria-label={t('scoreRadiogroupAria')}
                 className="grid grid-cols-11 gap-0.5 sm:gap-1"
               >
                 {INTEGER_SCORES.map((value) => {
@@ -381,7 +398,7 @@ export function ReviewComposer({
                       type="button"
                       role="radio"
                       aria-checked={isActiveBase}
-                      aria-label={`Nota ${value}`}
+                      aria-label={t('scoreOptionAria', { value })}
                       tabIndex={isTabbable ? 0 : -1}
                       onClick={() => selectIntegerScore(value)}
                       onKeyDown={(event) => handleRadioKeyDown(event, value)}
@@ -404,7 +421,7 @@ export function ReviewComposer({
                 <Button
                   type="button"
                   variant="secondary"
-                  aria-label="Diminuir nota em 0.5"
+                  aria-label={t('decreaseHalfAria')}
                   disabled={score === null || score <= MIN_SCORE}
                   onClick={() => setScore((prev) => (prev === null ? null : stepScore(prev, -1)))}
                   className="px-4 tabular-nums"
@@ -413,13 +430,15 @@ export function ReviewComposer({
                 </Button>
 
                 <span className="text-caption tabular-nums text-encarte">
-                  {score !== null ? `Ajuste fino (${formatScore(score)})` : 'Passos de 0.5'}
+                  {score !== null
+                    ? t('fineTuneLabel', { score: formatScore(score) })
+                    : t('halfStepsHint')}
                 </span>
 
                 <Button
                   type="button"
                   variant="secondary"
-                  aria-label="Aumentar nota em 0.5"
+                  aria-label={t('increaseHalfAria')}
                   disabled={score === null || score >= MAX_SCORE}
                   onClick={() => setScore((prev) => (prev === null ? null : stepScore(prev, 1)))}
                   className="px-4 tabular-nums"
@@ -432,7 +451,7 @@ export function ReviewComposer({
 
           {derivedFavoriteTrack ? (
             <p className="text-caption text-encarte">
-              Faixa favorita (maior nota nas faixas):{' '}
+              {t('derivedFavoriteHint')}{' '}
               <span className="font-semibold text-papel">{derivedFavoriteTrack.title}</span>{' '}
               <span className="tabular-nums text-agulha">
                 ({formatScore(derivedFavoriteTrack.score)})
@@ -441,7 +460,9 @@ export function ReviewComposer({
           ) : null}
 
           <fieldset className="space-y-2">
-            <legend className="text-caption font-semibold text-papel">Tags rápidas</legend>
+            <legend className="text-caption font-semibold text-papel">
+              {t('quickTagsLegend')}
+            </legend>
             <div className="flex flex-wrap gap-2">
               {REVIEW_QUICK_TAGS.map((tag) => {
                 const active = selectedTags.includes(tag);
@@ -458,7 +479,7 @@ export function ReviewComposer({
                         : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
                     ].join(' ')}
                   >
-                    {tag}
+                    {getTagLabel(tag)}
                   </button>
                 );
               })}
@@ -468,7 +489,7 @@ export function ReviewComposer({
           <div className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor="review-body" className="text-caption font-semibold text-papel">
-                Comentário
+                {t('commentLabel')}
               </label>
               <span className="text-caption tabular-nums text-encarte">
                 {body.length}/{REVIEW_BODY_MAX_LENGTH}
@@ -481,14 +502,14 @@ export function ReviewComposer({
               maxLength={REVIEW_BODY_MAX_LENGTH}
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="O que você achou deste disco? (opcional)"
+              placeholder={t('commentPlaceholder')}
               className="w-full resize-y rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" variant="primary" loading={isSaving} disabled={score === null}>
-              {savedReview ? 'Salvar alterações' : 'Publicar nota'}
+              {savedReview ? tCommon('saveChanges') : t('publishScoreCta')}
             </Button>
 
             {savedReview ? (
@@ -498,7 +519,7 @@ export function ReviewComposer({
                 disabled={isSaving}
                 onClick={handleCancelEdit}
               >
-                Cancelar
+                {tCommon('cancel')}
               </Button>
             ) : null}
           </div>
@@ -509,8 +530,8 @@ export function ReviewComposer({
         <Sheet
           open={deleteSheetOpen}
           onClose={() => setDeleteSheetOpen(false)}
-          title="Excluir avaliação?"
-          description={`Sua nota e comentário de "${albumTitle}" serão removidos permanentemente.`}
+          title={t('deleteSheetTitle')}
+          description={t('deleteSheetDescription', { albumTitle })}
         >
           <div className="flex flex-wrap justify-end gap-2.5 pt-2">
             <Button
@@ -519,7 +540,7 @@ export function ReviewComposer({
               disabled={isDeleting}
               onClick={() => setDeleteSheetOpen(false)}
             >
-              Cancelar
+              {tCommon('cancel')}
             </Button>
             <Button
               type="button"
@@ -527,7 +548,7 @@ export function ReviewComposer({
               loading={isDeleting}
               onClick={handleConfirmDelete}
             >
-              Excluir avaliação
+              {t('deleteConfirmCta')}
             </Button>
           </div>
         </Sheet>
@@ -540,7 +561,7 @@ export function ReviewComposer({
   }
 
   return (
-    <Surface as="section" aria-label="Sua avaliação" className="space-y-5">
+    <Surface as="section" aria-label={t('sectionAria')} className="space-y-5">
       {content}
     </Surface>
   );

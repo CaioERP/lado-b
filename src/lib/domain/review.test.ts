@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatReviewTag,
   formatTrackDuration,
   isValidReviewTag,
   REVIEW_BODY_MAX_LENGTH,
@@ -40,5 +41,28 @@ describe('review domain helpers', () => {
     expect(formatTrackDuration(3661)).toBe('1:01:01');
     expect(formatTrackDuration(null)).toBe('–');
     expect(formatTrackDuration(-5)).toBe('–');
+  });
+
+  it('translates stored pt-BR quick tags at display time and preserves unknown tags', () => {
+    expect(formatReviewTag('Viciante', 'pt-BR')).toBe('Viciante');
+    expect(formatReviewTag('Viciante', 'en')).toBe('Addictive');
+    expect(formatReviewTag('Produção impecável', 'en')).toBe('Impeccable production');
+    expect(formatReviewTag('Pra ouvir de fone', 'en')).toBe('Headphone album');
+    expect(formatReviewTag('Clássico', 'en')).toBe('Classic');
+    expect(formatReviewTag('Unknown custom tag', 'en')).toBe('Unknown custom tag');
+  });
+
+  it('returns English validation messages when locale is en', () => {
+    const tooLong = validateReviewBody('a'.repeat(REVIEW_BODY_MAX_LENGTH + 1), 'en');
+    expect(tooLong).toEqual({
+      ok: false,
+      error: `Review text can be at most ${REVIEW_BODY_MAX_LENGTH} characters.`,
+    });
+
+    const badTag = validateReviewTags(['InvalidTag'], 'en');
+    expect(badTag).toEqual({
+      ok: false,
+      error: 'Invalid tag: "InvalidTag". Please choose only from the available tags.',
+    });
   });
 });

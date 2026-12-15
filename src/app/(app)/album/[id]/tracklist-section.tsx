@@ -18,6 +18,7 @@ import {
   formatTrackDisplayTitle,
   type TrackRatingSummary,
 } from '@/lib/domain/track-rating';
+import { useTranslations } from '@/lib/i18n/client';
 
 const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -37,6 +38,8 @@ export function TracklistSection({
   canRate,
 }: TracklistSectionProps) {
   const router = useRouter();
+  const t = useTranslations('album');
+  const tCommon = useTranslations('common');
 
   const [viewerScores, setViewerScores] = useState<Record<string, number | null>>(() => {
     const initial: Record<string, number | null> = {};
@@ -127,7 +130,9 @@ export function TracklistSection({
     }
 
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'saved' }));
-    setLiveAnnouncement(`Nota ${formatScore(result.score)} salva para ${displayTitle}.`);
+    setLiveAnnouncement(
+      t('trackSavedAnnouncement', { score: formatScore(result.score), title: displayTitle }),
+    );
     router.refresh();
   }
 
@@ -163,7 +168,7 @@ export function TracklistSection({
     }
 
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
-    setLiveAnnouncement(`Nota removida de ${displayTitle}.`);
+    setLiveAnnouncement(t('trackRemovedAnnouncement', { title: displayTitle }));
     setExpandedTrackId((current) => (current === track.id ? null : current));
     router.refresh();
   }
@@ -175,16 +180,14 @@ export function TracklistSection({
     >
       <div className="space-y-1">
         <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
-          Faixas
+          {t('tracksHeading')}
         </h2>
         {canRate && tracks.length > 0 ? (
-          <p className="text-caption text-encarte">
-            Notas por faixa são opcionais. A maior nota define sua faixa favorita.
-          </p>
+          <p className="text-caption text-encarte">{t('tracksHint')}</p>
         ) : null}
         {canRate && derivedFavorite ? (
           <p data-testid="derived-favorite-track" className="text-caption text-encarte">
-            Sua faixa favorita:{' '}
+            {t('tracksDerivedFavorite')}{' '}
             <span className="font-semibold text-papel">{derivedFavorite.title}</span>{' '}
             <span className="tabular-nums text-agulha">({formatScore(derivedFavorite.score)})</span>
           </p>
@@ -205,7 +208,7 @@ export function TracklistSection({
       </p>
 
       {tracks.length === 0 ? (
-        <p className="text-body text-encarte">Nenhuma faixa disponível para este disco.</p>
+        <p className="text-body text-encarte">{t('tracksEmpty')}</p>
       ) : (
         <div className="space-y-5">
           {discNumbers.map((discNumber) => {
@@ -213,7 +216,9 @@ export function TracklistSection({
             return (
               <div key={discNumber} className="space-y-2">
                 {showDiscHeadings ? (
-                  <h3 className="text-caption font-semibold text-encarte">Disco {discNumber}</h3>
+                  <h3 className="text-caption font-semibold text-encarte">
+                    {t('discHeading', { number: discNumber })}
+                  </h3>
                 ) : null}
 
                 <ol className="divide-y divide-linha">
@@ -251,14 +256,14 @@ export function TracklistSection({
 
                           <div className="flex shrink-0 items-center gap-2">
                             {feedback === 'saving' ? (
-                              <span className="text-caption text-encarte">Salvando…</span>
+                              <span className="text-caption text-encarte">{tCommon('saving')}</span>
                             ) : feedback === 'saved' ? (
                               <span
                                 role="status"
                                 data-testid={`track-saved-${track.id}`}
                                 className="text-caption font-semibold text-agulha"
                               >
-                                Salvo
+                                {t('trackSaved')}
                               </span>
                             ) : feedback === 'removed' ? (
                               <span
@@ -266,7 +271,7 @@ export function TracklistSection({
                                 data-testid={`track-removed-${track.id}`}
                                 className="text-caption text-encarte"
                               >
-                                Removida
+                                {t('trackRemoved')}
                               </span>
                             ) : null}
 
@@ -276,8 +281,7 @@ export function TracklistSection({
                                 className="inline-flex items-baseline gap-1 px-1 text-caption tabular-nums"
                               >
                                 <span className="sr-only">
-                                  Média {formattedAvg} de 10 em {ratingCount}{' '}
-                                  {ratingCount === 1 ? 'avaliação' : 'avaliações'}
+                                  {t('trackAvgSr', { avg: formattedAvg, count: ratingCount })}
                                 </span>
                                 <span
                                   aria-hidden="true"
@@ -302,8 +306,11 @@ export function TracklistSection({
                                 aria-controls={`track-picker-${track.id}`}
                                 aria-label={
                                   viewerScore !== null
-                                    ? `Sua nota para ${displayTitle}: ${formatScore(viewerScore)} de 10`
-                                    : `Nota para ${displayTitle}`
+                                    ? t('trackScoreAria', {
+                                        title: displayTitle,
+                                        score: formatScore(viewerScore),
+                                      })
+                                    : t('trackRateAria', { title: displayTitle })
                                 }
                                 disabled={isPending}
                                 onClick={() =>
@@ -320,7 +327,9 @@ export function TracklistSection({
                                       : 'border-borda-controle bg-vinil text-caption text-encarte hover:border-encarte hover:text-papel',
                                 ].join(' ')}
                               >
-                                {viewerScore !== null ? formatScore(viewerScore) : 'Nota'}
+                                {viewerScore !== null
+                                  ? formatScore(viewerScore)
+                                  : t('trackRateButton')}
                               </button>
                             ) : null}
                           </div>
@@ -335,7 +344,7 @@ export function TracklistSection({
                           >
                             <div
                               role="group"
-                              aria-label={`Escolher nota de 0 a 10 para ${displayTitle}`}
+                              aria-label={t('trackPickerGroupAria', { title: displayTitle })}
                               className="grid grid-cols-11 gap-0.5 sm:gap-1"
                             >
                               {INTEGER_SCORES.map((value) => {
@@ -348,7 +357,10 @@ export function TracklistSection({
                                     key={value}
                                     type="button"
                                     aria-pressed={isActiveBase}
-                                    aria-label={`Nota ${value} para ${displayTitle}`}
+                                    aria-label={t('trackScoreOptionAria', {
+                                      value,
+                                      title: displayTitle,
+                                    })}
                                     disabled={isPending}
                                     onClick={() => handleSaveScore(track, value)}
                                     className={[
@@ -373,7 +385,7 @@ export function TracklistSection({
                                   disabled={
                                     isPending || viewerScore === null || viewerScore <= MIN_SCORE
                                   }
-                                  aria-label={`Diminuir nota de ${displayTitle} em 0.5`}
+                                  aria-label={t('trackDecreaseAria', { title: displayTitle })}
                                   onClick={() => {
                                     if (viewerScore !== null) {
                                       handleSaveScore(track, stepScore(viewerScore, -1));
@@ -388,7 +400,7 @@ export function TracklistSection({
                                   disabled={
                                     isPending || viewerScore === null || viewerScore >= MAX_SCORE
                                   }
-                                  aria-label={`Aumentar nota de ${displayTitle} em 0.5`}
+                                  aria-label={t('trackIncreaseAria', { title: displayTitle })}
                                   onClick={() => {
                                     if (viewerScore !== null) {
                                       handleSaveScore(track, stepScore(viewerScore, 1));
@@ -405,11 +417,11 @@ export function TracklistSection({
                                   <button
                                     type="button"
                                     disabled={isPending}
-                                    aria-label={`Remover nota de ${displayTitle}`}
+                                    aria-label={t('trackRemoveAria', { title: displayTitle })}
                                     onClick={() => handleRemove(track)}
                                     className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-atrito transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    Remover
+                                    {tCommon('remove')}
                                   </button>
                                 ) : null}
 
@@ -418,7 +430,7 @@ export function TracklistSection({
                                   onClick={() => closePicker(track.id, true)}
                                   className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-encarte transition-colors hover:bg-vinil/60 hover:text-papel"
                                 >
-                                  Fechar
+                                  {tCommon('close')}
                                 </button>
                               </div>
                             </div>

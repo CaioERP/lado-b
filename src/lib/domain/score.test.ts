@@ -120,6 +120,12 @@ describe('formatScoreAriaLabel', () => {
     expect(formatScoreAriaLabel(-0)).toBe('Nota 0.0 de 10');
   });
 
+  it('formats English score aria labels with decimal point', () => {
+    expect(formatScoreAriaLabel(null, 'en')).toBe('No score');
+    expect(formatScoreAriaLabel(9.5, 'en')).toBe('Score 9.5 out of 10');
+    expect(formatScoreAriaLabel(10, 'en')).toBe('Score 10 out of 10');
+  });
+
   it('throws on non-finite values', () => {
     expect(() => formatScoreAriaLabel(Number.NaN)).toThrow(RangeError);
   });
@@ -172,5 +178,22 @@ describe('buildScoreDistribution', () => {
     expect(empty.maxBucketCount).toBe(0);
     expect(empty.buckets.every((b) => b.count === 0 && b.heightPercent === 0)).toBe(true);
     expect(empty.summaryText).toBe('Nenhuma avaliação registrada ainda.');
+  });
+
+  it('builds English score distribution ranges and summary text', () => {
+    const result = buildScoreDistribution(
+      [
+        { score: 9.5, count: 1 },
+        { score: 10, count: 2 },
+      ],
+      'en',
+    );
+    expect(result.buckets[9]?.rangeLabel).toBe('9 to 9.5');
+    expect(result.buckets[10]?.rangeLabel).toBe('10');
+    expect(result.summaryText).toBe(
+      'Distribution of 3 reviews: score 9 to 9.5: 1 album; score 10: 2 albums.',
+    );
+
+    expect(buildScoreDistribution([], 'en').summaryText).toBe('No reviews recorded yet.');
   });
 });

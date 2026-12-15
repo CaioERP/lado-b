@@ -38,6 +38,21 @@ export const DISCOVERY_LEVEL_LABELS: Record<DiscoveryLevel, string> = {
   ladob: 'Lado B',
 };
 
+export function getDiscoveryLevelLabel(
+  level: DiscoveryLevel,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'discover');
+  switch (level) {
+    case 'conhecido':
+      return t('levelConhecido');
+    case 'equilibrado':
+      return t('levelEquilibrado');
+    case 'ladob':
+      return t('levelLadob');
+  }
+}
+
 export type DiscoveryFeedbackKind = 'known' | 'dislike';
 
 export interface DiscoveryReviewInput {
@@ -990,33 +1005,34 @@ export function rankDiscoveryCandidates(
 }
 
 /**
- * Formats Deezer fan counts in pt-BR with dot decimals:
- * - < 1000: "850 fãs no Deezer" / "1 fã no Deezer"
- * - 1k..999k: "1.2 mil fãs no Deezer", "43 mil fãs no Deezer"
- * - >= 1M: "1 milhão de fãs no Deezer", "1.2 milhão de fãs no Deezer", "2.5 milhões de fãs no Deezer"
+ * Formats Deezer fan counts in localized phrasing with dot decimals:
+ * - pt-BR: "850 fãs no Deezer", "1.2 mil fãs no Deezer", "2.5 milhões de fãs no Deezer"
+ * - en: "850 fans on Deezer", "1.2k fans on Deezer", "2.5M fans on Deezer"
  */
-export function formatDeezerFansPtBr(fans: number): string {
+export function formatDeezerFansPtBr(fans: number, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'discover');
   const safe = Number.isFinite(fans) ? Math.max(0, Math.round(fans)) : 0;
 
   if (safe < 1_000) {
-    return safe === 1 ? '1 fã no Deezer' : `${safe} fãs no Deezer`;
+    return t('fansUnderThousand', { count: safe });
   }
 
   if (safe < 999_500) {
     if (safe < 10_000) {
       const thousands = Math.round((safe / 1_000) * 10) / 10;
       const formatted = Number.isInteger(thousands) ? String(thousands) : formatDecimal(thousands);
-      return `${formatted} mil fãs no Deezer`;
+      return t('fansThousands', { value: formatted });
     }
 
     const roundedThousands = Math.round(safe / 1_000);
-    return `${roundedThousands} mil fãs no Deezer`;
+    return t('fansThousands', { value: roundedThousands });
   }
 
   const millions = Math.round((safe / 1_000_000) * 10) / 10;
   const formatted = Number.isInteger(millions) ? String(millions) : formatDecimal(millions);
-  const unit = millions < 2 ? 'milhão' : 'milhões';
-  return `${formatted} ${unit} de fãs no Deezer`;
+  return millions < 2
+    ? t('fansMillionsOne', { value: formatted })
+    : t('fansMillionsOther', { value: formatted });
 }
 
 export function formatFriendDiscoveryReason(

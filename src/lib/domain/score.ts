@@ -139,14 +139,18 @@ export interface ScoreDistributionSummary {
   buckets: ScoreDistributionBucket[];
   totalCount: number;
   maxBucketCount: number;
-  /** Accessible pt-BR text summary of non-empty buckets. */
+  /** Accessible localized text summary of non-empty buckets. */
   summaryText: string;
 }
 
 /**
- * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X e X.5; 10 covers 10).
+ * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X..X.5; 10 covers 10).
  */
-export function buildScoreDistribution(rows: readonly ScoreCountInput[]): ScoreDistributionSummary {
+export function buildScoreDistribution(
+  rows: readonly ScoreCountInput[],
+  locale: Locale = DEFAULT_LOCALE,
+): ScoreDistributionSummary {
+  const t = getTranslator(locale, 'review');
   const counts = new Array<number>(11).fill(0);
 
   for (const row of rows) {
@@ -163,7 +167,8 @@ export function buildScoreDistribution(rows: readonly ScoreCountInput[]): ScoreD
 
   const buckets: ScoreDistributionBucket[] = counts.map((count, bucket) => {
     const label = String(bucket);
-    const rangeLabel = bucket === 10 ? '10' : `${bucket} a ${formatScore(bucket + SCORE_STEP)}`;
+    const rangeLabel =
+      bucket === 10 ? '10' : t('distRange', { min: bucket, max: formatScore(bucket + SCORE_STEP) });
     const heightPercent = maxBucketCount > 0 ? Math.round((count / maxBucketCount) * 100) : 0;
     const sharePercent = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
 
@@ -179,15 +184,12 @@ export function buildScoreDistribution(rows: readonly ScoreCountInput[]): ScoreD
 
   const nonEmptyParts = buckets
     .filter((item) => item.count > 0)
-    .map((item) => {
-      const noun = item.count === 1 ? 'disco' : 'discos';
-      return `nota ${item.rangeLabel}: ${item.count} ${noun}`;
-    });
+    .map((item) => t('distBucketPart', { range: item.rangeLabel, count: item.count }));
 
   const summaryText =
     nonEmptyParts.length > 0
-      ? `Distribuição de ${totalCount} ${totalCount === 1 ? 'avaliação' : 'avaliações'}: ${nonEmptyParts.join('; ')}.`
-      : 'Nenhuma avaliação registrada ainda.';
+      ? t('distSummary', { count: totalCount, parts: nonEmptyParts.join('; ') })
+      : t('distEmpty');
 
   return {
     buckets,

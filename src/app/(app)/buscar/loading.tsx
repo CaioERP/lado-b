@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function BuscarLoading() {
+export default async function BuscarLoading() {
+  const t = await getTranslations('search');
+
   return (
-    <SkeletonRegion label="Carregando busca" className="space-y-6">
+    <SkeletonRegion label={t('loading')} className="space-y-6">
       <div className="space-y-2">
         <Skeleton rounded="control" className="h-8 w-28" />
         <Skeleton rounded="control" className="h-5 w-72 max-w-full" />

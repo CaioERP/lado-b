@@ -1,30 +1,34 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type QueueActionResult =
-  | { ok: true; inQueue: boolean }
-  | { ok: false; error: string };
+export type QueueActionResult = { ok: true; inQueue: boolean } | { ok: false; error: string };
 
 export async function toggleListenQueueAction(
   albumId: string,
   nextInQueue: boolean,
   recommendedBy?: string | null,
 ): Promise<QueueActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'queue');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!UUID_REGEX.test(albumId)) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
   if (recommendedBy !== undefined && recommendedBy !== null && !UUID_REGEX.test(recommendedBy)) {
-    return { ok: false, error: 'Indicação inválida.' };
+    return { ok: false, error: t('errInvalidRecommendation') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -33,7 +37,7 @@ export async function toggleListenQueueAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para atualizar sua fila.' };
+    return { ok: false, error: t('errAuthRequired') };
   }
 
   if (nextInQueue) {
@@ -49,7 +53,7 @@ export async function toggleListenQueueAction(
 
     // Ignore duplicate key (23505) so repeated clicks stay idempotent.
     if (insertError && insertError.code !== '23505') {
-      return { ok: false, error: 'Não foi possível adicionar à fila agora. Tente novamente.' };
+      return { ok: false, error: t('errAddFailed') };
     }
   } else {
     const { error: deleteError } = await supabase
@@ -59,7 +63,7 @@ export async function toggleListenQueueAction(
       .eq('album_id', albumId);
 
     if (deleteError) {
-      return { ok: false, error: 'Não foi possível remover da fila agora. Tente novamente.' };
+      return { ok: false, error: t('errRemoveFailed') };
     }
   }
 

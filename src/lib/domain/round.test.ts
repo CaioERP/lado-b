@@ -247,6 +247,20 @@ describe('round domain helpers', () => {
         'Ana, Bruno e mais 2 já avaliaram',
       );
     });
+
+    it('formats already-rated member lists in English', () => {
+      expect(formatMembersAlreadyRatedLabel([], 'en')).toBeNull();
+      expect(formatMembersAlreadyRatedLabel(['Ana'], 'en')).toBe('Ana already rated');
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno'], 'en')).toBe(
+        'Ana and Bruno already rated',
+      );
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio'], 'en')).toBe(
+        'Ana, Bruno and Caio already rated',
+      );
+      expect(formatMembersAlreadyRatedLabel(['Ana', 'Bruno', 'Caio', 'Duda'], 'en')).toBe(
+        'Ana, Bruno, and 2 more already rated',
+      );
+    });
   });
 
   describe('round close early helpers', () => {

@@ -9,6 +9,7 @@ import {
   computeShrunkUserMean,
   formatDeezerFansPtBr,
   formatFriendDiscoveryReason,
+  getDiscoveryLevelLabel,
   getManualRefreshRemainingMinutes,
   groupSeedArtists,
   hopDecay,
@@ -631,9 +632,17 @@ describe('formatting, parsing, and snapshot helpers', () => {
     expect(formatDeezerFansPtBr(1_000_000)).toBe('1 milhão de fãs no Deezer');
     expect(formatDeezerFansPtBr(1_240_000)).toBe('1.2 milhão de fãs no Deezer');
     expect(formatDeezerFansPtBr(2_500_000)).toBe('2.5 milhões de fãs no Deezer');
+
+    expect(formatDeezerFansPtBr(0, 'en')).toBe('0 fans on Deezer');
+    expect(formatDeezerFansPtBr(1, 'en')).toBe('1 fan on Deezer');
+    expect(formatDeezerFansPtBr(842, 'en')).toBe('842 fans on Deezer');
+    expect(formatDeezerFansPtBr(1_240, 'en')).toBe('1.2k fans on Deezer');
+    expect(formatDeezerFansPtBr(43_210, 'en')).toBe('43k fans on Deezer');
+    expect(formatDeezerFansPtBr(1_000_000, 'en')).toBe('1M fans on Deezer');
+    expect(formatDeezerFansPtBr(2_500_000, 'en')).toBe('2.5M fans on Deezer');
   });
 
-  it('formats friend discovery reason and parses levels safely', () => {
+  it('formats friend discovery reason, level labels, and parses levels safely', () => {
     expect(
       formatFriendDiscoveryReason({
         friendDisplayName: 'Nina',
@@ -643,6 +652,23 @@ describe('formatting, parsing, and snapshot helpers', () => {
         friendScore: 9.5,
       }),
     ).toBe('Nina (88% de match) deu 9.5');
+
+    expect(
+      formatFriendDiscoveryReason(
+        {
+          friendDisplayName: 'Nina',
+          friendUsername: 'nina',
+          friendId: 'u1',
+          matchPct: 88.2,
+          friendScore: 9.5,
+        },
+        'en',
+      ),
+    ).toBe('Nina (88% match) gave 9.5');
+
+    expect(getDiscoveryLevelLabel('conhecido', 'en')).toBe('Familiar');
+    expect(getDiscoveryLevelLabel('equilibrado', 'en')).toBe('Balanced');
+    expect(getDiscoveryLevelLabel('ladob', 'en')).toBe('Lado B');
 
     expect(parseDiscoveryLevel('conhecido')).toBe('conhecido');
     expect(parseDiscoveryLevel('ladob')).toBe('ladob');

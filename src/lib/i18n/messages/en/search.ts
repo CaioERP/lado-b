@@ -1,0 +1,65 @@
+import type { MessageShape } from '../../format';
+import type ptSearch from '../pt-BR/search';
+
+const search = {
+  metadataTitle: 'Search',
+  loading: 'Loading search',
+  exploreNavAria: 'Explore',
+  backToRound: 'Back to Round {roundNumber}',
+  backToGroup: 'Back to {groupName}',
+  headingRoundPick: 'Pick album for Round {roundNumber}',
+  headingGroupAdd: 'Add album to {groupName}',
+  headingDefault: 'Search',
+  subtitleRoundPick: '{groupName} · due in {time}',
+  subtitleGroupAdd: 'Search the Deezer catalog to add an album to the group list.',
+  subtitleAlbums: 'Search albums by title or artist to rate or add to your queue.',
+  subtitlePeople: 'Find friends by name or @username to follow.',
+  tabNavAria: 'Search type',
+  tabAlbums: 'Albums',
+  tabPeople: 'People',
+  inputLabelAlbums: 'Search by album or artist',
+  inputLabelPeople: 'Search by name or @username',
+  inputPlaceholderAlbums: 'Album or artist',
+  inputPlaceholderPeople: 'Name or @username',
+  submitCta: 'Search',
+  emptyAlbumsPrompt: 'Type an album title or artist name to search the Deezer catalog.',
+  retryCta: 'Try again',
+  noAlbumsFound:
+    'No albums found for “{query}”. Check the spelling or try searching by artist name.',
+  clearSearchCta: 'Clear search',
+  albumsFoundCount: {
+    one: '1 album found',
+    other: '{count} albums found',
+  },
+  albumResultsAria: 'Album search results',
+  alreadyRated: 'You already rated · {score}',
+  emptyPeoplePrompt: 'Type a name or @username above to find friends on Lado B.',
+  peopleError: 'Couldn’t complete the search right now. Please try again shortly.',
+  noPeopleFound: 'No people found for “{query}”. Check the spelling or try another name.',
+  peopleFoundCount: {
+    one: '1 person found',
+    other: '{count} people found',
+  },
+  peopleResultsAria: 'People search results',
+  followingBadge: 'Following',
+  alreadyInGroupNamed: 'Already in {groupName}',
+  addCta: 'Add',
+  addGroupSheetTitle: 'Add to {groupName}',
+  addGroupSheetDescription: 'Share "{albumTitle}" with group members.',
+  groupNoteLabel: 'Note for the group (optional)',
+  groupNotePlaceholder: 'e.g. Worth listening all the way through',
+  groupNoteTooLong: 'The note can be at most {max} characters.',
+  addAlbumSubmitCta: 'Add album',
+  pickAlbumCta: 'Pick album',
+  pickRoundSheetTitle: 'Open Round {roundNumber}?',
+  pickRoundSheetDescription:
+    '"{albumTitle}" ({albumArtist}) will be the album for Round {roundNumber} in {groupName}. Scores stay blind until each member rates or the deadline closes.',
+  pickRoundMembersRatedInfo:
+    '{membersRatedLabel} this album. Existing scores already count for the round—no need to rate it again.',
+  confirmPickCta: 'Confirm pick',
+  membersRatedOne: '{name} already rated',
+  membersRatedList: '{initial} and {last} already rated',
+  membersRatedOverflow: '{first}, {second}, and {rest} more already rated',
+} as const satisfies MessageShape<typeof ptSearch>;
+
+export default search;

@@ -28,6 +28,7 @@ import {
 } from '@/lib/domain/round';
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
+import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { CloseRoundEarlyButton } from './close-round-early-button';
 import { RoundRatingSheet } from './round-rating-sheet';
@@ -310,14 +311,16 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <RoundRatingSheet
-                    groupId={group.id}
-                    groupName={group.name}
-                    roundNumber={round.number}
-                    albumId={round.album.id}
-                    albumTitle={round.album.title}
-                    initialOpen={shouldOpenRatingSheet}
-                  />
+                  <TranslationsProvider namespaces={['review']}>
+                    <RoundRatingSheet
+                      groupId={group.id}
+                      groupName={group.name}
+                      roundNumber={round.number}
+                      albumId={round.album.id}
+                      albumTitle={round.album.title}
+                      initialOpen={shouldOpenRatingSheet}
+                    />
+                  </TranslationsProvider>
                   {canCloseEarly && closeConfirmationText ? (
                     <CloseRoundEarlyButton
                       groupId={group.id}

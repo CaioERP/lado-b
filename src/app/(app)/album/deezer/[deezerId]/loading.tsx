@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function ImportDeezerAlbumLoading() {
+export default async function ImportDeezerAlbumLoading() {
+  const t = await getTranslations('album');
+
   return (
-    <SkeletonRegion label="Carregando disco do Deezer" className="space-y-6">
+    <SkeletonRegion label={t('loadingDeezer')} className="space-y-6">
       <div className="flex items-start gap-4">
         <Skeleton rounded="cover" className="h-32 w-32 shrink-0 sm:h-40 sm:w-40" />
         <div className="flex-1 space-y-2.5 pt-1">
@@ -11,7 +14,7 @@ export default function ImportDeezerAlbumLoading() {
           <Skeleton className="h-4 w-20" />
         </div>
       </div>
-      <p className="text-caption text-encarte">Buscando dados e faixas do disco…</p>
+      <p className="text-caption text-encarte">{t('loadingDeezerBody')}</p>
     </SkeletonRegion>
   );
 }

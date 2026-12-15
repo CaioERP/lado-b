@@ -20,15 +20,21 @@ import { resolveAlbumYear } from '@/lib/domain/album';
 import { formatMembersAlreadyRatedLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery } from '@/lib/domain/search';
+import { getTranslator } from '@/lib/i18n/messages';
+import { TranslationsProvider } from '@/lib/i18n/provider';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { GroupAddAlbumButton } from './group-add-album-button';
 import { RoundPickAlbumButton } from './round-pick-album-button';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Buscar',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('search');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 interface BuscarPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -71,10 +77,16 @@ function buildSearchHref(
 }
 
 export default async function BuscarPage({ searchParams }: BuscarPageProps) {
-  const [session, params] = await Promise.all([getSessionIdentity(), searchParams]);
+  const [session, params, locale] = await Promise.all([
+    getSessionIdentity(),
+    searchParams,
+    getLocale(),
+  ]);
   if (!session) {
     redirect('/login?next=/buscar');
   }
+
+  const t = getTranslator(locale, 'search');
 
   const rawTab = firstParam(params.tipo).trim().toLowerCase();
   const rawGroupId = firstParam(params.grupo).trim();
@@ -185,309 +197,316 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const peopleTabHref = buildSearchHref('pessoas', query);
 
   return (
-    <div className="space-y-6">
-      {!groupContext ? <ExploreMobileTabs active="buscar" /> : null}
+    <TranslationsProvider namespaces={['search']}>
+      <div className="space-y-6">
+        {!groupContext ? <ExploreMobileTabs active="buscar" /> : null}
 
-      <header className="space-y-2">
-        {roundPickContext ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <header className="space-y-2">
+          {roundPickContext ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+              <Link
+                href={`/grupos/${roundPickContext.groupId}/rodadas/${roundPickContext.roundNumber}`}
+                className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+              >
+                {t('backToRound', { roundNumber: roundPickContext.roundNumber })}
+              </Link>
+            </div>
+          ) : groupContext ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+              <Link
+                href={`/grupos/${groupContext.id}`}
+                className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+              >
+                {t('backToGroup', { groupName: groupContext.name })}
+              </Link>
+            </div>
+          ) : null}
+
+          <h1 className="display-condensed text-headline text-papel">
+            {roundPickContext
+              ? t('headingRoundPick', { roundNumber: roundPickContext.roundNumber })
+              : groupContext
+                ? t('headingGroupAdd', { groupName: groupContext.name })
+                : t('headingDefault')}
+          </h1>
+          <p className="text-body text-encarte">
+            {roundPickContext
+              ? t('subtitleRoundPick', {
+                  groupName: roundPickContext.groupName,
+                  time: formatTimeLeftPtBr(roundPickContext.pickerDeadline, undefined, locale),
+                })
+              : groupContext
+                ? t('subtitleGroupAdd')
+                : activeTab === 'albuns'
+                  ? t('subtitleAlbums')
+                  : t('subtitlePeople')}
+          </p>
+        </header>
+
+        {!groupContext ? (
+          <nav
+            aria-label={t('tabNavAria')}
+            className="flex items-center gap-2 border-b border-linha"
+          >
             <Link
-              href={`/grupos/${roundPickContext.groupId}/rodadas/${roundPickContext.roundNumber}`}
-              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+              href={albumsTabHref}
+              aria-current={activeTab === 'albuns' ? 'page' : undefined}
+              className={[
+                'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+                activeTab === 'albuns'
+                  ? 'border-agulha text-papel'
+                  : 'border-transparent text-encarte hover:text-papel',
+              ].join(' ')}
             >
-              Voltar para Rodada {roundPickContext.roundNumber}
+              {t('tabAlbums')}
             </Link>
-          </div>
-        ) : groupContext ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
             <Link
-              href={`/grupos/${groupContext.id}`}
-              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+              href={peopleTabHref}
+              aria-current={activeTab === 'pessoas' ? 'page' : undefined}
+              className={[
+                'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+                activeTab === 'pessoas'
+                  ? 'border-agulha text-papel'
+                  : 'border-transparent text-encarte hover:text-papel',
+              ].join(' ')}
             >
-              Voltar para {groupContext.name}
+              {t('tabPeople')}
             </Link>
-          </div>
+          </nav>
         ) : null}
 
-        <h1 className="display-condensed text-headline text-papel">
-          {roundPickContext
-            ? `Escolher disco da Rodada ${roundPickContext.roundNumber}`
-            : groupContext
-              ? `Adicionar disco em ${groupContext.name}`
-              : 'Buscar'}
-        </h1>
-        <p className="text-body text-encarte">
-          {roundPickContext
-            ? `${roundPickContext.groupName} · prazo em ${formatTimeLeftPtBr(roundPickContext.pickerDeadline)}`
-            : groupContext
-              ? 'Procure no catálogo do Deezer para adicionar à lista do grupo.'
-              : activeTab === 'albuns'
-                ? 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.'
-                : 'Encontre amigos pelo nome ou @username para seguir.'}
-        </p>
-      </header>
+        <form method="get" action="/buscar" role="search" className="flex items-stretch gap-2.5">
+          {activeTab === 'pessoas' ? <input type="hidden" name="tipo" value="pessoas" /> : null}
+          {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
+          {activeRoundId ? <input type="hidden" name="rodada" value={activeRoundId} /> : null}
+          <label htmlFor="search-input" className="sr-only">
+            {activeTab === 'albuns' ? t('inputLabelAlbums') : t('inputLabelPeople')}
+          </label>
+          <input
+            id="search-input"
+            name="q"
+            type="search"
+            defaultValue={rawQuery}
+            placeholder={
+              activeTab === 'albuns' ? t('inputPlaceholderAlbums') : t('inputPlaceholderPeople')
+            }
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={activeTab === 'albuns' ? 80 : 60}
+            className="min-h-11 min-w-0 flex-1 rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
+          />
+          <Button type="submit" variant="secondary">
+            {t('submitCta')}
+          </Button>
+        </form>
 
-      {!groupContext ? (
-        <nav aria-label="Tipo de busca" className="flex items-center gap-2 border-b border-linha">
-          <Link
-            href={albumsTabHref}
-            aria-current={activeTab === 'albuns' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
-              activeTab === 'albuns'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            Álbuns
-          </Link>
-          <Link
-            href={peopleTabHref}
-            aria-current={activeTab === 'pessoas' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
-              activeTab === 'pessoas'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            Pessoas
-          </Link>
-        </nav>
-      ) : null}
+        {activeTab === 'albuns' ? (
+          !query ? (
+            <section className="border-t border-linha pt-6">
+              <p className="max-w-[55ch] text-body text-encarte">{t('emptyAlbumsPrompt')}</p>
+            </section>
+          ) : albumErrorMessage ? (
+            <section className="space-y-3 border-t border-linha pt-6">
+              <p role="alert" className="text-body text-atrito">
+                {albumErrorMessage}
+              </p>
+              <Link
+                href={buildSearchHref('albuns', query, activeGroupId, activeRoundId)}
+                className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
+              >
+                {t('retryCta')}
+              </Link>
+            </section>
+          ) : albumResults.length === 0 ? (
+            <section className="space-y-3 border-t border-linha pt-6">
+              <p className="max-w-[55ch] text-body text-encarte">{t('noAlbumsFound', { query })}</p>
+              <Link
+                href={buildSearchHref('albuns', '', activeGroupId, activeRoundId)}
+                className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
+              >
+                {t('clearSearchCta')}
+              </Link>
+            </section>
+          ) : (
+            <section className="space-y-2 border-t border-linha pt-4">
+              <p className="text-caption tabular-nums text-encarte">
+                {t('albumsFoundCount', { count: albumResults.length })}
+              </p>
 
-      <form method="get" action="/buscar" role="search" className="flex items-stretch gap-2.5">
-        {activeTab === 'pessoas' ? <input type="hidden" name="tipo" value="pessoas" /> : null}
-        {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
-        {activeRoundId ? <input type="hidden" name="rodada" value={activeRoundId} /> : null}
-        <label htmlFor="search-input" className="sr-only">
-          {activeTab === 'albuns' ? 'Buscar por álbum ou artista' : 'Buscar por nome ou @username'}
-        </label>
-        <input
-          id="search-input"
-          name="q"
-          type="search"
-          defaultValue={rawQuery}
-          placeholder={activeTab === 'albuns' ? 'Álbum ou artista' : 'Nome ou @username'}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={activeTab === 'albuns' ? 80 : 60}
-          className="min-h-11 min-w-0 flex-1 rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
-        />
-        <Button type="submit" variant="secondary">
-          Buscar
-        </Button>
-      </form>
+              <List aria-label={t('albumResultsAria')}>
+                {albumResults.map((album) => {
+                  const match = albumMatches.get(album.deezerId);
+                  const displayYear = resolveAlbumYear({
+                    originalYear: match?.originalYear,
+                    year: album.year,
+                  });
+                  const href = match?.albumId
+                    ? `/album/${match.albumId}`
+                    : `/album/deezer/${album.deezerId}`;
+                  const alreadyInGroup = Boolean(
+                    groupContext?.existingDeezerIds.has(album.deezerId),
+                  );
+                  const membersRatedLabel = roundPickContext
+                    ? formatMembersAlreadyRatedLabel(
+                        membersWhoRated.get(album.deezerId) ?? [],
+                        locale,
+                      )
+                    : null;
 
-      {activeTab === 'albuns' ? (
-        !query ? (
-          <section className="border-t border-linha pt-6">
-            <p className="max-w-[55ch] text-body text-encarte">
-              Digite o título de um disco ou o nome de um artista para buscar no catálogo do Deezer.
-            </p>
-          </section>
-        ) : albumErrorMessage ? (
-          <section className="space-y-3 border-t border-linha pt-6">
-            <p role="alert" className="text-body text-atrito">
-              {albumErrorMessage}
-            </p>
-            <Link
-              href={buildSearchHref('albuns', query, activeGroupId, activeRoundId)}
-              className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
-            >
-              Tentar novamente
-            </Link>
-          </section>
-        ) : albumResults.length === 0 ? (
-          <section className="space-y-3 border-t border-linha pt-6">
-            <p className="max-w-[55ch] text-body text-encarte">
-              Nenhum álbum encontrado para &ldquo;{query}&rdquo;. Confira a grafia ou tente buscar
-              pelo nome do artista.
-            </p>
-            <Link
-              href={buildSearchHref('albuns', '', activeGroupId, activeRoundId)}
-              className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
-            >
-              Limpar busca
-            </Link>
-          </section>
-        ) : (
-          <section className="space-y-2 border-t border-linha pt-4">
-            <p className="text-caption tabular-nums text-encarte">
-              {albumResults.length}{' '}
-              {albumResults.length === 1 ? 'álbum encontrado' : 'álbuns encontrados'}
-            </p>
-
-            <List aria-label="Resultados da busca de álbuns">
-              {albumResults.map((album) => {
-                const match = albumMatches.get(album.deezerId);
-                const displayYear = resolveAlbumYear({
-                  originalYear: match?.originalYear,
-                  year: album.year,
-                });
-                const href = match?.albumId
-                  ? `/album/${match.albumId}`
-                  : `/album/deezer/${album.deezerId}`;
-                const alreadyInGroup = Boolean(groupContext?.existingDeezerIds.has(album.deezerId));
-                const membersRatedLabel = roundPickContext
-                  ? formatMembersAlreadyRatedLabel(membersWhoRated.get(album.deezerId) ?? [])
-                  : null;
-
-                if (groupContext) {
-                  return (
-                    <li
-                      key={album.deezerId}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3"
-                    >
-                      <Link
-                        href={href}
-                        className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
+                  if (groupContext) {
+                    return (
+                      <li
+                        key={album.deezerId}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
                       >
+                        <Link
+                          href={href}
+                          className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
+                        >
+                          <Cover
+                            src={album.coverUrl}
+                            alt=""
+                            size="sm"
+                            seed={`${album.artist}-${album.title}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                              {album.title}
+                            </p>
+                            <p className="truncate text-caption text-encarte">{album.artist}</p>
+                            {displayYear ? (
+                              <p className="text-caption tabular-nums text-encarte">
+                                {displayYear}
+                              </p>
+                            ) : null}
+                            {match && match.score !== null ? (
+                              <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
+                                {t('alreadyRated', { score: formatScore(match.score) })}
+                              </p>
+                            ) : null}
+                            {membersRatedLabel ? (
+                              <p className="mt-0.5 text-caption text-encarte">
+                                {membersRatedLabel}
+                              </p>
+                            ) : null}
+                          </div>
+                        </Link>
+
+                        {roundPickContext ? (
+                          <RoundPickAlbumButton
+                            groupId={roundPickContext.groupId}
+                            groupName={roundPickContext.groupName}
+                            roundId={roundPickContext.roundId}
+                            roundNumber={roundPickContext.roundNumber}
+                            deezerId={album.deezerId}
+                            albumTitle={album.title}
+                            albumArtist={album.artist}
+                            membersRatedLabel={membersRatedLabel}
+                          />
+                        ) : (
+                          <GroupAddAlbumButton
+                            groupId={groupContext.id}
+                            groupName={groupContext.name}
+                            deezerId={album.deezerId}
+                            albumTitle={album.title}
+                            initiallyInGroup={alreadyInGroup}
+                          />
+                        )}
+                      </li>
+                    );
+                  }
+
+                  return (
+                    <ListRow
+                      key={album.deezerId}
+                      href={href}
+                      leading={
                         <Cover
                           src={album.coverUrl}
                           alt=""
                           size="sm"
                           seed={`${album.artist}-${album.title}`}
                         />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                            {album.title}
-                          </p>
-                          <p className="truncate text-caption text-encarte">{album.artist}</p>
-                          {displayYear ? (
-                            <p className="text-caption tabular-nums text-encarte">{displayYear}</p>
-                          ) : null}
-                          {match && match.score !== null ? (
-                            <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
-                              Você já avaliou · {formatScore(match.score)}
-                            </p>
-                          ) : null}
-                          {membersRatedLabel ? (
-                            <p className="mt-0.5 text-caption text-encarte">{membersRatedLabel}</p>
-                          ) : null}
-                        </div>
-                      </Link>
-
-                      {roundPickContext ? (
-                        <RoundPickAlbumButton
-                          groupId={roundPickContext.groupId}
-                          groupName={roundPickContext.groupName}
-                          roundId={roundPickContext.roundId}
-                          roundNumber={roundPickContext.roundNumber}
-                          deezerId={album.deezerId}
-                          albumTitle={album.title}
-                          albumArtist={album.artist}
-                          membersRatedLabel={membersRatedLabel}
-                        />
-                      ) : (
-                        <GroupAddAlbumButton
-                          groupId={groupContext.id}
-                          groupName={groupContext.name}
-                          deezerId={album.deezerId}
-                          albumTitle={album.title}
-                          initiallyInGroup={alreadyInGroup}
-                        />
-                      )}
-                    </li>
+                      }
+                    >
+                      <p className="truncate text-body font-semibold text-papel">{album.title}</p>
+                      <p className="truncate text-caption text-encarte">{album.artist}</p>
+                      {displayYear ? (
+                        <p className="text-caption tabular-nums text-encarte">{displayYear}</p>
+                      ) : null}
+                      {match && match.score !== null ? (
+                        <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
+                          {t('alreadyRated', { score: formatScore(match.score) })}
+                        </p>
+                      ) : null}
+                    </ListRow>
                   );
-                }
+                })}
+              </List>
+            </section>
+          )
+        ) : !query ? (
+          <section className="border-t border-linha pt-6">
+            <p className="max-w-[55ch] text-body text-encarte">{t('emptyPeoplePrompt')}</p>
+          </section>
+        ) : peopleError ? (
+          <section className="border-t border-linha pt-6">
+            <p role="alert" className="text-body text-atrito">
+              {t('peopleError')}
+            </p>
+          </section>
+        ) : peopleResults.length === 0 ? (
+          <section className="space-y-3 border-t border-linha pt-6">
+            <p className="max-w-[55ch] text-body text-encarte">{t('noPeopleFound', { query })}</p>
+            <Link
+              href="/buscar?tipo=pessoas"
+              className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
+            >
+              {t('clearSearchCta')}
+            </Link>
+          </section>
+        ) : (
+          <section className="space-y-2 border-t border-linha pt-4">
+            <p className="text-caption tabular-nums text-encarte">
+              {t('peopleFoundCount', { count: peopleResults.length })}
+            </p>
 
+            <List aria-label={t('peopleResultsAria')}>
+              {peopleResults.map((person) => {
+                const isFollowing = followingSet.has(person.id);
                 return (
                   <ListRow
-                    key={album.deezerId}
-                    href={href}
+                    key={person.id}
+                    href={`/u/${person.username}`}
                     leading={
-                      <Cover
-                        src={album.coverUrl}
-                        alt=""
-                        size="sm"
-                        seed={`${album.artist}-${album.title}`}
+                      <Avatar
+                        name={person.display_name}
+                        src={person.avatar_url}
+                        color={person.avatar_color}
+                        size="md"
+                        decorative
                       />
                     }
+                    trailing={
+                      isFollowing ? (
+                        <span className="rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
+                          {t('followingBadge')}
+                        </span>
+                      ) : null
+                    }
                   >
-                    <p className="truncate text-body font-semibold text-papel">{album.title}</p>
-                    <p className="truncate text-caption text-encarte">{album.artist}</p>
-                    {displayYear ? (
-                      <p className="text-caption tabular-nums text-encarte">{displayYear}</p>
-                    ) : null}
-                    {match && match.score !== null ? (
-                      <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
-                        Você já avaliou · {formatScore(match.score)}
-                      </p>
-                    ) : null}
+                    <p className="truncate text-body font-semibold text-papel">
+                      {person.display_name}
+                    </p>
+                    <p className="truncate text-caption text-encarte">@{person.username}</p>
                   </ListRow>
                 );
               })}
             </List>
           </section>
-        )
-      ) : !query ? (
-        <section className="border-t border-linha pt-6">
-          <p className="max-w-[55ch] text-body text-encarte">
-            Digite um nome ou @username acima para encontrar amigos no Lado B.
-          </p>
-        </section>
-      ) : peopleError ? (
-        <section className="border-t border-linha pt-6">
-          <p role="alert" className="text-body text-atrito">
-            Não foi possível concluir a busca agora. Tente novamente em instantes.
-          </p>
-        </section>
-      ) : peopleResults.length === 0 ? (
-        <section className="space-y-3 border-t border-linha pt-6">
-          <p className="max-w-[55ch] text-body text-encarte">
-            Nenhuma pessoa encontrada para &ldquo;{query}&rdquo;. Confira a grafia ou tente outro
-            nome.
-          </p>
-          <Link
-            href="/buscar?tipo=pessoas"
-            className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
-          >
-            Limpar busca
-          </Link>
-        </section>
-      ) : (
-        <section className="space-y-2 border-t border-linha pt-4">
-          <p className="text-caption tabular-nums text-encarte">
-            {peopleResults.length}{' '}
-            {peopleResults.length === 1 ? 'pessoa encontrada' : 'pessoas encontradas'}
-          </p>
-
-          <List aria-label="Resultados da busca de pessoas">
-            {peopleResults.map((person) => {
-              const isFollowing = followingSet.has(person.id);
-              return (
-                <ListRow
-                  key={person.id}
-                  href={`/u/${person.username}`}
-                  leading={
-                    <Avatar
-                      name={person.display_name}
-                      src={person.avatar_url}
-                      color={person.avatar_color}
-                      size="md"
-                      decorative
-                    />
-                  }
-                  trailing={
-                    isFollowing ? (
-                      <span className="rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
-                        Seguindo
-                      </span>
-                    ) : null
-                  }
-                >
-                  <p className="truncate text-body font-semibold text-papel">
-                    {person.display_name}
-                  </p>
-                  <p className="truncate text-caption text-encarte">@{person.username}</p>
-                </ListRow>
-              );
-            })}
-          </List>
-        </section>
-      )}
-    </div>
+        )}
+      </div>
+    </TranslationsProvider>
   );
 }

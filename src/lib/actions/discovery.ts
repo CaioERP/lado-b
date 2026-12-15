@@ -9,19 +9,17 @@ import {
   parseDiscoveryPool,
   type DiscoveryFeedbackKind,
 } from '@/lib/domain/discovery';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export type DiscoveryQueueActionResult =
-  | { ok: true; albumId: string }
-  | { ok: false; error: string };
+  { ok: true; albumId: string } | { ok: false; error: string };
 
-export type DiscoveryFeedbackActionResult =
-  | { ok: true }
-  | { ok: false; error: string };
+export type DiscoveryFeedbackActionResult = { ok: true } | { ok: false; error: string };
 
 export type DiscoveryRefreshActionResult =
-  | { ok: true }
-  | { ok: false; rateLimited?: boolean; error: string };
+  { ok: true } | { ok: false; rateLimited?: boolean; error: string };
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -35,13 +33,17 @@ function isPositiveSafeInt(value: unknown): value is number {
 export async function addDiscoveryAlbumToQueueAction(
   deezerAlbumId: number,
 ): Promise<DiscoveryQueueActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'discover');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!isPositiveSafeInt(deezerAlbumId)) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -50,7 +52,7 @@ export async function addDiscoveryAlbumToQueueAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para atualizar sua fila.' };
+    return { ok: false, error: t('errQueueAuthRequired') };
   }
 
   // Verify friend attribution strictly from the user's saved snapshot (never from client input).
@@ -89,7 +91,7 @@ export async function addDiscoveryAlbumToQueueAction(
 
   const { error: insertError } = await supabase.from('listen_queue').insert(payload);
   if (insertError && insertError.code !== '23505') {
-    return { ok: false, error: 'Não foi possível adicionar à fila agora. Tente novamente.' };
+    return { ok: false, error: t('errQueueAddFailed') };
   }
 
   revalidatePath('/descobrir');
@@ -107,12 +109,16 @@ export async function submitDiscoveryFeedbackAction(
   kind: DiscoveryFeedbackKind,
   deezerArtistId?: number | null,
 ): Promise<DiscoveryFeedbackActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'discover');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!isPositiveSafeInt(deezerAlbumId)) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
   if (kind !== 'known' && kind !== 'dislike') {
-    return { ok: false, error: 'Ação inválida.' };
+    return { ok: false, error: t('errInvalidAction') };
   }
 
   if (
@@ -120,12 +126,12 @@ export async function submitDiscoveryFeedbackAction(
     deezerArtistId !== null &&
     !isPositiveSafeInt(deezerArtistId)
   ) {
-    return { ok: false, error: 'Artista inválido.' };
+    return { ok: false, error: t('errInvalidArtist') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -134,7 +140,7 @@ export async function submitDiscoveryFeedbackAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para salvar sua preferência.' };
+    return { ok: false, error: t('errFeedbackAuthRequired') };
   }
 
   let resolvedArtistId: number | null = deezerArtistId ?? null;
@@ -167,7 +173,7 @@ export async function submitDiscoveryFeedbackAction(
   if (upsertError) {
     return {
       ok: false,
-      error: 'Não foi possível salvar sua preferência agora. Tente novamente.',
+      error: t('errFeedbackSaveFailed'),
     };
   }
 
@@ -182,9 +188,13 @@ export async function submitDiscoveryFeedbackAction(
  * per user based on `discovery_snapshots.computed_at`.
  */
 export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefreshActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'discover');
+  const tCommon = getTranslator(locale, 'common');
+
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -193,7 +203,7 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para atualizar as sugestões.' };
+    return { ok: false, error: t('errRefreshAuthRequired') };
   }
 
   const { data: snapshot } = await supabase
@@ -204,11 +214,10 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
 
   const remainingMinutes = getManualRefreshRemainingMinutes(snapshot?.computed_at);
   if (remainingMinutes > 0) {
-    const unit = remainingMinutes === 1 ? 'minuto' : 'minutos';
     return {
       ok: false,
       rateLimited: true,
-      error: `Suas sugestões foram atualizadas há pouco. Tente novamente em ${remainingMinutes} ${unit}.`,
+      error: t('errRefreshCooldown', { count: remainingMinutes }),
     };
   }
 
@@ -216,14 +225,14 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
   if (result.status === 'insufficient_reviews') {
     return {
       ok: false,
-      error: 'Avalie pelo menos 3 discos para receber sugestões.',
+      error: t('insufficientReviews'),
     };
   }
 
   if (result.status === 'deezer_error') {
     return {
       ok: false,
-      error: 'Não foi possível consultar o catálogo do Deezer agora. Tente novamente em instantes.',
+      error: t('deezerError'),
     };
   }
 

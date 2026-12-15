@@ -1,23 +1,33 @@
 import type { Locale } from '../config';
 import { createTranslator, type MessageShape, type Translator } from '../format';
+import enAlbum from './en/album';
 import enAuth from './en/auth';
 import enCommon from './en/common';
+import enDiscover from './en/discover';
 import enHome from './en/home';
 import enLanding from './en/landing';
 import enOnboarding from './en/onboarding';
 import enPrivacy from './en/privacy';
 import enProfileEdit from './en/profileEdit';
 import enPush from './en/push';
+import enQueue from './en/queue';
+import enReview from './en/review';
+import enSearch from './en/search';
 import enShell from './en/shell';
 import enTour from './en/tour';
+import ptAlbum from './pt-BR/album';
 import ptAuth from './pt-BR/auth';
 import ptCommon from './pt-BR/common';
+import ptDiscover from './pt-BR/discover';
 import ptHome from './pt-BR/home';
 import ptLanding from './pt-BR/landing';
 import ptOnboarding from './pt-BR/onboarding';
 import ptPrivacy from './pt-BR/privacy';
 import ptProfileEdit from './pt-BR/profileEdit';
 import ptPush from './pt-BR/push';
+import ptQueue from './pt-BR/queue';
+import ptReview from './pt-BR/review';
+import ptSearch from './pt-BR/search';
 import ptShell from './pt-BR/shell';
 import ptTour from './pt-BR/tour';
 
@@ -32,6 +42,11 @@ const ptBRMessages = {
   profileEdit: ptProfileEdit,
   push: ptPush,
   home: ptHome,
+  album: ptAlbum,
+  review: ptReview,
+  search: ptSearch,
+  queue: ptQueue,
+  discover: ptDiscover,
 } as const;
 
 export type Namespace = keyof typeof ptBRMessages;
@@ -53,6 +68,11 @@ const enMessages: AllMessages = {
   profileEdit: enProfileEdit,
   push: enPush,
   home: enHome,
+  album: enAlbum,
+  review: enReview,
+  search: enSearch,
+  queue: enQueue,
+  discover: enDiscover,
 };
 
 export const MESSAGES_BY_LOCALE: Record<Locale, AllMessages> = {

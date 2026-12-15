@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { DEFAULT_LOCALE } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import {
   extractDeezerError,
   mapDeezerAlbumBundle,
@@ -31,11 +34,21 @@ export type DeezerResult<T> =
       message: string;
     };
 
+async function getCatalogTranslator() {
+  try {
+    const locale = await getLocale();
+    return getTranslator(locale, 'album');
+  } catch {
+    return getTranslator(DEFAULT_LOCALE, 'album');
+  }
+}
+
 async function fetchDeezerJson(
   path: string,
   options?: { revalidateSeconds?: number },
 ): Promise<DeezerResult<unknown>> {
   const url = `${DEEZER_API_BASE}${path}`;
+  const t = await getCatalogTranslator();
 
   try {
     const response = await fetch(url, {
@@ -52,7 +65,7 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'not_found',
-        message: 'Álbum não encontrado no Deezer.',
+        message: t('catalogAlbumNotFound'),
       };
     }
 
@@ -60,8 +73,7 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'rate_limited',
-        message:
-          'O catálogo do Deezer recebeu muitas buscas agora. Tente de novo em alguns segundos.',
+        message: t('catalogRateLimited'),
       };
     }
 
@@ -69,8 +81,7 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'upstream_error',
-        message:
-          'Não foi possível consultar o catálogo do Deezer agora. Tente novamente em instantes.',
+        message: t('catalogFetchError'),
       };
     }
 
@@ -82,7 +93,7 @@ async function fetchDeezerJson(
         return {
           ok: false,
           reason: 'not_found',
-          message: 'Álbum não encontrado no Deezer.',
+          message: t('catalogAlbumNotFound'),
         };
       }
 
@@ -90,14 +101,14 @@ async function fetchDeezerJson(
         return {
           ok: false,
           reason: 'rate_limited',
-          message: 'O catálogo do Deezer está temporariamente ocupado. Tente de novo em instantes.',
+          message: t('catalogBusy'),
         };
       }
 
       return {
         ok: false,
         reason: 'upstream_error',
-        message: 'O Deezer retornou um erro ao buscar este conteúdo. Tente novamente em instantes.',
+        message: t('catalogApiError'),
       };
     }
 
@@ -107,15 +118,14 @@ async function fetchDeezerJson(
       return {
         ok: false,
         reason: 'timeout',
-        message: 'O catálogo do Deezer demorou demais para responder. Tente novamente.',
+        message: t('catalogTimeout'),
       };
     }
 
     return {
       ok: false,
       reason: 'upstream_error',
-      message:
-        'Não foi possível conectar ao catálogo do Deezer agora. Tente novamente em instantes.',
+      message: t('catalogConnectError'),
     };
   }
 }
@@ -157,11 +167,12 @@ export async function searchDeezerAlbums(
 export async function fetchDeezerAlbumWithTracks(
   deezerId: number,
 ): Promise<DeezerResult<DeezerAlbumBundle>> {
+  const t = await getCatalogTranslator();
   if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
     return {
       ok: false,
       reason: 'invalid_input',
-      message: 'Identificador de álbum inválido.',
+      message: t('catalogInvalidAlbumId'),
     };
   }
 
@@ -180,7 +191,7 @@ export async function fetchDeezerAlbumWithTracks(
     return {
       ok: false,
       reason: 'not_found',
-      message: 'Álbum não encontrado no Deezer.',
+      message: t('catalogAlbumNotFound'),
     };
   }
 
@@ -196,10 +207,11 @@ export async function fetchDeezerRelatedArtists(
   limit = 20,
 ): Promise<DeezerResult<DeezerRelatedArtist[]>> {
   if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    const t = await getCatalogTranslator();
     return {
       ok: false,
       reason: 'invalid_input',
-      message: 'Identificador de artista inválido.',
+      message: t('catalogInvalidArtistId'),
     };
   }
 
@@ -227,10 +239,11 @@ export async function fetchDeezerArtistAlbums(
   limit = 50,
 ): Promise<DeezerResult<DeezerArtistAlbum[]>> {
   if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    const t = await getCatalogTranslator();
     return {
       ok: false,
       reason: 'invalid_input',
-      message: 'Identificador de artista inválido.',
+      message: t('catalogInvalidArtistId'),
     };
   }
 
@@ -255,10 +268,11 @@ export async function fetchDeezerArtistAlbums(
  */
 export async function fetchDeezerArtistFans(artistId: number): Promise<DeezerResult<number>> {
   if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    const t = await getCatalogTranslator();
     return {
       ok: false,
       reason: 'invalid_input',
-      message: 'Identificador de artista inválido.',
+      message: t('catalogInvalidArtistId'),
     };
   }
 
@@ -272,7 +286,8 @@ export async function fetchDeezerArtistFans(artistId: number): Promise<DeezerRes
   const payload = response.data as { nb_fan?: unknown };
   const fans = typeof payload.nb_fan === 'number' ? payload.nb_fan : Number(payload.nb_fan);
   if (!Number.isFinite(fans) || fans < 0) {
-    return { ok: false, reason: 'upstream_error', message: 'Resposta inesperada do Deezer.' };
+    const t = await getCatalogTranslator();
+    return { ok: false, reason: 'upstream_error', message: t('catalogUnexpectedResponse') };
   }
   return { ok: true, data: Math.round(fans) };
 }
@@ -302,11 +317,12 @@ export async function fetchDeezerGenres(): Promise<DeezerResult<DeezerGenreEntry
 export async function fetchDeezerAlbumSummary(
   deezerId: number,
 ): Promise<DeezerResult<DeezerAlbumSummary>> {
+  const t = await getCatalogTranslator();
   if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
     return {
       ok: false,
       reason: 'invalid_input',
-      message: 'Identificador de álbum inválido.',
+      message: t('catalogInvalidAlbumId'),
     };
   }
 
@@ -323,7 +339,7 @@ export async function fetchDeezerAlbumSummary(
     return {
       ok: false,
       reason: 'not_found',
-      message: 'Álbum não encontrado no Deezer.',
+      message: t('catalogAlbumNotFound'),
     };
   }
 

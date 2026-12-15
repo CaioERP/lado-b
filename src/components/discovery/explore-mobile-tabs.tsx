@@ -1,13 +1,19 @@
 import Link from 'next/link';
+import { getTranslations } from '@/lib/i18n/server';
 
 interface ExploreMobileTabsProps {
   active: 'buscar' | 'descobrir';
 }
 
-export function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
+export async function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
+  const [tSearch, tShell] = await Promise.all([
+    getTranslations('search'),
+    getTranslations('shell'),
+  ]);
+
   return (
     <nav
-      aria-label="Explorar"
+      aria-label={tSearch('exploreNavAria')}
       className="flex items-center gap-2 border-b border-linha lg:hidden"
     >
       <Link
@@ -20,7 +26,7 @@ export function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
             : 'border-transparent text-encarte hover:text-papel',
         ].join(' ')}
       >
-        Buscar
+        {tShell('navSearch')}
       </Link>
       <Link
         href="/descobrir"
@@ -32,7 +38,7 @@ export function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
             : 'border-transparent text-encarte hover:text-papel',
         ].join(' ')}
       >
-        Descobrir
+        {tShell('navDiscover')}
       </Link>
     </nav>
   );

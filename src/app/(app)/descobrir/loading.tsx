@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function DescobrirLoading() {
+export default async function DescobrirLoading() {
+  const t = await getTranslations('discover');
+
   return (
-    <SkeletonRegion label="Carregando Descobrir" className="space-y-6">
+    <SkeletonRegion label={t('loading')} className="space-y-6">
       <div className="space-y-2">
         <Skeleton rounded="control" className="h-8 w-36" />
         <Skeleton rounded="control" className="h-5 w-80 max-w-full" />

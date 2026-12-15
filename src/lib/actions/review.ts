@@ -1,11 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import {
-  validateReviewBody,
-  validateReviewTags,
-} from '@/lib/domain/review';
+import { validateReviewBody, validateReviewTags } from '@/lib/domain/review';
 import { parseScoreInput } from '@/lib/domain/score';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,64 +20,67 @@ export interface SaveReviewInput {
 }
 
 export type SaveReviewResult =
-  | { ok: true; reviewId: string; notice: string }
-  | { ok: false; error: string };
+  { ok: true; reviewId: string; notice: string } | { ok: false; error: string };
 
-export type DeleteReviewResult =
-  | { ok: true; notice: string }
-  | { ok: false; error: string };
+export type DeleteReviewResult = { ok: true; notice: string } | { ok: false; error: string };
 
-function mapReviewDbError(code: string | undefined, message: string): string {
+function mapReviewDbError(code: string | undefined, message: string, locale: Locale): string {
+  const t = getTranslator(locale, 'review');
+
   if (code === '23514') {
     if (message.includes('reviews_score_step_check')) {
-      return 'Escolha uma nota entre 0 e 10, em passos de 0.5.';
+      return t('errScoreRange');
     }
     if (message.includes('reviews_body_length_check')) {
-      return 'O texto da avaliação pode ter no máximo 5000 caracteres.';
+      return t('errBodyTooLong', { max: 5000 });
     }
     if (message.includes('review_tags_allowed_check')) {
-      return 'Uma das tags escolhidas não é válida.';
+      return t('errInvalidTagGeneric');
     }
   }
 
   if (code === '23503') {
     if (message.includes('reviews_favorite_track_same_album_fkey')) {
-      return 'A faixa favorita precisa fazer parte deste disco.';
+      return t('errFavoriteTrackNotInAlbum');
     }
-    return 'Disco não encontrado.';
+    return t('errAlbumNotFound');
   }
 
-  return 'Não foi possível salvar sua avaliação agora. Tente novamente em instantes.';
+  return t('errSaveGeneric');
 }
 
 export async function saveReviewAction(input: SaveReviewInput): Promise<SaveReviewResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'review');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!UUID_REGEX.test(input.albumId)) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
   const score = parseScoreInput(input.score);
   if (score === null) {
-    return { ok: false, error: 'Escolha uma nota entre 0 e 10, em passos de 0.5.' };
+    return { ok: false, error: t('errScoreRange') };
   }
 
-  const bodyResult = validateReviewBody(input.body);
+  const bodyResult = validateReviewBody(input.body, locale);
   if (!bodyResult.ok) {
     return { ok: false, error: bodyResult.error };
   }
 
-  const tagsResult = validateReviewTags(input.tags);
+  const tagsResult = validateReviewTags(input.tags, locale);
   if (!tagsResult.ok) {
     return { ok: false, error: tagsResult.error };
   }
 
   const favoriteTrackId = input.favoriteTrackId?.trim() || null;
   if (favoriteTrackId && !UUID_REGEX.test(favoriteTrackId)) {
-    return { ok: false, error: 'Faixa favorita inválida.' };
+    return { ok: false, error: t('errInvalidFavoriteTrack') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -86,7 +89,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para publicar sua nota.' };
+    return { ok: false, error: t('errSaveSession') };
   }
 
   const { data: savedReview, error: upsertError } = await supabase
@@ -107,7 +110,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   if (upsertError || !savedReview) {
     return {
       ok: false,
-      error: mapReviewDbError(upsertError?.code, upsertError?.message ?? ''),
+      error: mapReviewDbError(upsertError?.code, upsertError?.message ?? '', locale),
     };
   }
 
@@ -118,7 +121,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     .eq('review_id', savedReview.id);
 
   if (deleteTagsError) {
-    return { ok: false, error: 'A nota foi salva, mas não foi possível atualizar as tags.' };
+    return { ok: false, error: t('errTagsUpdateFailed') };
   }
 
   if (tagsResult.value.length > 0) {
@@ -132,7 +135,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     if (insertTagsError) {
       return {
         ok: false,
-        error: mapReviewDbError(insertTagsError.code, insertTagsError.message),
+        error: mapReviewDbError(insertTagsError.code, insertTagsError.message, locale),
       };
     }
   }
@@ -155,18 +158,22 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   return {
     ok: true,
     reviewId: savedReview.id,
-    notice: input.isEditing ? 'Avaliação atualizada' : 'Nota publicada',
+    notice: input.isEditing ? t('noticeUpdated') : t('noticePublished'),
   };
 }
 
 export async function deleteReviewAction(albumId: string): Promise<DeleteReviewResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'review');
+  const tCommon = getTranslator(locale, 'common');
+
   if (!UUID_REGEX.test(albumId)) {
-    return { ok: false, error: 'Disco inválido.' };
+    return { ok: false, error: t('errInvalidAlbum') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -175,7 +182,7 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Sua sessão expirou. Entre novamente para excluir sua avaliação.' };
+    return { ok: false, error: t('errDeleteSession') };
   }
 
   const { error: deleteError } = await supabase
@@ -185,15 +192,11 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
     .eq('album_id', albumId);
 
   if (deleteError) {
-    return { ok: false, error: 'Não foi possível excluir sua avaliação agora. Tente novamente.' };
+    return { ok: false, error: t('errDeleteGeneric') };
   }
 
   // Keep Top 4 consistent with reviewed albums.
-  await supabase
-    .from('profile_top_albums')
-    .delete()
-    .eq('user_id', user.id)
-    .eq('album_id', albumId);
+  await supabase.from('profile_top_albums').delete().eq('user_id', user.id).eq('album_id', albumId);
 
   const { data: viewerProfile } = await supabase
     .from('profiles')
@@ -210,5 +213,5 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
     revalidatePath(`/u/${viewerProfile.username}`);
   }
 
-  return { ok: true, notice: 'Avaliação excluída' };
+  return { ok: true, notice: t('noticeDeleted') };
 }

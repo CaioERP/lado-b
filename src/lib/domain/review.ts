@@ -14,6 +14,19 @@ export const REVIEW_QUICK_TAGS = [
 
 export type ReviewQuickTag = (typeof REVIEW_QUICK_TAGS)[number];
 
+export const REVIEW_TAG_MESSAGE_KEYS = {
+  Viciante: 'tagViciante',
+  'Produção impecável': 'tagProducaoImpecavel',
+  'Letra forte': 'tagLetraForte',
+  'Cresceu em mim': 'tagCresceuEmMim',
+  'Melhor da carreira': 'tagMelhorDaCarreira',
+  Superestimado: 'tagSuperestimado',
+  'Pra ouvir de fone': 'tagPraOuvirDeFone',
+  Clássico: 'tagClassico',
+} as const satisfies Record<ReviewQuickTag, string>;
+
+export type ReviewTagMessageKey = (typeof REVIEW_TAG_MESSAGE_KEYS)[ReviewQuickTag];
+
 export const REVIEW_BODY_MAX_LENGTH = 5000;
 export const ONBOARDING_TARGET_REVIEWS = 3;
 export const TOP_ALBUMS_MAX = 4;
@@ -24,10 +37,22 @@ export function isValidReviewTag(tag: string): tag is ReviewQuickTag {
   return REVIEW_TAG_SET.has(tag);
 }
 
+/**
+ * Translates a stored pt-BR quick tag for display in `locale`, preserving unknown tags as-is.
+ */
+export function formatReviewTag(tag: string, locale: Locale = DEFAULT_LOCALE): string {
+  if (!isValidReviewTag(tag)) {
+    return tag;
+  }
+  const t = getTranslator(locale, 'review');
+  return t(REVIEW_TAG_MESSAGE_KEYS[tag]);
+}
+
 export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export function validateReviewBody(
   raw: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
 ): ValidationResult<string | null> {
   if (raw === null || raw === undefined) {
     return { ok: true, value: null };
@@ -39,16 +64,20 @@ export function validateReviewBody(
   }
 
   if (trimmed.length > REVIEW_BODY_MAX_LENGTH) {
+    const t = getTranslator(locale, 'review');
     return {
       ok: false,
-      error: `O texto da avaliação pode ter no máximo ${REVIEW_BODY_MAX_LENGTH} caracteres.`,
+      error: t('errBodyTooLong', { max: REVIEW_BODY_MAX_LENGTH }),
     };
   }
 
   return { ok: true, value: trimmed };
 }
 
-export function validateReviewTags(rawTags: readonly string[]): ValidationResult<ReviewQuickTag[]> {
+export function validateReviewTags(
+  rawTags: readonly string[],
+  locale: Locale = DEFAULT_LOCALE,
+): ValidationResult<ReviewQuickTag[]> {
   const deduped: ReviewQuickTag[] = [];
   const seen = new Set<string>();
 
@@ -59,9 +88,10 @@ export function validateReviewTags(rawTags: readonly string[]): ValidationResult
     }
 
     if (!isValidReviewTag(cleaned)) {
+      const t = getTranslator(locale, 'review');
       return {
         ok: false,
-        error: `Tag inválida: "${cleaned}". Escolha apenas entre as tags disponíveis.`,
+        error: t('errInvalidTag', { tag: cleaned }),
       };
     }
 

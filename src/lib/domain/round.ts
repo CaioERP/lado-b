@@ -156,17 +156,28 @@ export function formatBlindMemberStatus(displayName: string, hasReviewed: boolea
  * Hint shown while picking a round album: which other members already rated it
  * (their existing review counts for the round, so they won't need to rate again).
  */
-export function formatMembersAlreadyRatedLabel(names: readonly string[]): string | null {
+export function formatMembersAlreadyRatedLabel(
+  names: readonly string[],
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   if (names.length === 0) {
     return null;
   }
+  const t = getTranslator(locale, 'search');
   if (names.length === 1) {
-    return `${names[0]} já avaliou`;
+    return t('membersRatedOne', { name: names[0]! });
   }
   if (names.length <= 3) {
-    return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]} já avaliaram`;
+    return t('membersRatedList', {
+      initial: names.slice(0, -1).join(', '),
+      last: names[names.length - 1]!,
+    });
   }
-  return `${names[0]}, ${names[1]} e mais ${names.length - 2} já avaliaram`;
+  return t('membersRatedOverflow', {
+    first: names[0]!,
+    second: names[1]!,
+    rest: names.length - 2,
+  });
 }
 
 export interface RevealTimingItem {

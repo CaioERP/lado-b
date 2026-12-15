@@ -8,12 +8,14 @@ import { List } from '@/components/ui/list-row';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
 import type { ListenQueueItem } from '@/lib/data/reviews';
 import { formatScore } from '@/lib/domain/score';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface QueueListProps {
   items: ListenQueueItem[];
 }
 
 export function QueueList({ items }: QueueListProps) {
+  const t = useTranslations('queue');
   const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export function QueueList({ items }: QueueListProps) {
     <section className="space-y-2 border-t border-linha pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-caption tabular-nums text-encarte">
-          {items.length} {items.length === 1 ? 'disco na fila' : 'discos na fila'}
+          {t('itemsCount', { count: items.length })}
         </p>
 
         <EditListToggleButton
@@ -48,8 +50,8 @@ export function QueueList({ items }: QueueListProps) {
             setError(null);
             setEditing((prev) => !prev);
           }}
-          editAriaLabel="Editar fila"
-          doneAriaLabel="Concluir edição da fila"
+          editAriaLabel={t('editQueueAria')}
+          doneAriaLabel={t('doneEditingQueueAria')}
         />
       </div>
 
@@ -59,7 +61,7 @@ export function QueueList({ items }: QueueListProps) {
         </p>
       ) : null}
 
-      <List aria-label="Sua fila para ouvir">
+      <List aria-label={t('listAria')}>
         {items.map((item) => {
           const isRemovingThis = isPending && removingId === item.albumId;
           return (
@@ -84,12 +86,12 @@ export function QueueList({ items }: QueueListProps) {
                   ) : null}
                   {item.viewerScore !== null ? (
                     <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
-                      Você já avaliou · {formatScore(item.viewerScore)}
+                      {t('alreadyRated', { score: formatScore(item.viewerScore) })}
                     </p>
                   ) : null}
                   {item.recommendedBy ? (
                     <p className="mt-0.5 text-caption text-contraponto">
-                      Indicado por @{item.recommendedBy.username}
+                      {t('recommendedBy', { username: item.recommendedBy.username })}
                     </p>
                   ) : null}
                 </div>
@@ -100,7 +102,7 @@ export function QueueList({ items }: QueueListProps) {
                   disabled={isPending}
                   loading={isRemovingThis}
                   onClick={() => handleRemove(item.albumId)}
-                  ariaLabel={`Remover ${item.album.title} da fila`}
+                  ariaLabel={t('removeFromQueueAria', { title: item.album.title })}
                 />
               ) : null}
             </li>

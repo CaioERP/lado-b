@@ -5,10 +5,8 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { addDeezerAlbumToGroupAction } from '@/lib/actions/group';
-import {
-  GROUP_ALBUM_NOTE_MAX_LENGTH,
-  validateGroupAlbumNote,
-} from '@/lib/domain/group';
+import { GROUP_ALBUM_NOTE_MAX_LENGTH } from '@/lib/domain/group';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface GroupAddAlbumButtonProps {
   groupId: string;
@@ -26,6 +24,8 @@ export function GroupAddAlbumButton({
   initiallyInGroup,
 }: GroupAddAlbumButtonProps) {
   const router = useRouter();
+  const t = useTranslations('search');
+  const tCommon = useTranslations('common');
   const [inGroup, setInGroup] = useState(initiallyInGroup);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -35,22 +35,22 @@ export function GroupAddAlbumButton({
   if (inGroup) {
     return (
       <span className="shrink-0 text-caption font-semibold text-contraponto">
-        Já está no grupo {groupName}
+        {t('alreadyInGroupNamed', { groupName })}
       </span>
     );
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validation = validateGroupAlbumNote(note);
-    if (!validation.ok) {
-      setError(validation.error);
+    const trimmed = note.trim();
+    if (trimmed.length > GROUP_ALBUM_NOTE_MAX_LENGTH) {
+      setError(t('groupNoteTooLong', { max: GROUP_ALBUM_NOTE_MAX_LENGTH }));
       return;
     }
 
     setError(null);
     startTransition(async () => {
-      const result = await addDeezerAlbumToGroupAction(groupId, deezerId, validation.value);
+      const result = await addDeezerAlbumToGroupAction(groupId, deezerId, trimmed || null);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -74,7 +74,7 @@ export function GroupAddAlbumButton({
         }}
         className="shrink-0"
       >
-        Adicionar
+        {t('addCta')}
       </Button>
 
       <Sheet
@@ -84,8 +84,8 @@ export function GroupAddAlbumButton({
             setOpen(false);
           }
         }}
-        title={`Adicionar a ${groupName}`}
-        description={`Compartilhar "${albumTitle}" com os membros do grupo.`}
+        title={t('addGroupSheetTitle', { groupName })}
+        description={t('addGroupSheetDescription', { albumTitle })}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -93,7 +93,7 @@ export function GroupAddAlbumButton({
               htmlFor={`group-add-note-${deezerId}`}
               className="block text-caption font-semibold text-papel"
             >
-              Nota para o grupo (opcional)
+              {t('groupNoteLabel')}
             </label>
             <textarea
               id={`group-add-note-${deezerId}`}
@@ -101,7 +101,7 @@ export function GroupAddAlbumButton({
               maxLength={GROUP_ALBUM_NOTE_MAX_LENGTH}
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Ex.: Vale ouvir inteiro sem pular faixa"
+              placeholder={t('groupNotePlaceholder')}
               aria-invalid={Boolean(error) || undefined}
               aria-describedby={error ? `group-add-note-error-${deezerId}` : undefined}
               className="w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
@@ -112,7 +112,11 @@ export function GroupAddAlbumButton({
           </div>
 
           {error ? (
-            <p id={`group-add-note-error-${deezerId}`} role="alert" className="text-caption text-atrito">
+            <p
+              id={`group-add-note-error-${deezerId}`}
+              role="alert"
+              className="text-caption text-atrito"
+            >
               {error}
             </p>
           ) : null}
@@ -124,10 +128,10 @@ export function GroupAddAlbumButton({
               disabled={isPending}
               onClick={() => setOpen(false)}
             >
-              Cancelar
+              {tCommon('cancel')}
             </Button>
             <Button type="submit" variant="primary" loading={isPending}>
-              Adicionar disco
+              {t('addAlbumSubmitCta')}
             </Button>
           </div>
         </form>

@@ -10,12 +10,9 @@ import { addAlbumToGroupAction } from '@/lib/actions/group';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
 import { pinTopAlbumAction, unpinTopAlbumAction } from '@/lib/actions/top-albums';
 import type { ViewerGroupAlbumOption } from '@/lib/data/groups';
-import {
-  formatMemberCount,
-  GROUP_ALBUM_NOTE_MAX_LENGTH,
-  validateGroupAlbumNote,
-} from '@/lib/domain/group';
+import { formatMemberCount, GROUP_ALBUM_NOTE_MAX_LENGTH } from '@/lib/domain/group';
 import type { StreamingLinks } from '@/lib/domain/streaming';
+import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface AlbumActionsProps {
   albumId: string;
@@ -58,6 +55,9 @@ export function AlbumActions({
   initialGroups,
 }: AlbumActionsProps) {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations('album');
+  const tCommon = useTranslations('common');
   const listenMenuId = useId();
   const listenContainerRef = useRef<HTMLDivElement>(null);
   const listenTriggerRef = useRef<HTMLButtonElement>(null);
@@ -123,7 +123,7 @@ export function AlbumActions({
         return;
       }
 
-      setNotice(result.inQueue ? 'Adicionado à sua fila' : 'Removido da sua fila');
+      setNotice(result.inQueue ? t('addedToQueue') : t('removedFromQueue'));
     });
   }
 
@@ -140,7 +140,7 @@ export function AlbumActions({
           return;
         }
         setPinnedPosition(null);
-        setNotice('Removido do seu Top 4');
+        setNotice(t('removedFromTop4'));
       } else {
         const result = await pinTopAlbumAction(albumId);
         if (!result.ok) {
@@ -148,7 +148,7 @@ export function AlbumActions({
           return;
         }
         setPinnedPosition(result.position);
-        setNotice('Fixado no seu Top 4');
+        setNotice(t('pinnedToTop4'));
       }
     });
   }
@@ -168,9 +168,9 @@ export function AlbumActions({
       return;
     }
 
-    const noteValidation = validateGroupAlbumNote(groupNote);
-    if (!noteValidation.ok) {
-      setGroupError(noteValidation.error);
+    const trimmedNote = groupNote.trim();
+    if (trimmedNote.length > GROUP_ALBUM_NOTE_MAX_LENGTH) {
+      setGroupError(t('groupNoteTooLong', { max: GROUP_ALBUM_NOTE_MAX_LENGTH }));
       return;
     }
 
@@ -179,7 +179,7 @@ export function AlbumActions({
     const targetGroup = groups.find((g) => g.id === selectedGroupId);
 
     startGroupTransition(async () => {
-      const result = await addAlbumToGroupAction(selectedGroupId, albumId, noteValidation.value);
+      const result = await addAlbumToGroupAction(selectedGroupId, albumId, trimmedNote || null);
       if (!result.ok) {
         setGroupError(result.error);
         return;
@@ -192,7 +192,9 @@ export function AlbumActions({
       setSelectedGroupId(nextGroups.find((g) => !g.hasAlbum)?.id ?? null);
       setGroupNote('');
       setGroupNotice(
-        targetGroup ? `Disco adicionado a ${targetGroup.name}` : 'Disco adicionado ao grupo',
+        targetGroup
+          ? t('addedToGroupNamed', { groupName: targetGroup.name })
+          : t('addedToGroupGeneric'),
       );
       router.refresh();
     });
@@ -212,7 +214,7 @@ export function AlbumActions({
           onClick={() => setListenOpen((prev) => !prev)}
           className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-borda-controle bg-capa px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
         >
-          <span>Ouvir em…</span>
+          <span>{t('listenOn')}</span>
           <ChevronIcon open={listenOpen} />
         </button>
 
@@ -227,7 +229,7 @@ export function AlbumActions({
               inQueue ? 'text-agulha hover:bg-capa' : 'text-encarte hover:bg-capa hover:text-papel',
             ].join(' ')}
           >
-            {inQueue ? 'Na sua fila' : 'Quero ouvir'}
+            {inQueue ? t('inQueue') : t('wantToListen')}
           </button>
 
           {hasReview ? (
@@ -243,7 +245,7 @@ export function AlbumActions({
                   : 'text-encarte hover:bg-capa hover:text-papel',
               ].join(' ')}
             >
-              {isPinned ? `No seu Top 4 (#${pinnedPosition})` : 'Fixar no Top 4'}
+              {isPinned ? t('inTop4', { position: pinnedPosition }) : t('pinToTop4')}
             </button>
           ) : null}
 
@@ -252,7 +254,7 @@ export function AlbumActions({
             onClick={handleOpenGroupSheet}
             className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium text-encarte transition-colors hover:bg-capa hover:text-papel"
           >
-            Adicionar a um grupo
+            {t('addToGroup')}
           </button>
         </div>
       </div>
@@ -260,7 +262,7 @@ export function AlbumActions({
       {listenOpen ? (
         <div
           id={listenMenuId}
-          aria-label="Serviços para ouvir este disco"
+          aria-label={t('streamingServicesAria')}
           className="flex flex-wrap items-center gap-2 rounded-control border border-linha bg-capa p-2"
         >
           <a
@@ -312,24 +314,22 @@ export function AlbumActions({
             setGroupSheetOpen(false);
           }
         }}
-        title="Adicionar a um grupo"
-        description={`Escolha em qual grupo compartilhar "${albumTitle}".`}
+        title={t('addToGroup')}
+        description={t('addToGroupDescription', { albumTitle })}
       >
         {groups.length === 0 ? (
           <div className="space-y-4">
-            <p className="text-body text-encarte">
-              Você ainda não participa de nenhum grupo. Crie um para compartilhar discos com amigos.
-            </p>
+            <p className="text-body text-encarte">{t('noGroupsMessage')}</p>
             <Link
               href="/grupos"
               className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold text-vinil transition-colors hover:bg-agulha/90"
             >
-              Ir para grupos
+              {t('goToGroupsCta')}
             </Link>
           </div>
         ) : (
           <form onSubmit={handleAddToGroup} className="space-y-4">
-            <List aria-label="Seus grupos">
+            <List aria-label={t('yourGroupsAria')}>
               {groups.map((group) => {
                 const isSelected = selectedGroupId === group.id;
                 return (
@@ -341,18 +341,18 @@ export function AlbumActions({
                             {group.name}
                           </p>
                           <p className="text-caption tabular-nums text-encarte">
-                            {formatMemberCount(group.memberCount)}
+                            {formatMemberCount(group.memberCount, locale)}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="text-caption font-semibold text-contraponto">
-                            Já está no grupo
+                            {t('alreadyInGroup')}
                           </span>
                           <Link
                             href={`/grupos/${group.id}`}
                             className="inline-flex min-h-11 items-center px-1.5 text-caption text-encarte underline underline-offset-4 hover:text-papel"
                           >
-                            Abrir
+                            {t('openGroupLink')}
                           </Link>
                         </div>
                       </div>
@@ -372,7 +372,7 @@ export function AlbumActions({
                               {group.name}
                             </span>
                             <span className="block text-caption tabular-nums text-encarte">
-                              {formatMemberCount(group.memberCount)}
+                              {formatMemberCount(group.memberCount, locale)}
                             </span>
                           </span>
                         </span>
@@ -389,7 +389,7 @@ export function AlbumActions({
                   htmlFor="album-group-note"
                   className="block text-caption font-semibold text-papel"
                 >
-                  Nota para o grupo (opcional)
+                  {t('groupNoteLabel')}
                 </label>
                 <textarea
                   id="album-group-note"
@@ -397,7 +397,7 @@ export function AlbumActions({
                   maxLength={GROUP_ALBUM_NOTE_MAX_LENGTH}
                   value={groupNote}
                   onChange={(event) => setGroupNote(event.target.value)}
-                  placeholder="Ex.: Ouçam a faixa 4 no fone"
+                  placeholder={t('groupNotePlaceholder')}
                   aria-invalid={Boolean(groupError) || undefined}
                   aria-describedby={groupError ? 'album-group-note-error' : undefined}
                   className="w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
@@ -431,7 +431,7 @@ export function AlbumActions({
                 disabled={isGroupPending}
                 onClick={() => setGroupSheetOpen(false)}
               >
-                Fechar
+                {tCommon('close')}
               </Button>
               {hasAvailableGroup ? (
                 <Button
@@ -440,7 +440,7 @@ export function AlbumActions({
                   loading={isGroupPending}
                   disabled={!selectedGroupId}
                 >
-                  Adicionar ao grupo
+                  {t('addToGroupSubmit')}
                 </Button>
               ) : null}
             </div>

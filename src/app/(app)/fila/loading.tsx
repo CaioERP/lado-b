@@ -1,8 +1,11 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function FilaLoading() {
+export default async function FilaLoading() {
+  const t = await getTranslations('queue');
+
   return (
-    <SkeletonRegion label="Carregando fila" className="space-y-6">
+    <SkeletonRegion label={t('loading')} className="space-y-6">
       <div className="space-y-2">
         <Skeleton rounded="control" className="h-8 w-20" />
         <Skeleton rounded="control" className="h-5 w-72 max-w-full" />

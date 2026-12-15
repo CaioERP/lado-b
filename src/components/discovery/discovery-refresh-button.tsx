@@ -4,9 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { refreshDiscoverySnapshotAction } from '@/lib/actions/discovery';
+import { useTranslations } from '@/lib/i18n/client';
 
 export function DiscoveryRefreshButton() {
   const router = useRouter();
+  const t = useTranslations('discover');
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -26,20 +28,15 @@ export function DiscoveryRefreshButton() {
         return;
       }
 
-      setNotice('Sugestões atualizadas');
+      setNotice(t('refreshNoticeUpdated'));
       router.refresh();
     });
   }
 
   return (
     <div className="space-y-2">
-      <Button
-        type="button"
-        variant="secondary"
-        loading={isPending}
-        onClick={handleRefresh}
-      >
-        Novas sugestões
+      <Button type="button" variant="secondary" loading={isPending} onClick={handleRefresh}>
+        {t('refreshCta')}
       </Button>
 
       {notice ? (
