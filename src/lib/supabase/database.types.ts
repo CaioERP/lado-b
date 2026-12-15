@@ -1079,6 +1079,8 @@ export type Database = {
       rounds: {
         Row: {
           album_id: string | null;
+          all_rated_at: string | null;
+          closed_early_by: string | null;
           closes_at: string | null;
           created_at: string;
           group_id: string;
@@ -1092,6 +1094,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           album_id?: string | null;
+          all_rated_at?: string | null;
+          closed_early_by?: string | null;
           closes_at?: string | null;
           created_at?: string;
           group_id: string;
@@ -1104,6 +1108,8 @@ export type Database = {
         };
         Update: {
           album_id?: string | null;
+          all_rated_at?: string | null;
+          closed_early_by?: string | null;
           closes_at?: string | null;
           created_at?: string;
           group_id?: string;
@@ -1127,6 +1133,27 @@ export type Database = {
             columns: ['album_id'];
             isOneToOne: false;
             referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'rounds_closed_early_by_fkey';
+            columns: ['closed_early_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'rounds_closed_early_by_fkey';
+            columns: ['closed_early_by'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'rounds_closed_early_by_fkey';
+            columns: ['closed_early_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
           {
@@ -1462,6 +1489,7 @@ export type Database = {
           username: string;
         }[];
       };
+      close_round_early: { Args: { target_round_id: string }; Returns: undefined };
       create_group: { Args: { name: string }; Returns: string };
       delete_own_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       genre_profile: {

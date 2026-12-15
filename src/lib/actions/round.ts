@@ -6,8 +6,7 @@ import { isUuid } from '@/lib/data/albums';
 import { createClient } from '@/lib/supabase/server';
 
 export type RoundActionResult<T = undefined> =
-  | (T extends undefined ? { ok: true } : { ok: true; data: T })
-  | { ok: false; error: string };
+  (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
 
 function mapRoundMutationError(message: string): string {
   if (message.includes('not_authorized')) {
@@ -106,6 +105,58 @@ export async function stopRoundsAction(groupId: string): Promise<RoundActionResu
 
   revalidatePath(`/grupos/${groupId}`);
   revalidatePath(`/grupos/${groupId}/configuracoes`);
+  return { ok: true };
+}
+
+function mapCloseRoundEarlyError(message: string): string {
+  if (message.includes('not_authorized')) {
+    return 'Só quem escolheu o disco ou um admin do grupo pode encerrar a rodada.';
+  }
+  if (message.includes('not_a_member')) {
+    return 'Você não faz parte deste grupo.';
+  }
+  if (message.includes('round_already_closed')) {
+    return 'Esta rodada já foi encerrada.';
+  }
+  if (message.includes('round_not_open')) {
+    return 'Esta rodada ainda não está aberta para encerrar.';
+  }
+  if (message.includes('round_not_found')) {
+    return 'Rodada não encontrada.';
+  }
+  return 'Não foi possível encerrar a rodada agora. Tente novamente em instantes.';
+}
+
+export async function closeRoundEarlyAction(
+  groupId: string,
+  roundId: string,
+  roundNumber: number,
+  albumId?: string | null,
+): Promise<RoundActionResult> {
+  if (!isUuid(groupId) || !isUuid(roundId) || !Number.isInteger(roundNumber) || roundNumber < 1) {
+    return { ok: false, error: 'Rodada inválida.' };
+  }
+
+  const auth = await getAuthenticatedClient();
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const { error } = await auth.supabase.rpc('close_round_early', {
+    target_round_id: roundId,
+  });
+
+  if (error) {
+    return { ok: false, error: mapCloseRoundEarlyError(error.message) };
+  }
+
+  revalidatePath(`/grupos/${groupId}/rodadas/${roundNumber}`);
+  revalidatePath(`/grupos/${groupId}`);
+  revalidatePath('/');
+  if (albumId && isUuid(albumId)) {
+    revalidatePath(`/album/${albumId}`);
+  }
+
   return { ok: true };
 }
 
