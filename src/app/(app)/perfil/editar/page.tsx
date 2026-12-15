@@ -16,6 +16,7 @@ import { EditProfileForm } from './edit-profile-form';
 import { PasswordSettingsSection } from './password-settings-section';
 import { ProfileSettingsSection } from './profile-settings-section';
 import { PushSettingsSection } from './push-settings-section';
+import { TranslationsProvider } from '@/lib/i18n/provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,63 +53,65 @@ export default async function EditProfilePage() {
   const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null;
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
-        <Link
-          href={`/u/${username}`}
-          className="inline-flex min-h-11 items-center gap-1.5 text-caption text-encarte transition-colors hover:text-papel"
-        >
-          <span aria-hidden="true">←</span>
-          <span>{t('backToProfile', { username })}</span>
-        </Link>
+    <TranslationsProvider namespaces={['profileEdit', 'onboarding', 'auth', 'push']}>
+      <div className="space-y-6">
+        <header className="space-y-2">
+          <Link
+            href={`/u/${username}`}
+            className="inline-flex min-h-11 items-center gap-1.5 text-caption text-encarte transition-colors hover:text-papel"
+          >
+            <span aria-hidden="true">←</span>
+            <span>{t('backToProfile', { username })}</span>
+          </Link>
 
-        <div>
-          <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
-          <p className="mt-1 text-caption text-encarte">{t('subtitle')}</p>
-        </div>
-      </header>
+          <div>
+            <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
+            <p className="mt-1 text-caption text-encarte">{t('subtitle')}</p>
+          </div>
+        </header>
 
-      <EditProfileForm
-        userId={session.user.id}
-        initialDisplayName={displayName}
-        initialUsername={username}
-        initialBio={session.profile?.bio ?? ''}
-        initialAvatarUrl={session.profile?.avatar_url ?? null}
-        initialAvatarColor={session.profile?.avatar_color ?? '#B9A6FF'}
-      />
+        <EditProfileForm
+          userId={session.user.id}
+          initialDisplayName={displayName}
+          initialUsername={username}
+          initialBio={session.profile?.bio ?? ''}
+          initialAvatarUrl={session.profile?.avatar_url ?? null}
+          initialAvatarColor={session.profile?.avatar_color ?? '#B9A6FF'}
+        />
 
-      <ProfileSettingsSection
-        username={username}
-        initialTopAlbumsMode={topAlbumsMode}
-        initialIsPublic={isPublic}
-        manualTopAlbumsCount={manualTopAlbumsCount}
-      />
+        <ProfileSettingsSection
+          username={username}
+          initialTopAlbumsMode={topAlbumsMode}
+          initialIsPublic={isPublic}
+          manualTopAlbumsCount={manualTopAlbumsCount}
+        />
 
-      <PushSettingsSection
-        initialSubscribedEndpoints={pushSettings.subscribedEndpoints}
-        initialSubscriptionCount={pushSettings.subscriptionCount}
-        initialDisabledKinds={pushSettings.disabledKinds}
-        vapidPublicKey={vapidPublicKey}
-      />
+        <PushSettingsSection
+          initialSubscribedEndpoints={pushSettings.subscribedEndpoints}
+          initialSubscriptionCount={pushSettings.subscriptionCount}
+          initialDisabledKinds={pushSettings.disabledKinds}
+          vapidPublicKey={vapidPublicKey}
+        />
 
-      <PasswordSettingsSection email={accountEmail} initialHasPassword={hasPassword} />
+        <PasswordSettingsSection email={accountEmail} initialHasPassword={hasPassword} />
 
-      <AccountDataSection username={username} />
+        <AccountDataSection username={username} />
 
-      <section aria-labelledby="signout-heading" className="space-y-3 border-t border-linha pt-6">
-        <div className="space-y-1">
-          <h2 id="signout-heading" className="text-sub font-semibold text-papel">
-            {t('sessionHeading')}
-          </h2>
-          <p className="max-w-[58ch] text-caption text-encarte">{t('sessionDescription')}</p>
-        </div>
+        <section aria-labelledby="signout-heading" className="space-y-3 border-t border-linha pt-6">
+          <div className="space-y-1">
+            <h2 id="signout-heading" className="text-sub font-semibold text-papel">
+              {t('sessionHeading')}
+            </h2>
+            <p className="max-w-[58ch] text-caption text-encarte">{t('sessionDescription')}</p>
+          </div>
 
-        <form action="/auth/signout" method="post">
-          <Button type="submit" variant="secondary" data-testid="edit-profile-signout">
-            {t('sessionSignOut')}
-          </Button>
-        </form>
-      </section>
-    </div>
+          <form action="/auth/signout" method="post">
+            <Button type="submit" variant="secondary" data-testid="edit-profile-signout">
+              {t('sessionSignOut')}
+            </Button>
+          </form>
+        </section>
+      </div>
+    </TranslationsProvider>
   );
 }

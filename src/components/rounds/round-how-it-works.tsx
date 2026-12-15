@@ -1,9 +1,7 @@
-'use client';
+import { getTranslations } from '@/lib/i18n/server';
 
-import { useTranslations } from '@/lib/i18n/client';
-
-export function RoundHowItWorks({ className = '' }: { className?: string }) {
-  const t = useTranslations('home');
+export async function RoundHowItWorks({ className = '' }: { className?: string }) {
+  const t = await getTranslations('home');
 
   return (
     <details className={['group border-t border-linha pt-1', className].filter(Boolean).join(' ')}>

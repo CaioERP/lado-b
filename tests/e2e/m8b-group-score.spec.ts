@@ -160,7 +160,9 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
     const blindRoundHtml = await page.content();
     expect(blindRoundHtml).not.toContain('data-testid="group-score-badge"');
-    expect(blindRoundHtml).not.toContain('Nota do grupo');
+    // The label may exist in the shipped translation catalog; what must never appear is a
+    // rendered group score, so check the visible text rather than the raw payload.
+    expect(await page.locator('main').innerText()).not.toContain('Nota do grupo');
 
     // Album page for Acabou Chorare: blind notice and zero group score badge
     const albumHref = await page.locator('main a[href^="/album/"]').first().getAttribute('href');

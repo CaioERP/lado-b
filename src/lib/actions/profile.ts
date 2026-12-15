@@ -120,8 +120,10 @@ export async function completeOnboardingAction(
   }
 
   // E-mail signups get the e-mail's local part as their name; show the chosen @ instead.
-  const onboardingUpdate: { username: string; display_name?: string } = {
+  // Also remember the language detected at signup, so Web Push speaks it from day one.
+  const onboardingUpdate: { username: string; display_name?: string; locale: Locale } = {
     username: validation.value,
+    locale,
   };
   if (isEmailDerivedDisplayName(existingProfile?.display_name, user.email)) {
     onboardingUpdate.display_name = validation.value;

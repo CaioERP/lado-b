@@ -6,6 +6,7 @@ import { getCurrentSession } from '@/lib/data/profiles';
 import { sanitizeTourNextPath, TOUR_PATH } from '@/lib/domain/tour';
 import { getTranslations } from '@/lib/i18n/server';
 import { TourSteps } from './tour-steps';
+import { TranslationsProvider } from '@/lib/i18n/provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,23 +46,25 @@ export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPag
   }
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
-      <div className="mx-auto w-full max-w-[480px]">
-        <header className="mb-8">
-          <div className="flex items-center justify-between gap-4">
-            <Wordmark size="lg" />
-            <Link
-              href={nextPath}
-              className="inline-flex min-h-11 items-center justify-center rounded-control px-3 py-2 text-caption font-semibold text-encarte motion-safe:transition-colors hover:bg-capa hover:text-papel"
-            >
-              {t('skip')}
-            </Link>
-          </div>
-          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
-        </header>
+    <TranslationsProvider namespaces={['tour']}>
+      <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+        <div className="mx-auto w-full max-w-[480px]">
+          <header className="mb-8">
+            <div className="flex items-center justify-between gap-4">
+              <Wordmark size="lg" />
+              <Link
+                href={nextPath}
+                className="inline-flex min-h-11 items-center justify-center rounded-control px-3 py-2 text-caption font-semibold text-encarte motion-safe:transition-colors hover:bg-capa hover:text-papel"
+              >
+                {t('skip')}
+              </Link>
+            </div>
+            <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
+          </header>
 
-        <TourSteps nextPath={nextPath} />
-      </div>
-    </main>
+          <TourSteps nextPath={nextPath} />
+        </div>
+      </main>
+    </TranslationsProvider>
   );
 }

@@ -8,6 +8,7 @@ import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profil
 import { suggestUsernameFromDisplayName } from '@/lib/domain/username';
 import { getTranslations } from '@/lib/i18n/server';
 import { OnboardingForm } from './onboarding-form';
+import { TranslationsProvider } from '@/lib/i18n/provider';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,26 +47,28 @@ export default async function BemVindoPage({ searchParams }: BemVindoPageProps) 
   const suggestedUsername = suggestUsernameFromDisplayName(displayName);
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
-      <div className="mx-auto w-full max-w-[440px]">
-        <header className="mb-8">
-          <Wordmark size="lg" />
-          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
-          <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('subtitle')}</p>
-        </header>
+    <TranslationsProvider namespaces={['onboarding']}>
+      <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+        <div className="mx-auto w-full max-w-[440px]">
+          <header className="mb-8">
+            <Wordmark size="lg" />
+            <h1 className="display-condensed mt-6 text-headline text-papel">{t('heading')}</h1>
+            <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('subtitle')}</p>
+          </header>
 
-        <Surface as="section" padding="lg">
-          <OnboardingForm suggestedUsername={suggestedUsername} nextPath={nextPath} />
-        </Surface>
+          <Surface as="section" padding="lg">
+            <OnboardingForm suggestedUsername={suggestedUsername} nextPath={nextPath} />
+          </Surface>
 
-        <footer className="mt-6 flex justify-center">
-          <form action="/auth/signout" method="post">
-            <Button type="submit" variant="ghost">
-              {t('signOutButton')}
-            </Button>
-          </form>
-        </footer>
-      </div>
-    </main>
+          <footer className="mt-6 flex justify-center">
+            <form action="/auth/signout" method="post">
+              <Button type="submit" variant="ghost">
+                {t('signOutButton')}
+              </Button>
+            </form>
+          </footer>
+        </div>
+      </main>
+    </TranslationsProvider>
   );
 }

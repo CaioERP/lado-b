@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Archivo } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { I18nProvider } from '@/lib/i18n/client';
-import { getRequestMessages, getTranslations } from '@/lib/i18n/server';
+import { TranslationsProvider } from '@/lib/i18n/provider';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSiteUrl } from '@/lib/seo/site-url';
 import './globals.css';
 
@@ -50,14 +50,12 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { locale, messages } = await getRequestMessages();
+  const locale = await getLocale();
 
   return (
     <html lang={locale} className={archivo.variable}>
       <body className="min-h-dvh bg-vinil text-papel antialiased selection:bg-agulha selection:text-vinil">
-        <I18nProvider locale={locale} messages={messages}>
-          {children}
-        </I18nProvider>
+        <TranslationsProvider namespaces={['common', 'shell']}>{children}</TranslationsProvider>
       </body>
     </html>
   );

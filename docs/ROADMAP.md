@@ -256,6 +256,13 @@ Tour curto em `/como-funciona` para quem acabou de criar a conta, explicando o q
 - **Reabrir:** link "Como funciona" no rodapé do app.
 - **Depois do tour:** o cartão "Avalie 3 discos para começar" da home continua como próximo passo.
 
+### M8f — Interface em inglês *(pedida em 14/12; idioma decidido em 13/12)*
+- **Idiomas:** português (padrão) e inglês. Os endereços não mudam (sem `/en`).
+- **Qual idioma aparece:** o escolhido pela pessoa (cookie `NEXT_LOCALE`); sem escolha, o do navegador (inglês só se o navegador preferir inglês a português).
+- **Trocar:** seletor "Idioma / Language" em Editar perfil e link no rodapé (app, visitante e landing). Para quem tem conta, fica salvo em `profiles.locale`, que também define o idioma das notificações no celular (definido no cadastro pelo idioma detectado).
+- **Nota:** continua com ponto decimal nos dois idiomas.
+- **Etapas:** A = estrutura de tradução + menu, rodapé, login, cadastro, tour, convite, home, landing, privacidade, editar perfil e push. Depois, em paralelo: B = discos, avaliação, busca, fila, Descobrir; C = grupos, rodadas, revelação, notificações; D = perfil, match, retrospectiva, cards, admin.
+
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.

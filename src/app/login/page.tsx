@@ -12,6 +12,7 @@ import { getTranslations } from '@/lib/i18n/server';
 import { DevLoginPanel } from './dev-login-panel';
 import { EmailAuthForm } from './email-auth-form';
 import { GoogleLoginButton } from './google-login-button';
+import { TranslationsProvider } from '@/lib/i18n/provider';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('auth');
@@ -52,67 +53,73 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const showGoogleLogin = isGoogleLoginEnabled();
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
-      <PushSignedOutCleanup />
-      <div className="mx-auto w-full max-w-[440px]">
-        <header className="mb-8">
-          <Wordmark size="lg" />
-          <h1 className="display-condensed mt-6 text-headline text-papel">{t('heroHeading')}</h1>
-          <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('heroSubtitle')}</p>
-        </header>
+    <TranslationsProvider namespaces={['auth']}>
+      <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+        <PushSignedOutCleanup />
+        <div className="mx-auto w-full max-w-[440px]">
+          <header className="mb-8">
+            <Wordmark size="lg" />
+            <h1 className="display-condensed mt-6 text-headline text-papel">{t('heroHeading')}</h1>
+            <p className="mt-2 max-w-[42ch] text-body text-encarte">{t('heroSubtitle')}</p>
+          </header>
 
-        <Surface as="section" padding="lg">
-          {noticeMessage ? (
-            <div
-              role="status"
-              className="mb-4 rounded-control border border-linha bg-vinil px-4 py-3 text-caption text-papel"
-            >
-              {noticeMessage}
-            </div>
-          ) : null}
-
-          {errorMessage ? (
-            <div
-              role="alert"
-              className="mb-4 rounded-control border border-atrito/40 bg-vinil px-4 py-3 text-caption text-atrito"
-            >
-              {errorMessage}
-            </div>
-          ) : null}
-
-          {showGoogleLogin ? (
-            <>
-              <GoogleLoginButton nextPath={nextPath} />
-
-              <div className="my-6 flex items-center gap-3">
-                <span aria-hidden="true" className="h-px flex-1 bg-linha" />
-                <span className="text-caption text-encarte">{t('orDivider')}</span>
-                <span aria-hidden="true" className="h-px flex-1 bg-linha" />
+          <Surface as="section" padding="lg">
+            {noticeMessage ? (
+              <div
+                role="status"
+                className="mb-4 rounded-control border border-linha bg-vinil px-4 py-3 text-caption text-papel"
+              >
+                {noticeMessage}
               </div>
-            </>
-          ) : null}
+            ) : null}
 
-          <EmailAuthForm nextPath={nextPath} initialMode={initialMode} primary={!showGoogleLogin} />
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="mb-4 rounded-control border border-atrito/40 bg-vinil px-4 py-3 text-caption text-atrito"
+              >
+                {errorMessage}
+              </div>
+            ) : null}
 
-          {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
-        </Surface>
+            {showGoogleLogin ? (
+              <>
+                <GoogleLoginButton nextPath={nextPath} />
 
-        <footer className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
-          <Link
-            href="/conheca"
-            className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
-          >
-            {t('footerAbout')}
-          </Link>
-          <Link
-            href="/privacidade"
-            className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
-          >
-            {t('footerPrivacy')}
-          </Link>
-          <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel" />
-        </footer>
-      </div>
-    </main>
+                <div className="my-6 flex items-center gap-3">
+                  <span aria-hidden="true" className="h-px flex-1 bg-linha" />
+                  <span className="text-caption text-encarte">{t('orDivider')}</span>
+                  <span aria-hidden="true" className="h-px flex-1 bg-linha" />
+                </div>
+              </>
+            ) : null}
+
+            <EmailAuthForm
+              nextPath={nextPath}
+              initialMode={initialMode}
+              primary={!showGoogleLogin}
+            />
+
+            {showDevLogin ? <DevLoginPanel nextPath={nextPath} /> : null}
+          </Surface>
+
+          <footer className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
+            <Link
+              href="/conheca"
+              className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
+            >
+              {t('footerAbout')}
+            </Link>
+            <Link
+              href="/privacidade"
+              className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel"
+            >
+              {t('footerPrivacy')}
+            </Link>
+            <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel" />
+          </footer>
+        </div>
+      </main>
+    </TranslationsProvider>
   );
 }
