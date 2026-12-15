@@ -1,4 +1,6 @@
 import { formatAverageScore, formatDecimal, formatScore } from '@/lib/domain/score';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
 
@@ -15,20 +17,22 @@ export const RETRO_PERIOD_TAB_LABELS: Record<RetroPeriod, string> = {
   tudo: 'Até agora',
 };
 
-const MONTH_NAMES_PT_BR = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-] as const;
+export function formatRetroPeriodTabLabel(
+  period: RetroPeriod,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'retrospective');
+  switch (period) {
+    case 'semana':
+      return t('tabSemana');
+    case 'mes':
+      return t('tabMes');
+    case 'ano':
+      return t('tabAno');
+    case 'tudo':
+      return t('tabTudo');
+  }
+}
 
 export interface SaoPauloDateParts {
   year: number;
@@ -142,20 +146,30 @@ export function getRetroPeriodBounds(
   }
 }
 
-export function formatRetroPeriodLabel(period: RetroPeriod, refDate: Date = new Date()): string {
+export function formatRetroPeriodLabel(
+  period: RetroPeriod,
+  refDate: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   const { year, month } = getSaoPauloDateParts(refDate);
+  const t = getTranslator(locale, 'retrospective');
 
   switch (period) {
     case 'semana':
-      return 'Últimos 7 dias';
+      return t('periodLabelSemana');
     case 'mes': {
-      const monthName = MONTH_NAMES_PT_BR[month - 1] ?? 'Mês atual';
-      return `${monthName} de ${year}`;
+      const midMonth = saoPauloMidnightUtc(year, month, 15);
+      const formatted = new Intl.DateTimeFormat(intlLocale(locale), {
+        month: 'long',
+        year: 'numeric',
+        timeZone: SAO_PAULO_TIMEZONE,
+      }).format(midMonth);
+      return formatted.charAt(0).toUpperCase() + formatted.slice(1);
     }
     case 'ano':
       return String(year);
     case 'tudo':
-      return 'Até agora';
+      return t('periodLabelTudo');
   }
 }
 
@@ -390,9 +404,15 @@ export function formatRecommendationByline(
   recommenderDisplayName: string,
   matchScore: number,
   recommenderScore: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
   const pct = Math.max(0, Math.min(100, Math.round(matchScore)));
-  return `${recommenderDisplayName} · ${pct}% de match · deu ${formatScore(recommenderScore)}`;
+  const t = getTranslator(locale, 'retrospective');
+  return t('recByline', {
+    name: recommenderDisplayName,
+    pct,
+    score: formatScore(recommenderScore),
+  });
 }
 
 export interface RecommendationReasonLines {
@@ -408,11 +428,13 @@ export function formatRecommendationLines(
   recommenderDisplayName: string,
   matchScore: number,
   recommenderScore: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): RecommendationReasonLines {
   const pct = Math.max(0, Math.min(100, Math.round(matchScore)));
+  const t = getTranslator(locale, 'retrospective');
   return {
-    whoLine: `${recommenderDisplayName} (${pct}% de match)`,
-    scoreLine: `Deu ${formatScore(recommenderScore)}`,
+    whoLine: t('recWhoLine', { name: recommenderDisplayName, pct }),
+    scoreLine: t('recScoreLine', { score: formatScore(recommenderScore) }),
   };
 }
 

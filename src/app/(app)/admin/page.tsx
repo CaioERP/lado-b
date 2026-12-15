@@ -24,17 +24,23 @@ import {
   type AdminWeeklyPoint,
 } from '@/lib/domain/admin';
 import { formatAverageScore } from '@/lib/domain/score';
+import type { Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Admin',
-  robots: {
-    index: false,
-    follow: false,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('admin');
+  return {
+    title: t('metadataTitle'),
+    robots: {
+      index: false,
+      follow: false,
+    },
+  };
+}
 
 interface AdminPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -78,7 +84,14 @@ function MetricRow({ label, value }: MetricRowProps) {
   );
 }
 
-function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) {
+function WeeklyActivityChart({
+  weeks,
+  locale,
+}: {
+  weeks: readonly AdminWeeklyPoint[];
+  locale: Locale;
+}) {
+  const t = getTranslator(locale, 'admin');
   const maxVal = Math.max(1, ...weeks.map((week) => Math.max(week.newUsers, week.reviews)));
   const totalNewUsers = weeks.reduce((sum, w) => sum + w.newUsers, 0);
   const totalReviews = weeks.reduce((sum, w) => sum + w.reviews, 0);
@@ -98,18 +111,18 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
         <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="h-2.5 w-2.5 rounded-cover bg-agulha" />
           <span>
-            Novos usuários{' '}
+            {t('weeklyLegendNewUsers')}{' '}
             <span className="font-semibold tabular-nums text-papel">
-              ({formatIntPtBr(totalNewUsers)})
+              ({formatIntPtBr(totalNewUsers, locale)})
             </span>
           </span>
         </span>
         <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="h-2.5 w-2.5 rounded-cover bg-contraponto" />
           <span>
-            Avaliações{' '}
+            {t('weeklyLegendReviews')}{' '}
             <span className="font-semibold tabular-nums text-papel">
-              ({formatIntPtBr(totalReviews)})
+              ({formatIntPtBr(totalReviews, locale)})
             </span>
           </span>
         </span>
@@ -160,7 +173,7 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
             const userX = centerX - barWidth - barGap / 2;
             const reviewX = centerX + barGap / 2;
             const showLabel = index % 2 === 0 || index === weeks.length - 1;
-            const weekLabel = formatWeekStartPtBr(week.weekStart);
+            const weekLabel = formatWeekStartPtBr(week.weekStart, locale);
 
             return (
               <g key={week.weekStart}>
@@ -173,7 +186,9 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
                     rx="2"
                     fill="var(--agulha)"
                   >
-                    <title>{`Semana de ${weekLabel}: ${week.newUsers} novos usuários`}</title>
+                    <title>
+                      {t('weeklyBarNewUsersTitle', { week: weekLabel, count: week.newUsers })}
+                    </title>
                   </rect>
                 ) : (
                   <rect
@@ -194,7 +209,9 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
                     rx="2"
                     fill="var(--contraponto)"
                   >
-                    <title>{`Semana de ${weekLabel}: ${week.reviews} avaliações`}</title>
+                    <title>
+                      {t('weeklyBarReviewsTitle', { week: weekLabel, count: week.reviews })}
+                    </title>
                   </rect>
                 ) : (
                   <rect
@@ -223,20 +240,20 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
         </svg>
 
         <table className="sr-only">
-          <caption>Novos usuários e avaliações nas últimas 12 semanas</caption>
+          <caption>{t('weeklyTableCaption')}</caption>
           <thead>
             <tr>
-              <th scope="col">Semana</th>
-              <th scope="col">Novos usuários</th>
-              <th scope="col">Avaliações</th>
+              <th scope="col">{t('weeklyColWeek')}</th>
+              <th scope="col">{t('weeklyColNewUsers')}</th>
+              <th scope="col">{t('weeklyColReviews')}</th>
             </tr>
           </thead>
           <tbody>
             {weeks.map((week) => (
               <tr key={week.weekStart}>
-                <th scope="row">{formatWeekStartPtBr(week.weekStart)}</th>
-                <td>{formatIntPtBr(week.newUsers)}</td>
-                <td>{formatIntPtBr(week.reviews)}</td>
+                <th scope="row">{formatWeekStartPtBr(week.weekStart, locale)}</th>
+                <td>{formatIntPtBr(week.newUsers, locale)}</td>
+                <td>{formatIntPtBr(week.reviews, locale)}</td>
               </tr>
             ))}
           </tbody>
@@ -247,12 +264,17 @@ function WeeklyActivityChart({ weeks }: { weeks: readonly AdminWeeklyPoint[] }) 
 }
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
-  const [session, params] = await Promise.all([getSessionIdentity(), searchParams]);
+  const [session, params, locale] = await Promise.all([
+    getSessionIdentity(),
+    searchParams,
+    getLocale(),
+  ]);
 
   if (!session || !isAdminUser(session.user.id)) {
     notFound();
   }
 
+  const t = getTranslator(locale, 'admin');
   const requestedPage = parseAdminPageParam(params.pagina);
   const data = await getAdminDashboardData(requestedPage);
 
@@ -260,10 +282,9 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     return (
       <div className="space-y-6">
         <header className="space-y-1.5">
-          <h1 className="display-condensed text-headline text-papel">Painel</h1>
+          <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
           <p role="alert" className="text-body text-atrito">
-            Não foi possível carregar as métricas agora. Verifique a configuração do servidor e
-            tente novamente.
+            {t('loadError')}
           </p>
         </header>
       </div>
@@ -274,50 +295,71 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const now = new Date();
 
   const funnelSteps = [
-    { key: 'signed_up', label: 'Cadastrados', count: stats.funnel.signedUp },
-    { key: 'with_username', label: 'Com @username', count: stats.funnel.withUsername },
-    { key: 'in_a_group', label: 'Em um grupo', count: stats.funnel.inAGroup },
-    { key: 'rated_1_plus', label: '1+ avaliação', count: stats.funnel.rated1Plus },
-    { key: 'rated_5_plus', label: '5+ avaliações', count: stats.funnel.rated5Plus },
+    { key: 'signed_up', label: t('funnelSignedUp'), count: stats.funnel.signedUp },
+    { key: 'with_username', label: t('funnelWithUsername'), count: stats.funnel.withUsername },
+    { key: 'in_a_group', label: t('funnelInGroup'), count: stats.funnel.inAGroup },
+    { key: 'rated_1_plus', label: t('funnelRated1Plus'), count: stats.funnel.rated1Plus },
+    { key: 'rated_5_plus', label: t('funnelRated5Plus'), count: stats.funnel.rated5Plus },
   ];
 
   const discoveryEntries = Object.entries(stats.discovery).sort(([a], [b]) => a.localeCompare(b));
   const maxGenreReviews = Math.max(1, ...stats.topGenres.map((genre) => genre.reviewCount));
   const storagePct = computePercent(stats.storage.dbSizeBytes, stats.storage.limitBytes, 1);
   const storageHigh = storagePct >= 80;
+  const paginationSummary = t('usersPaginationSummary', {
+    page: formatIntPtBr(pagination.page, locale),
+    totalPages: formatIntPtBr(pagination.totalPages, locale),
+    start: formatIntPtBr(pagination.rangeStart, locale),
+    end: formatIntPtBr(pagination.rangeEnd, locale),
+    total: formatIntPtBr(pagination.totalCount, locale),
+  });
 
   return (
     <div className="space-y-10">
       <header className="space-y-1.5">
-        <h1 className="display-condensed text-headline text-papel">Painel</h1>
-        <p className="text-body text-encarte">
-          Métricas agregadas de uso e atividade recente no Lado B.
-        </p>
+        <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
+        <p className="text-body text-encarte">{t('subtitle')}</p>
       </header>
 
-      {/* 1. Visão geral */}
+      {/* 1. Overview */}
       <section aria-labelledby="admin-overview-heading" className="space-y-3">
         <h2 id="admin-overview-heading" className="display-condensed text-title text-papel">
-          Visão geral
+          {t('overviewHeading')}
         </h2>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <StatTile label="Usuários" value={formatIntPtBr(stats.overview.totalUsers)} accent />
-          <StatTile label="Ativos (7d)" value={formatIntPtBr(stats.overview.activeUsers7d)} />
-          <StatTile label="Ativos (30d)" value={formatIntPtBr(stats.overview.activeUsers30d)} />
-          <StatTile label="Novos (7d)" value={formatIntPtBr(stats.overview.newUsers7d)} />
-          <StatTile label="Novos (30d)" value={formatIntPtBr(stats.overview.newUsers30d)} />
+          <StatTile
+            label={t('statUsers')}
+            value={formatIntPtBr(stats.overview.totalUsers, locale)}
+            accent
+          />
+          <StatTile
+            label={t('statActive7d')}
+            value={formatIntPtBr(stats.overview.activeUsers7d, locale)}
+          />
+          <StatTile
+            label={t('statActive30d')}
+            value={formatIntPtBr(stats.overview.activeUsers30d, locale)}
+          />
+          <StatTile
+            label={t('statNew7d')}
+            value={formatIntPtBr(stats.overview.newUsers7d, locale)}
+          />
+          <StatTile
+            label={t('statNew30d')}
+            value={formatIntPtBr(stats.overview.newUsers30d, locale)}
+          />
         </div>
       </section>
 
-      {/* 2. Funil de ativação */}
+      {/* 2. Activation funnel */}
       <section
         aria-labelledby="admin-funnel-heading"
         className="space-y-3 border-t border-linha pt-8"
       >
         <h2 id="admin-funnel-heading" className="display-condensed text-title text-papel">
-          Funil de ativação
+          {t('funnelHeading')}
         </h2>
-        <ul className="space-y-3" aria-label="Etapas do funil de ativação">
+        <ul className="space-y-3" aria-label={t('funnelListAria')}>
           {funnelSteps.map((step) => {
             const pct = computePercent(step.count, stats.funnel.signedUp, 1);
             return (
@@ -326,9 +368,9 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   <span className="text-body text-papel">{step.label}</span>
                   <span className="text-caption tabular-nums text-encarte">
                     <strong className="font-semibold text-papel">
-                      {formatIntPtBr(step.count)}
+                      {formatIntPtBr(step.count, locale)}
                     </strong>{' '}
-                    · {formatPercentPtBr(pct)}
+                    · {formatPercentPtBr(pct, 1, locale)}
                   </span>
                 </div>
                 <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-pill bg-capa">
@@ -343,73 +385,94 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         </ul>
       </section>
 
-      {/* 3. Grupos */}
+      {/* 3. Groups */}
       <section
         aria-labelledby="admin-groups-heading"
         className="space-y-2 border-t border-linha pt-8"
       >
         <h2 id="admin-groups-heading" className="display-condensed text-title text-papel">
-          Grupos
+          {t('groupsHeading')}
         </h2>
         <dl className="divide-y divide-linha">
-          <MetricRow label="Total de grupos" value={formatIntPtBr(stats.groups.total)} />
+          <MetricRow label={t('groupsTotal')} value={formatIntPtBr(stats.groups.total, locale)} />
           <MetricRow
-            label="Média de membros por grupo"
-            value={formatDecimalPtBr(stats.groups.avgMembers)}
+            label={t('groupsAvgMembers')}
+            value={formatDecimalPtBr(stats.groups.avgMembers, 1, locale)}
           />
-          <MetricRow label="Grupos ativos (30d)" value={formatIntPtBr(stats.groups.active30d)} />
           <MetricRow
-            label="Com rodadas ativas"
-            value={formatIntPtBr(stats.groups.withRoundsEnabled)}
+            label={t('groupsActive30d')}
+            value={formatIntPtBr(stats.groups.active30d, locale)}
           />
-          <MetricRow label="Convites criados" value={formatIntPtBr(stats.groups.invitesCreated)} />
-          <MetricRow label="Convites aceitos" value={formatIntPtBr(stats.groups.invitesAccepted)} />
+          <MetricRow
+            label={t('groupsWithRounds')}
+            value={formatIntPtBr(stats.groups.withRoundsEnabled, locale)}
+          />
+          <MetricRow
+            label={t('groupsInvitesCreated')}
+            value={formatIntPtBr(stats.groups.invitesCreated, locale)}
+          />
+          <MetricRow
+            label={t('groupsInvitesAccepted')}
+            value={formatIntPtBr(stats.groups.invitesAccepted, locale)}
+          />
         </dl>
       </section>
 
-      {/* 4. Rodadas */}
+      {/* 4. Rounds */}
       <section
         aria-labelledby="admin-rounds-heading"
         className="space-y-2 border-t border-linha pt-8"
       >
         <h2 id="admin-rounds-heading" className="display-condensed text-title text-papel">
-          Rodadas
+          {t('roundsHeading')}
         </h2>
         <dl className="divide-y divide-linha">
-          <MetricRow label="Abertas agora" value={formatIntPtBr(stats.rounds.openNow)} />
-          <MetricRow label="Encerradas" value={formatIntPtBr(stats.rounds.closed)} />
-          <MetricRow label="Aguardando escolha" value={formatIntPtBr(stats.rounds.awaitingPick)} />
           <MetricRow
-            label="Participação média (encerradas)"
-            value={formatPercentPtBr(stats.rounds.avgParticipationPct)}
+            label={t('roundsOpenNow')}
+            value={formatIntPtBr(stats.rounds.openNow, locale)}
+          />
+          <MetricRow label={t('roundsClosed')} value={formatIntPtBr(stats.rounds.closed, locale)} />
+          <MetricRow
+            label={t('roundsAwaitingPick')}
+            value={formatIntPtBr(stats.rounds.awaitingPick, locale)}
+          />
+          <MetricRow
+            label={t('roundsAvgParticipation')}
+            value={formatPercentPtBr(stats.rounds.avgParticipationPct, 1, locale)}
           />
         </dl>
       </section>
 
-      {/* 5. Avaliações */}
+      {/* 5. Reviews */}
       <section
         aria-labelledby="admin-reviews-heading"
         className="space-y-2 border-t border-linha pt-8"
       >
         <h2 id="admin-reviews-heading" className="display-condensed text-title text-papel">
-          Avaliações
+          {t('reviewsHeading')}
         </h2>
         <dl className="divide-y divide-linha">
-          <MetricRow label="Total de avaliações" value={formatIntPtBr(stats.reviews.total)} />
-          <MetricRow label="Últimos 7 dias" value={formatIntPtBr(stats.reviews.last7d)} />
+          <MetricRow label={t('reviewsTotal')} value={formatIntPtBr(stats.reviews.total, locale)} />
           <MetricRow
-            label="Média por usuário ativo (30d)"
-            value={formatDecimalPtBr(stats.reviews.avgPerActiveUser30d)}
+            label={t('reviewsLast7d')}
+            value={formatIntPtBr(stats.reviews.last7d, locale)}
           />
           <MetricRow
-            label="Avaliações com texto"
-            value={formatPercentPtBr(stats.reviews.pctWithText)}
+            label={t('reviewsAvgPerActive30d')}
+            value={formatDecimalPtBr(stats.reviews.avgPerActiveUser30d, 1, locale)}
           />
           <MetricRow
-            label="Notas por faixa"
-            value={formatIntPtBr(stats.reviews.trackRatingsTotal)}
+            label={t('reviewsPctWithText')}
+            value={formatPercentPtBr(stats.reviews.pctWithText, 1, locale)}
           />
-          <MetricRow label="Nota média geral" value={formatAverageScore(stats.reviews.avgScore)} />
+          <MetricRow
+            label={t('reviewsTrackRatings')}
+            value={formatIntPtBr(stats.reviews.trackRatingsTotal, locale)}
+          />
+          <MetricRow
+            label={t('reviewsAvgScore')}
+            value={formatAverageScore(stats.reviews.avgScore)}
+          />
         </dl>
       </section>
 
@@ -419,65 +482,74 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         className="space-y-2 border-t border-linha pt-8"
       >
         <h2 id="admin-social-heading" className="display-condensed text-title text-papel">
-          Social
+          {t('socialHeading')}
         </h2>
         <dl className="divide-y divide-linha">
-          <MetricRow label="Seguidores (conexões)" value={formatIntPtBr(stats.social.follows)} />
-          <MetricRow label="Comentários" value={formatIntPtBr(stats.social.comments)} />
-          <MetricRow label="Reações" value={formatIntPtBr(stats.social.reactions)} />
           <MetricRow
-            label="Discos na fila para ouvir"
-            value={formatIntPtBr(stats.social.listenQueueItems)}
+            label={t('socialFollows')}
+            value={formatIntPtBr(stats.social.follows, locale)}
+          />
+          <MetricRow
+            label={t('socialComments')}
+            value={formatIntPtBr(stats.social.comments, locale)}
+          />
+          <MetricRow
+            label={t('socialReactions')}
+            value={formatIntPtBr(stats.social.reactions, locale)}
+          />
+          <MetricRow
+            label={t('socialListenQueue')}
+            value={formatIntPtBr(stats.social.listenQueueItems, locale)}
           />
         </dl>
       </section>
 
-      {/* 7. Descobrir */}
+      {/* 7. Discover */}
       <section
         aria-labelledby="admin-discovery-heading"
         className="space-y-2 border-t border-linha pt-8"
       >
         <h2 id="admin-discovery-heading" className="display-condensed text-title text-papel">
-          Descobrir
+          {t('discoveryHeading')}
         </h2>
         {discoveryEntries.length === 0 ? (
-          <p className="text-body text-encarte">Nenhum feedback registrado ainda.</p>
+          <p className="text-body text-encarte">{t('discoveryEmpty')}</p>
         ) : (
           <dl className="divide-y divide-linha">
             {discoveryEntries.map(([kind, count]) => (
               <MetricRow
                 key={kind}
-                label={formatDiscoveryKindLabel(kind)}
-                value={formatIntPtBr(count)}
+                label={formatDiscoveryKindLabel(kind, locale)}
+                value={formatIntPtBr(count, locale)}
               />
             ))}
           </dl>
         )}
       </section>
 
-      {/* 8. Últimas 12 semanas */}
+      {/* 8. Last 12 weeks */}
       <section
         aria-labelledby="admin-weekly-heading"
         className="space-y-3 border-t border-linha pt-8"
       >
         <h2 id="admin-weekly-heading" className="display-condensed text-title text-papel">
-          Últimas 12 semanas
+          {t('weeklyHeading')}
         </h2>
-        <WeeklyActivityChart weeks={stats.weekly} />
+        <WeeklyActivityChart weeks={stats.weekly} locale={locale} />
       </section>
 
-      {/* 9. Mais avaliados */}
+      {/* 9. Most rated */}
       <section aria-labelledby="admin-top-heading" className="space-y-6 border-t border-linha pt-8">
         <h2 id="admin-top-heading" className="display-condensed text-title text-papel">
-          Mais avaliados
+          {t('topRatedHeading')}
         </h2>
 
         <div className="space-y-2">
-          <h3 className="text-caption font-semibold text-encarte">Top 5 discos</h3>
+          <h3 className="text-caption font-semibold text-encarte">{t('top5AlbumsHeading')}</h3>
           {stats.topAlbums.length === 0 ? (
-            <p className="text-body text-encarte">Nenhuma avaliação registrada ainda.</p>
+            <p className="text-body text-encarte">{t('top5AlbumsEmpty')}</p>
           ) : (
-            <List aria-label="Top 5 discos mais avaliados">
+            <List aria-label={t('top5AlbumsListAria')}>
               {stats.topAlbums.map((album) => (
                 <ListRow
                   key={album.albumId ?? `${album.artist}-${album.title}`}
@@ -496,7 +568,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         {formatAverageScore(album.avgScore)}
                       </p>
                       <p className="text-[0.75rem] text-encarte">
-                        {formatReviewCountPtBr(album.reviewCount)}
+                        {formatReviewCountPtBr(album.reviewCount, locale)}
                       </p>
                     </div>
                   }
@@ -510,11 +582,11 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         </div>
 
         <div className="space-y-2.5">
-          <h3 className="text-caption font-semibold text-encarte">Top 5 gêneros</h3>
+          <h3 className="text-caption font-semibold text-encarte">{t('top5GenresHeading')}</h3>
           {stats.topGenres.length === 0 ? (
-            <p className="text-body text-encarte">Nenhum gênero avaliado ainda.</p>
+            <p className="text-body text-encarte">{t('top5GenresEmpty')}</p>
           ) : (
-            <ul className="space-y-2.5" aria-label="Top 5 gêneros mais avaliados">
+            <ul className="space-y-2.5" aria-label={t('top5GenresListAria')}>
               {stats.topGenres.map((genre) => {
                 const widthPct = computePercent(genre.reviewCount, maxGenreReviews, 1);
                 return (
@@ -522,7 +594,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="truncate text-body text-papel">{genre.name}</span>
                       <span className="shrink-0 text-caption tabular-nums text-encarte">
-                        {formatReviewCountPtBr(genre.reviewCount)}
+                        {formatReviewCountPtBr(genre.reviewCount, locale)}
                       </span>
                     </div>
                     <div
@@ -542,22 +614,24 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         </div>
       </section>
 
-      {/* 10. Banco de dados */}
+      {/* 10. Database */}
       <section
         aria-labelledby="admin-storage-heading"
         className="space-y-3 border-t border-linha pt-8"
       >
         <h2 id="admin-storage-heading" className="display-condensed text-title text-papel">
-          Banco de dados
+          {t('storageHeading')}
         </h2>
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-body tabular-nums text-papel">
               <strong className="font-semibold">
-                {formatStorageMbPtBr(stats.storage.dbSizeBytes)}
+                {formatStorageMbPtBr(stats.storage.dbSizeBytes, locale)}
               </strong>{' '}
               <span className="text-encarte">
-                de {formatStorageMbPtBr(stats.storage.limitBytes)}
+                {t('storageOfLimit', {
+                  limit: formatStorageMbPtBr(stats.storage.limitBytes, locale),
+                })}
               </span>
             </p>
             <p
@@ -566,12 +640,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 storageHigh ? 'text-atrito' : 'text-encarte',
               ].join(' ')}
             >
-              {formatPercentPtBr(storagePct)}
+              {formatPercentPtBr(storagePct, 1, locale)}
             </p>
           </div>
           <div
             role="progressbar"
-            aria-label="Uso do banco de dados"
+            aria-label={t('storageProgressAria')}
             aria-valuenow={Math.round(storagePct)}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -587,30 +661,26 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         </div>
       </section>
 
-      {/* 11. Usuários */}
+      {/* 11. Users */}
       <section
         aria-labelledby="admin-users-heading"
         className="space-y-4 border-t border-linha pt-8"
       >
         <div className="space-y-1">
           <h2 id="admin-users-heading" className="display-condensed text-title text-papel">
-            Usuários · {formatIntPtBr(pagination.totalCount)} no total
+            {t('usersHeading', { total: formatIntPtBr(pagination.totalCount, locale) })}
           </h2>
           {pagination.totalCount > 0 ? (
-            <p className="text-caption tabular-nums text-encarte">
-              Página {formatIntPtBr(pagination.page)} de {formatIntPtBr(pagination.totalPages)} ·{' '}
-              {formatIntPtBr(pagination.rangeStart)}–{formatIntPtBr(pagination.rangeEnd)} de{' '}
-              {formatIntPtBr(pagination.totalCount)}
-            </p>
+            <p className="text-caption tabular-nums text-encarte">{paginationSummary}</p>
           ) : null}
         </div>
 
         {users.length === 0 ? (
-          <p className="text-body text-encarte">Nenhum usuário cadastrado ainda.</p>
+          <p className="text-body text-encarte">{t('usersEmpty')}</p>
         ) : (
-          <List aria-label="Lista de usuários">
+          <List aria-label={t('usersListAria')}>
             {users.map((user) => {
-              const displayName = user.displayName.trim() || user.username || 'Sem nome';
+              const displayName = user.displayName.trim() || user.username || t('usersUnnamed');
               return (
                 <li key={user.userId} className="flex items-start gap-3 py-3.5">
                   <Avatar
@@ -632,18 +702,18 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                           @{user.username}
                         </Link>
                       ) : (
-                        <span className="text-caption text-encarte">sem @username</span>
+                        <span className="text-caption text-encarte">{t('usersNoUsername')}</span>
                       )}
                     </div>
 
                     <p className="text-caption text-encarte">
-                      entrou em {formatAdminDatePtBr(user.createdAt)} ·{' '}
-                      {formatLastActivityPtBr(user.lastActivityAt, now)}
+                      {t('usersJoinedOn', { date: formatAdminDatePtBr(user.createdAt, locale) })} ·{' '}
+                      {formatLastActivityPtBr(user.lastActivityAt, now, locale)}
                     </p>
 
                     <p className="text-caption tabular-nums text-encarte">
-                      {formatReviewCountPtBr(user.reviewCount)} ·{' '}
-                      {formatGroupCountPtBr(user.groupCount)}
+                      {formatReviewCountPtBr(user.reviewCount, locale)} ·{' '}
+                      {formatGroupCountPtBr(user.groupCount, locale)}
                     </p>
                   </div>
                 </li>
@@ -654,14 +724,10 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
         {pagination.totalCount > 0 ? (
           <nav
-            aria-label="Paginação de usuários"
+            aria-label={t('paginationNavAria')}
             className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
           >
-            <p className="text-caption tabular-nums text-encarte">
-              Página {formatIntPtBr(pagination.page)} de {formatIntPtBr(pagination.totalPages)} ·{' '}
-              {formatIntPtBr(pagination.rangeStart)}–{formatIntPtBr(pagination.rangeEnd)} de{' '}
-              {formatIntPtBr(pagination.totalCount)}
-            </p>
+            <p className="text-caption tabular-nums text-encarte">{paginationSummary}</p>
 
             <div className="flex items-center gap-2">
               {pagination.hasPrev ? (
@@ -669,14 +735,14 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   href={buildAdminPageHref(pagination.page - 1)}
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-capa px-4 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Anterior
+                  {t('paginationPrev')}
                 </Link>
               ) : (
                 <span
                   aria-disabled="true"
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2 text-caption font-semibold text-encarte/50 select-none"
                 >
-                  Anterior
+                  {t('paginationPrev')}
                 </span>
               )}
 
@@ -685,14 +751,14 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   href={buildAdminPageHref(pagination.page + 1)}
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-capa px-4 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
                 >
-                  Próxima
+                  {t('paginationNext')}
                 </Link>
               ) : (
                 <span
                   aria-disabled="true"
                   className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2 text-caption font-semibold text-encarte/50 select-none"
                 >
-                  Próxima
+                  {t('paginationNext')}
                 </span>
               )}
             </div>

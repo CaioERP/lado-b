@@ -1,4 +1,5 @@
 import { formatMatchAriaLabel, formatMatchPercent } from '@/lib/domain/match';
+import { getLocale } from '@/lib/i18n/server';
 
 export type MatchNumberSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -18,16 +19,17 @@ const sizeClasses: Record<MatchNumberSize, string> = {
 
 /**
  * Displays a taste match or genre-affinity percentage in Contraponto purple (#B9A6FF)
- * using Archivo condensed, with an accessible pt-BR label.
+ * using Archivo condensed, with an accessible localized label.
  */
-export function MatchNumber({
+export async function MatchNumber({
   value,
   size = 'md',
   mode = 'match',
   className = '',
 }: MatchNumberProps) {
+  const locale = await getLocale();
   const displayValue = formatMatchPercent(value);
-  const ariaLabel = formatMatchAriaLabel(value, mode);
+  const ariaLabel = formatMatchAriaLabel(value, mode, locale);
   const colorClass = value === null ? 'text-encarte' : 'text-contraponto';
 
   return (

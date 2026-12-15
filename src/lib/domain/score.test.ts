@@ -178,6 +178,21 @@ describe('buildScoreDistribution', () => {
     expect(empty.maxBucketCount).toBe(0);
     expect(empty.buckets.every((b) => b.count === 0 && b.heightPercent === 0)).toBe(true);
     expect(empty.summaryText).toBe('Nenhuma avaliação registrada ainda.');
+
+    const emptyEn = buildScoreDistribution([], 'en');
+    expect(emptyEn.summaryText).toBe('No reviews recorded yet.');
+
+    const enDist = buildScoreDistribution(
+      [
+        { score: 9.5, count: 2 },
+        { score: 10, count: 1 },
+      ],
+      'en',
+    );
+    expect(enDist.buckets[9]?.rangeLabel).toBe('9 to 9.5');
+    expect(enDist.summaryText).toBe(
+      'Distribution of 3 reviews: score 9 to 9.5: 2 albums; score 10: 1 album.',
+    );
   });
 
   it('builds English score distribution ranges and summary text', () => {

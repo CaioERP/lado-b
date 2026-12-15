@@ -378,13 +378,17 @@ export async function followUserAction(
   targetUserId: string,
   targetUsername: string,
 ): Promise<SimpleActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
   if (!UUID_REGEX.test(targetUserId)) {
-    return { ok: false, error: 'Perfil inválido.' };
+    return { ok: false, error: tProfile('errInvalidProfile') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -393,11 +397,11 @@ export async function followUserAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para seguir pessoas.' };
+    return { ok: false, error: tProfile('errFollowSignIn') };
   }
 
   if (user.id === targetUserId) {
-    return { ok: false, error: 'Você não pode seguir o próprio perfil.' };
+    return { ok: false, error: tProfile('errFollowSelf') };
   }
 
   const { error: insertError } = await supabase.from('follows').insert({
@@ -407,7 +411,7 @@ export async function followUserAction(
 
   // Ignore duplicate primary key (23505) so repeated clicks stay idempotent.
   if (insertError && insertError.code !== '23505') {
-    return { ok: false, error: 'Não foi possível seguir agora. Tente novamente.' };
+    return { ok: false, error: tProfile('errFollowFailed') };
   }
 
   const { data: viewerProfile } = await supabase
@@ -431,13 +435,17 @@ export async function unfollowUserAction(
   targetUserId: string,
   targetUsername: string,
 ): Promise<SimpleActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
   if (!UUID_REGEX.test(targetUserId)) {
-    return { ok: false, error: 'Perfil inválido.' };
+    return { ok: false, error: tProfile('errInvalidProfile') };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { ok: false, error: 'Serviço indisponível no momento. Tente novamente.' };
+    return { ok: false, error: tCommon('serviceUnavailable') };
   }
 
   const {
@@ -446,7 +454,7 @@ export async function unfollowUserAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return { ok: false, error: 'Entre na sua conta para deixar de seguir.' };
+    return { ok: false, error: tProfile('errUnfollowSignIn') };
   }
 
   const { error: deleteError } = await supabase
@@ -456,7 +464,7 @@ export async function unfollowUserAction(
     .eq('followee_id', targetUserId);
 
   if (deleteError) {
-    return { ok: false, error: 'Não foi possível deixar de seguir agora. Tente novamente.' };
+    return { ok: false, error: tProfile('errUnfollowFailed') };
   }
 
   const { data: viewerProfile } = await supabase

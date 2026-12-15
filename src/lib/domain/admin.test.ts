@@ -142,6 +142,29 @@ describe('date and activity formatters', () => {
     expect(formatDiscoveryKindLabel('known')).toBe('Já conhecia');
     expect(formatDiscoveryKindLabel('dislike')).toBe('Não curti');
   });
+
+  it('formats admin metrics, dates, and labels in English when locale is en', () => {
+    expect(formatDecimalPtBr(8.2, 1, 'en')).toBe('8.2');
+    expect(formatPercentPtBr(66.7, 1, 'en')).toBe('66.7%');
+    expect(formatStorageMbPtBr(ADMIN_STORAGE_DEFAULT_LIMIT_BYTES, 'en')).toBe('500.0 MB');
+    expect(formatAdminDatePtBr('2026-12-13T15:00:00Z', 'en')).toBe('12/13/2026');
+    expect(formatWeekStartPtBr('2026-12-07', 'en')).toBe('12/07');
+    expect(formatLastActivityPtBr(null, now, 'en')).toBe('no activity');
+    expect(formatLastActivityPtBr('2026-12-14T14:59:40Z', now, 'en')).toBe('last active just now');
+    expect(formatLastActivityPtBr('2026-12-14T14:40:00Z', now, 'en')).toBe('last active 20m ago');
+    expect(formatLastActivityPtBr('2026-12-14T10:00:00Z', now, 'en')).toBe('last active 5h ago');
+    expect(formatLastActivityPtBr('2026-12-13T12:00:00Z', now, 'en')).toBe('last active yesterday');
+    expect(formatLastActivityPtBr('2026-12-10T12:00:00Z', now, 'en')).toBe('last active 4d ago');
+    expect(formatLastActivityPtBr('2026-11-01T15:00:00Z', now, 'en')).toBe(
+      'last active on 11/01/2026',
+    );
+    expect(formatReviewCountPtBr(1, 'en')).toBe('1 review');
+    expect(formatReviewCountPtBr(4, 'en')).toBe('4 reviews');
+    expect(formatGroupCountPtBr(1, 'en')).toBe('1 group');
+    expect(formatGroupCountPtBr(3, 'en')).toBe('3 groups');
+    expect(formatDiscoveryKindLabel('known', 'en')).toBe('Already knew');
+    expect(formatDiscoveryKindLabel('dislike', 'en')).toBe('Not for me');
+  });
 });
 
 describe('parseAdminUsageStats', () => {

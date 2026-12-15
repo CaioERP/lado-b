@@ -232,7 +232,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
   const now = new Date();
 
   return (
-    <TranslationsProvider namespaces={['album', 'review', 'social']}>
+    <TranslationsProvider namespaces={['album', 'review', 'social', 'cards']}>
       <div className="space-y-6">
         <header className="space-y-3.5">
           <div className="flex items-start gap-4 sm:gap-5">

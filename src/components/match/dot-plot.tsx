@@ -1,8 +1,7 @@
-import {
-  computeDotPlotLayout,
-  type DotPlotInputPoint,
-} from '@/lib/domain/match';
+import { computeDotPlotLayout, type DotPlotInputPoint } from '@/lib/domain/match';
 import { formatDecimal, formatScore } from '@/lib/domain/score';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { getInitials } from '@/lib/ui/avatar';
 
 export interface DotPlotProps {
@@ -20,21 +19,27 @@ const DOT_STEP_PX = 34;
  * Viewer dot is rendered in Agulha (#D7F75B); other group members in Contraponto (#B9A6FF)
  * with an avatar-colored ring and initials. Includes a screen-reader text and list alternative.
  */
-export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
-  const layout = computeDotPlotLayout(points, mean, stdDev);
+export async function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'match');
+  const layout = computeDotPlotLayout(points, mean, stdDev, locale);
   const plotHeightPx = Math.max(56, layout.maxStack * DOT_STEP_PX + 24);
 
   return (
     <div className="space-y-3" data-testid="group-dot-plot">
       {/* Screen-reader text & structured list alternative */}
       <p className="sr-only">{layout.summaryText}</p>
-      <ul className="sr-only" aria-label={`Notas de ${groupName} na escala de 0 a 10`}>
-        {layout.points.map((point) => (
-          <li key={point.id}>
-            {point.isViewer ? `${point.displayName} (você)` : point.displayName}: nota{' '}
-            {formatScore(point.score)} de 10
-          </li>
-        ))}
+      <ul className="sr-only" aria-label={t('dotPlotListAria', { group: groupName })}>
+        {layout.points.map((point) => {
+          const label = point.isViewer
+            ? t('dotPlotViewerName', { name: point.displayName })
+            : point.displayName;
+          return (
+            <li key={point.id}>
+              {t('dotPlotItemScore', { label, score: formatScore(point.score) })}
+            </li>
+          );
+        })}
       </ul>
 
       {/* Visual dot plot */}
@@ -59,7 +64,7 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
               style={{ left: `${layout.meanPercent}%` }}
             >
               <span className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[0.6875rem] font-semibold tabular-nums text-contraponto">
-                média {formatDecimal(mean)}
+                {t('dotPlotMeanLabel', { mean: formatDecimal(mean) })}
               </span>
             </div>
           ) : null}
@@ -69,9 +74,10 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
             const bottomPx = 10 + point.stackIndex * DOT_STEP_PX;
             const initials = getInitials(point.displayName);
             const scoreLabel = formatScore(point.score);
-            const tooltip = point.isViewer
-              ? `${point.displayName} (você): ${scoreLabel}`
-              : `${point.displayName}: ${scoreLabel}`;
+            const nameLabel = point.isViewer
+              ? t('dotPlotViewerName', { name: point.displayName })
+              : point.displayName;
+            const tooltip = `${nameLabel}: ${scoreLabel}`;
 
             return (
               <div
@@ -115,19 +121,22 @@ export function DotPlot({ points, mean, stdDev, groupName }: DotPlotProps) {
       </div>
 
       {/* Compact visual legend */}
-      <div aria-hidden="true" className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-caption text-encarte">
+      <div
+        aria-hidden="true"
+        className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-caption text-encarte"
+      >
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-pill bg-agulha" />
-          <span>Sua nota</span>
+          <span>{t('dotPlotLegendMine')}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-pill bg-contraponto" />
-          <span>Amigos do grupo</span>
+          <span>{t('dotPlotLegendGroup')}</span>
         </span>
         {mean !== null ? (
           <span className="inline-flex items-center gap-1.5">
             <span className="h-3 w-px bg-contraponto" />
-            <span>Média</span>
+            <span>{t('dotPlotLegendMean')}</span>
           </span>
         ) : null}
       </div>

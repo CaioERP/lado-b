@@ -69,6 +69,20 @@ describe('retrospective period bounds (America/Sao_Paulo)', () => {
     expect(all.end).toBeNull();
     expect(formatRetroPeriodLabel('tudo', ref)).toBe('Até agora');
   });
+
+  it('formats retrospective period labels and recommendation lines in English', () => {
+    const ref = new Date('2026-12-13T15:00:00Z');
+    expect(formatRetroPeriodLabel('semana', ref, 'en')).toBe('Last 7 days');
+    expect(formatRetroPeriodLabel('mes', ref, 'en')).toBe('December 2026');
+    expect(formatRetroPeriodLabel('ano', ref, 'en')).toBe('2026');
+    expect(formatRetroPeriodLabel('tudo', ref, 'en')).toBe('All time');
+
+    expect(formatRecommendationByline('Nina', 91.4, 9.5, 'en')).toBe('Nina · 91% match · gave 9.5');
+    expect(formatRecommendationLines('Nina', 91.4, 9.5, 'en')).toEqual({
+      whoLine: 'Nina (91% match)',
+      scoreLine: 'Gave 9.5',
+    });
+  });
 });
 
 describe('seasons (calendar quarters in America/Sao_Paulo)', () => {

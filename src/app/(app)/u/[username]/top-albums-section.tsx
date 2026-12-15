@@ -9,6 +9,7 @@ import { unpinTopAlbumAction } from '@/lib/actions/top-albums';
 import { buildLoginHref } from '@/lib/auth/public-routes';
 import { TOP_ALBUMS_MAX } from '@/lib/domain/review';
 import type { ProfileTopAlbumDisplayItem, TopAlbumsMode } from '@/lib/domain/top-albums';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface TopAlbumsSectionProps {
   albums: ProfileTopAlbumDisplayItem[];
@@ -23,18 +24,27 @@ export function TopAlbumsSection({
   isOwnProfile,
   isVisitor = false,
 }: TopAlbumsSectionProps) {
+  const t = useTranslations('profile');
   const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isAuto = mode === 'auto';
-  const heading = isAuto ? 'Maiores notas' : 'Top 4';
-  const listAriaLabel = isAuto ? 'Maiores notas' : 'Top 4 discos';
+  const heading = isAuto ? t('topAutoHeading') : t('top4Heading');
+  const listAriaLabel = isAuto ? t('topAutoListAria') : t('top4ListAria');
   const scoreTone = isOwnProfile ? 'mine' : 'other';
   const canEdit = !isAuto && isOwnProfile && albums.length > 0;
   const showAddSlot = !isAuto && isOwnProfile && albums.length < TOP_ALBUMS_MAX;
   const nextSlotNumber = albums.length + 1;
+  const pickSlotLabel =
+    nextSlotNumber === 2
+      ? t('top4PickSlot2')
+      : nextSlotNumber === 3
+        ? t('top4PickSlot3')
+        : nextSlotNumber === 4
+          ? t('top4PickSlot4')
+          : t('top4PickSlotFallback', { slot: nextSlotNumber });
 
   function handleUnpin(albumId: string) {
     setError(null);
@@ -64,12 +74,9 @@ export function TopAlbumsSection({
         className="space-y-2 border-t border-linha pt-6"
       >
         <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
-          Top 4
+          {t('top4Heading')}
         </h2>
-        <p className="max-w-[60ch] text-body text-encarte">
-          Fixe até 4 discos que você já avaliou para destacar no seu perfil. Abra um disco avaliado
-          e clique em &ldquo;Fixar no Top 4&rdquo;.
-        </p>
+        <p className="max-w-[60ch] text-body text-encarte">{t('top4EmptyHint')}</p>
       </section>
     );
   }
@@ -87,7 +94,7 @@ export function TopAlbumsSection({
             </h2>
             {!isAuto ? (
               <span className="text-caption tabular-nums text-encarte">
-                {albums.length} de {TOP_ALBUMS_MAX}
+                {t('top4CountOfMax', { count: albums.length, max: TOP_ALBUMS_MAX })}
               </span>
             ) : null}
           </div>
@@ -99,20 +106,20 @@ export function TopAlbumsSection({
                 setError(null);
                 setEditing((prev) => !prev);
               }}
-              editAriaLabel="Editar Top 4"
-              doneAriaLabel="Concluir edição do Top 4"
+              editAriaLabel={t('top4EditAria')}
+              doneAriaLabel={t('top4DoneEditAria')}
             />
           ) : null}
         </div>
 
         {isAuto && isOwnProfile ? (
           <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-encarte">
-            <span>Mostrando automaticamente suas maiores notas.</span>
+            <span>{t('topAutoHintPrefix')}</span>
             <Link
               href="/perfil/editar#top-albums-mode"
               className="inline-flex min-h-11 items-center font-semibold text-papel underline decoration-linha underline-offset-4 transition-colors hover:text-agulha hover:decoration-agulha"
             >
-              Escolher manualmente em Editar perfil
+              {t('topAutoHintLink')}
             </Link>
           </p>
         ) : null}
@@ -167,7 +174,7 @@ export function TopAlbumsSection({
                   disabled={isPending}
                   loading={isRemovingThis}
                   onClick={() => handleUnpin(item.albumId)}
-                  ariaLabel={`Remover ${item.title} do Top 4`}
+                  ariaLabel={t('top4RemoveAria', { title: item.title })}
                   fullWidth
                 />
               ) : null}
@@ -185,7 +192,7 @@ export function TopAlbumsSection({
                 <span className="text-title leading-none font-normal">+</span>
               </div>
               <p className="text-[0.75rem] font-semibold leading-snug text-encarte transition-colors group-hover:text-agulha sm:text-caption">
-                Escolher {nextSlotNumber}º disco
+                {pickSlotLabel}
               </p>
             </Link>
           </li>

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { buildShareTextWithLink, resolveShareAppUrl } from '@/lib/domain/share';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface ShareCardButtonProps {
   cardUrl: string;
@@ -18,12 +19,15 @@ export function ShareCardButton({
   filename,
   shareTitle,
   shareText,
-  label = 'Compartilhar',
+  label,
   variant = 'secondary',
 }: ShareCardButtonProps) {
+  const t = useTranslations('cards');
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const resolvedLabel = label ?? t('shareButtonDefault');
 
   async function handleShare() {
     setLoading(true);
@@ -33,7 +37,7 @@ export function ShareCardButton({
     try {
       const response = await fetch(cardUrl, { credentials: 'same-origin' });
       if (!response.ok) {
-        setError('Não foi possível gerar a imagem agora. Tente novamente.');
+        setError(t('shareGenerateError'));
         return;
       }
 
@@ -57,7 +61,7 @@ export function ShareCardButton({
             title: shareTitle,
             text: textWithLink,
           });
-          setStatus('Imagem compartilhada');
+          setStatus(t('shareSharedStatus'));
           return;
         } catch (shareErr) {
           if (shareErr instanceof Error && shareErr.name === 'AbortError') {
@@ -84,9 +88,9 @@ export function ShareCardButton({
       } catch {
         // Clipboard may be blocked; the download still worked.
       }
-      setStatus(linkCopied ? 'Imagem baixada e texto com o link copiado' : 'Imagem baixada');
+      setStatus(linkCopied ? t('shareDownloadedLinkCopiedStatus') : t('shareDownloadedStatus'));
     } catch {
-      setError('Não foi possível baixar a imagem agora. Tente novamente.');
+      setError(t('shareDownloadError'));
     } finally {
       setLoading(false);
     }
@@ -95,7 +99,7 @@ export function ShareCardButton({
   return (
     <div className="inline-flex flex-wrap items-center gap-2">
       <Button type="button" variant={variant} loading={loading} onClick={handleShare}>
-        {label}
+        {resolvedLabel}
       </Button>
       {status ? (
         <span role="status" aria-live="polite" className="text-caption font-semibold text-agulha">

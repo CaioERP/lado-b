@@ -1,3 +1,6 @@
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
+
 export const ADMIN_USERS_PAGE_SIZE = 20;
 export const BYTES_PER_MIB = 1024 * 1024;
 export const ADMIN_STORAGE_DEFAULT_LIMIT_BYTES = 500 * BYTES_PER_MIB;
@@ -169,42 +172,50 @@ export function computePercent(part: number, total: number, decimals: number = 1
   return Math.round(clamped * factor) / factor;
 }
 
-export function formatIntPtBr(value: number): string {
+export function formatIntPtBr(value: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Number.isFinite(value) ? Math.trunc(value) : 0;
-  return new Intl.NumberFormat('pt-BR').format(safe);
+  return new Intl.NumberFormat(intlLocale(locale)).format(safe);
 }
 
-export function formatDecimalPtBr(value: number | null | undefined, digits: number = 1): string {
+export function formatDecimalPtBr(
+  value: number | null | undefined,
+  digits: number = 1,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '–';
   }
 
-  return new Intl.NumberFormat('pt-BR', {
+  return new Intl.NumberFormat(intlLocale(locale), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value === 0 ? 0 : value);
 }
 
-export function formatPercentPtBr(value: number | null | undefined, digits: number = 1): string {
+export function formatPercentPtBr(
+  value: number | null | undefined,
+  digits: number = 1,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '–';
   }
-  return `${formatDecimalPtBr(value, digits)}%`;
+  return `${formatDecimalPtBr(value, digits, locale)}%`;
 }
 
-export function formatStorageMbPtBr(bytes: number): string {
+export function formatStorageMbPtBr(bytes: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
   const mb = safe / BYTES_PER_MIB;
-  return `${formatDecimalPtBr(mb, 1)} MB`;
+  return `${formatDecimalPtBr(mb, 1, locale)} MB`;
 }
 
-export function formatAdminDatePtBr(iso: string): string {
+export function formatAdminDatePtBr(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return '–';
   }
 
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -212,71 +223,82 @@ export function formatAdminDatePtBr(iso: string): string {
   }).format(date);
 }
 
-export function formatLastActivityPtBr(iso: string | null, now: Date = new Date()): string {
+export function formatLastActivityPtBr(
+  iso: string | null,
+  now: Date = new Date(),
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'admin');
   if (!iso) {
-    return 'sem atividade';
+    return t('lastActivityNone');
   }
 
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    return 'sem atividade';
+    return t('lastActivityNone');
   }
 
   const diffMs = now.getTime() - date.getTime();
   const diffMinutes = Math.floor(diffMs / 60_000);
 
   if (diffMinutes >= 0 && diffMinutes < 1) {
-    return 'última atividade agora';
+    return t('lastActivityNow');
   }
   if (diffMinutes >= 1 && diffMinutes < 60) {
-    return `última atividade há ${diffMinutes} min`;
+    return t('lastActivityMinutes', { count: diffMinutes });
   }
 
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours >= 1 && diffHours < 24) {
-    return `última atividade há ${diffHours} h`;
+    return t('lastActivityHours', { count: diffHours });
   }
 
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays === 1) {
-    return 'última atividade ontem';
+    return t('lastActivityYesterday');
   }
   if (diffDays > 1 && diffDays < 7) {
-    return `última atividade há ${diffDays} dias`;
+    return t('lastActivityDays', { count: diffDays });
   }
 
-  return `última atividade em ${formatAdminDatePtBr(iso)}`;
+  return t('lastActivityDate', { date: formatAdminDatePtBr(iso, locale) });
 }
 
 /**
- * Formats an ISO date (`YYYY-MM-DD`) as `dd/MM` in pt-BR without timezone shift.
+ * Formats an ISO date (`YYYY-MM-DD`) as localized short day/month without timezone shift.
  */
-export function formatWeekStartPtBr(isoDate: string): string {
+export function formatWeekStartPtBr(isoDate: string, locale: Locale = DEFAULT_LOCALE): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!match) {
     return isoDate;
   }
+  if (locale === 'en') {
+    return `${match[2]}/${match[3]}`;
+  }
   return `${match[3]}/${match[2]}`;
 }
 
-export function formatDiscoveryKindLabel(kind: string): string {
+export function formatDiscoveryKindLabel(kind: string, locale: Locale = DEFAULT_LOCALE): string {
+  const t = getTranslator(locale, 'admin');
   if (kind === 'known') {
-    return 'Já conhecia';
+    return t('discoveryKnown');
   }
   if (kind === 'dislike') {
-    return 'Não curti';
+    return t('discoveryDislike');
   }
   return kind;
 }
 
-export function formatReviewCountPtBr(count: number): string {
+export function formatReviewCountPtBr(count: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
-  return `${formatIntPtBr(safe)} ${safe === 1 ? 'avaliação' : 'avaliações'}`;
+  const t = getTranslator(locale, 'admin');
+  return t('reviewCount', { count: safe, formatted: formatIntPtBr(safe, locale) });
 }
 
-export function formatGroupCountPtBr(count: number): string {
+export function formatGroupCountPtBr(count: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
-  return `${formatIntPtBr(safe)} ${safe === 1 ? 'grupo' : 'grupos'}`;
+  const t = getTranslator(locale, 'admin');
+  return t('groupCount', { count: safe, formatted: formatIntPtBr(safe, locale) });
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

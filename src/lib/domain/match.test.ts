@@ -137,6 +137,35 @@ describe('match domain helpers', () => {
     expect(layout.summaryText).toContain('grupo dividido');
     expect(layout.summaryText).toContain('Nina (você): 9.5');
     expect(layout.summaryText).toContain('Léo: 4.0');
+
+    const enLayout = computeDotPlotLayout(inputs, 7.67, 2.59, 'en');
+    expect(enLayout.summaryText).toContain('Group average 7.7');
+    expect(enLayout.summaryText).toContain('divided group');
+    expect(enLayout.summaryText).toContain('Nina (you): 9.5');
+    expect(enLayout.summaryText).toContain('Léo: 4.0');
+  });
+
+  it('formats match labels and prose in English when locale is en', () => {
+    expect(formatConfidenceLabel('preliminar', 'en')).toBe('Preliminary');
+    expect(formatConfidenceLabel('confiavel', 'en')).toBe('Reliable');
+    expect(formatConfidenceLabel('solido', 'en')).toBe('Solid');
+
+    expect(formatCommonAlbumsCount(0, 'en')).toBe('0 albums in common');
+    expect(formatCommonAlbumsCount(1, 'en')).toBe('1 album in common');
+    expect(formatCommonAlbumsCount(5, 'en')).toBe('5 albums in common');
+
+    expect(formatMatchAriaLabel(null, 'match', 'en')).toBe('No match yet');
+    expect(formatMatchAriaLabel(null, 'genre', 'en')).toBe('No genre affinity yet');
+    expect(formatMatchAriaLabel(83.7, 'match', 'en')).toBe('84% match');
+    expect(formatMatchAriaLabel(77.2, 'genre', 'en')).toBe('77% genre affinity');
+
+    expect(formatMeanAbsDiff(0.8, 'en')).toBe('avg. difference of 0.8 points');
+    expect(formatMeanAbsDiff(1.0, 'en')).toBe('avg. difference of 1.0 point');
+    expect(formatMeanAbsDiff(2.45, 'en')).toBe('avg. difference of 2.5 points');
+
+    expect(formatStdDev(0.5, 'en')).toBe('similar scores');
+    expect(formatStdDev(1.2, 'en')).toBe('mixed scores');
+    expect(formatStdDev(2.0, 'en')).toBe('divided group');
   });
 
   it('parses home feed tabs and encodes/decodes cursors safely', () => {

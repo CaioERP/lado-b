@@ -1,18 +1,14 @@
 import { getSaoPauloDateParts } from '@/lib/domain/retention';
 import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
+import { getTranslator } from '@/lib/i18n/messages';
 
 export type MatchConfidence = 'preliminar' | 'confiavel' | 'solido';
 export type HomeFeedTab = 'tudo' | 'grupos' | 'seguindo';
 
 export const MATCH_MIN_COMMON_ALBUMS = 3;
 export const MATCH_MIN_REVIEWS_FOR_GENRE = 3;
-
-const CONFIDENCE_LABELS: Record<MatchConfidence, string> = {
-  preliminar: 'Preliminar',
-  confiavel: 'Confiável',
-  solido: 'Sólido',
-};
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,13 +19,25 @@ export function parseMatchConfidence(raw: string | null | undefined): MatchConfi
   return null;
 }
 
-export function formatConfidenceLabel(confidence: MatchConfidence): string {
-  return CONFIDENCE_LABELS[confidence];
+export function formatConfidenceLabel(
+  confidence: MatchConfidence,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'match');
+  switch (confidence) {
+    case 'preliminar':
+      return t('confidencePreliminar');
+    case 'confiavel':
+      return t('confidenceConfiavel');
+    case 'solido':
+      return t('confidenceSolido');
+  }
 }
 
-export function formatCommonAlbumsCount(count: number): string {
+export function formatCommonAlbumsCount(count: number, locale: Locale = DEFAULT_LOCALE): string {
   const safe = Math.max(0, Math.trunc(count));
-  return safe === 1 ? '1 disco em comum' : `${safe} discos em comum`;
+  const t = getTranslator(locale, 'match');
+  return t('commonAlbumsCount', { count: safe });
 }
 
 /**
@@ -47,19 +55,27 @@ export function formatMatchPercent(value: number | null): string {
 export function formatMatchAriaLabel(
   value: number | null,
   mode: 'match' | 'genre' = 'match',
+  locale: Locale = DEFAULT_LOCALE,
 ): string {
+  const t = getTranslator(locale, 'match');
   if (value === null || !Number.isFinite(value)) {
-    return mode === 'genre' ? 'Sem afinidade de gênero ainda' : 'Sem match ainda';
+    return mode === 'genre' ? t('noGenreAffinityAria') : t('noMatchAria');
   }
   const rounded = Math.round(Math.min(100, Math.max(0, value)));
-  return mode === 'genre' ? `Afinidade de gênero de ${rounded}%` : `Match de ${rounded}%`;
+  return mode === 'genre'
+    ? t('genreAffinityPercentAria', { pct: rounded })
+    : t('matchPercentAria', { pct: rounded });
 }
 
 /**
- * Formats the mean absolute rating difference in pt-BR prose:
- * "diferença média de 0.8 ponto" (< 2 uses singular "ponto"; >= 2 uses plural "pontos").
+ * Formats the mean absolute rating difference in localized prose:
+ * - pt-BR: "diferença média de 0.8 ponto" (< 2 uses singular "ponto"; >= 2 uses plural "pontos").
+ * - en: "avg. difference of 0.8 points" (1.0 uses singular "point"; all others use "points").
  */
-export function formatMeanAbsDiff(value: number | null): string | null {
+export function formatMeanAbsDiff(
+  value: number | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) {
     return null;
   }
@@ -67,31 +83,36 @@ export function formatMeanAbsDiff(value: number | null): string | null {
   const rounded = Math.round(value * 10) / 10;
   const normalized = rounded === 0 ? 0 : rounded;
   const formatted = formatDecimal(normalized);
-  const unit = normalized < 2 ? 'ponto' : 'pontos';
+  const t = getTranslator(locale, 'match');
+  const isSingular = locale === 'en' ? normalized === 1 : normalized < 2;
 
-  return `diferença média de ${formatted} ${unit}`;
+  return isSingular
+    ? t('meanAbsDiffSingular', { diff: formatted })
+    : t('meanAbsDiffPlural', { diff: formatted });
 }
 
 /**
- * Formats the group score standard deviation in human pt-BR prose:
- * - < 1.0: "notas parecidas"
- * - 1.0 .. < POLEMICA_STDDEV_THRESHOLD (1.8): "notas variadas"
- * - >= POLEMICA_STDDEV_THRESHOLD (1.8): "grupo dividido"
+ * Formats the group score standard deviation in human prose:
+ * - < 1.0: "notas parecidas" / "similar scores"
+ * - 1.0 .. < POLEMICA_STDDEV_THRESHOLD (1.8): "notas variadas" / "mixed scores"
+ * - >= POLEMICA_STDDEV_THRESHOLD (1.8): "grupo dividido" / "divided group"
  */
-export function formatStdDev(value: number | null): string | null {
+export function formatStdDev(value: number | null, locale: Locale = DEFAULT_LOCALE): string | null {
   if (value === null || !Number.isFinite(value) || value < 0) {
     return null;
   }
 
+  const t = getTranslator(locale, 'match');
+
   if (value + 1e-9 >= POLEMICA_STDDEV_THRESHOLD) {
-    return 'grupo dividido';
+    return t('stdDevDivided');
   }
 
   if (value < 1.0) {
-    return 'notas parecidas';
+    return t('stdDevSimilar');
   }
 
-  return 'notas variadas';
+  return t('stdDevMixed');
 }
 
 export interface DotPlotInputPoint {
@@ -134,14 +155,17 @@ export function scoreToAxisPercent(score: number): number {
 
 /**
  * Computes deterministic dot-plot coordinates and vertical stacking for colliding scores,
- * plus a screen-reader summary in pt-BR.
+ * plus a localized screen-reader summary.
  */
 export function computeDotPlotLayout(
   inputPoints: readonly DotPlotInputPoint[],
   mean: number | null,
   stdDev: number | null = null,
+  locale: Locale = DEFAULT_LOCALE,
 ): DotPlotLayout {
   const validPoints = inputPoints.filter((point) => isValidScore(point.score));
+  const collatorLocale = intlLocale(locale);
+  const t = getTranslator(locale, 'match');
 
   // Group by exact 0.5-step score so identical scores stack vertically without overlapping.
   // Viewer dot is placed at stackIndex 0 (closest to the axis) for immediate visibility.
@@ -165,7 +189,7 @@ export function computeDotPlotLayout(
       if (a.isViewer !== b.isViewer) {
         return a.isViewer ? -1 : 1;
       }
-      return a.displayName.localeCompare(b.displayName, 'pt-BR');
+      return a.displayName.localeCompare(b.displayName, collatorLocale);
     });
 
     const xPercent = scoreToAxisPercent(score);
@@ -189,30 +213,32 @@ export function computeDotPlotLayout(
 
   let summaryText: string;
   if (points.length === 0) {
-    summaryText = 'Nenhuma nota registrada neste grupo ainda.';
+    summaryText = t('dotPlotSummaryEmpty');
   } else {
     const sortedByScoreDesc = [...points].sort(
-      (a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName, 'pt-BR'),
+      (a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName, collatorLocale),
     );
     const parts = sortedByScoreDesc.map((point) => {
       const formattedScore = formatScore(point.score);
-      const label = point.isViewer ? `${point.displayName} (você)` : point.displayName;
+      const label = point.isViewer
+        ? t('dotPlotViewerName', { name: point.displayName })
+        : point.displayName;
       return `${label}: ${formattedScore}`;
     });
 
     const headerParts: string[] = [];
     if (mean !== null && Number.isFinite(mean)) {
-      headerParts.push(`Média do grupo ${formatDecimal(mean)}`);
+      headerParts.push(t('dotPlotSummaryMean', { mean: formatDecimal(mean) }));
     }
     if (stdDev !== null && Number.isFinite(stdDev) && points.length >= 2) {
-      const stdText = formatStdDev(stdDev);
+      const stdText = formatStdDev(stdDev, locale);
       if (stdText) {
         headerParts.push(stdText);
       }
     }
 
     const prefix = headerParts.length > 0 ? `${headerParts.join(', ')}. ` : '';
-    summaryText = `${prefix}Notas: ${parts.join('; ')}.`;
+    summaryText = t('dotPlotSummaryScores', { prefix, parts: parts.join('; ') });
   }
 
   return {

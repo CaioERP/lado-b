@@ -10,6 +10,7 @@ import {
   getFollowingOfProfile,
   getProfileByUsername,
 } from '@/lib/data/profiles';
+import { getTranslations } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { getReadContext } from '@/lib/supabase/server';
 
@@ -19,16 +20,19 @@ interface FollowingPageProps {
   params: Promise<{ username: string }>;
 }
 
-const getCachedProfileByUsername = cache(
-  (supabase: SupabaseClient<Database>, username: string) =>
-    getProfileByUsername(supabase, username),
+const getCachedProfileByUsername = cache((supabase: SupabaseClient<Database>, username: string) =>
+  getProfileByUsername(supabase, username),
 );
 
 export async function generateMetadata({ params }: FollowingPageProps): Promise<Metadata> {
-  const [{ username }, ctx] = await Promise.all([params, getReadContext()]);
+  const [{ username }, ctx, t] = await Promise.all([
+    params,
+    getReadContext(),
+    getTranslations('profile'),
+  ]);
   if (!ctx) {
     return {
-      title: `Quem @${username} segue`,
+      title: t('metadataFollowingTitleFallback', { username }),
       robots: { index: false, follow: false },
     };
   }
@@ -36,21 +40,27 @@ export async function generateMetadata({ params }: FollowingPageProps): Promise<
   const profile = await getCachedProfileByUsername(ctx.supabase, username);
   if (!profile || !profile.username) {
     return {
-      title: 'Perfil não encontrado',
+      title: t('metadataNotFoundTitle'),
       robots: { index: false, follow: false },
     };
   }
 
   if (!profile.is_public) {
     return {
-      title: `Quem @${profile.username} segue`,
+      title: t('metadataFollowingTitleFallback', { username: profile.username }),
       robots: { index: false, follow: false },
     };
   }
 
   return {
-    title: `Quem ${profile.display_name} (@${profile.username}) segue`,
-    description: `Perfis que ${profile.display_name} (@${profile.username}) segue no Lado B.`,
+    title: t('metadataFollowingTitle', {
+      name: profile.display_name,
+      username: profile.username,
+    }),
+    description: t('metadataFollowingDescription', {
+      name: profile.display_name,
+      username: profile.username,
+    }),
     alternates: {
       canonical: `/u/${encodeURIComponent(profile.username)}/seguindo`,
     },
@@ -59,7 +69,11 @@ export async function generateMetadata({ params }: FollowingPageProps): Promise<
 }
 
 export default async function FollowingPage({ params }: FollowingPageProps) {
-  const [ctx, { username }] = await Promise.all([getReadContext(), params]);
+  const [ctx, { username }, t] = await Promise.all([
+    getReadContext(),
+    params,
+    getTranslations('profile'),
+  ]);
   if (!ctx) {
     notFound();
   }
@@ -91,15 +105,17 @@ export default async function FollowingPage({ params }: FollowingPageProps) {
           className="inline-flex min-h-11 items-center gap-1.5 text-caption text-encarte transition-colors hover:text-papel"
         >
           <span aria-hidden="true">←</span>
-          <span>Voltar para @{profile.username}</span>
+          <span>{t('backToUsername', { username: profile.username })}</span>
         </Link>
 
         <div>
-          <h1 className="display-condensed text-headline text-papel">Seguindo</h1>
+          <h1 className="display-condensed text-headline text-papel">{t('followingHeading')}</h1>
           <p className="mt-1 text-caption text-encarte">
             {profile.display_name} (@{profile.username})
           </p>
-          <p className="text-caption tabular-nums text-encarte">{following.length} seguindo</p>
+          <p className="text-caption tabular-nums text-encarte">
+            {t('followingCount', { count: following.length })}
+          </p>
         </div>
       </header>
 
@@ -107,21 +123,21 @@ export default async function FollowingPage({ params }: FollowingPageProps) {
         <section className="space-y-4 border-t border-linha pt-6">
           <p className="max-w-[55ch] text-body text-encarte">
             {isOwnProfile
-              ? 'Você ainda não segue ninguém. Procure seus amigos para acompanhar os perfis deles.'
-              : `${profile.display_name} ainda não segue ninguém.`}
+              ? t('followingEmptyOwn')
+              : t('followingEmptyOther', { name: profile.display_name })}
           </p>
           {isOwnProfile ? (
             <Link
               href="/buscar"
               className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
             >
-              Encontre amigos
+              {t('findFriendsCta')}
             </Link>
           ) : null}
         </section>
       ) : (
         <section className="border-t border-linha pt-2">
-          <List aria-label={`Perfis que ${profile.display_name} segue`}>
+          <List aria-label={t('followingListAria', { name: profile.display_name })}>
             {following.map((person) => {
               const isSelf = Boolean(viewer && person.id === viewer.id);
               const isFollowed = viewerFollowingSet.has(person.id);
@@ -142,11 +158,11 @@ export default async function FollowingPage({ params }: FollowingPageProps) {
                   trailing={
                     isSelf ? (
                       <span className="rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
-                        Você
+                        {t('badgeYou')}
                       </span>
                     ) : isFollowed ? (
                       <span className="rounded-pill border border-linha bg-capa px-2.5 py-1 text-caption text-encarte">
-                        Seguindo
+                        {t('badgeFollowing')}
                       </span>
                     ) : null
                   }

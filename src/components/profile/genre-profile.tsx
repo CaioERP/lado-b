@@ -1,5 +1,6 @@
 import type { GenreProfileItem } from '@/lib/data/match';
 import { formatDecimal } from '@/lib/domain/score';
+import { getTranslations } from '@/lib/i18n/server';
 
 export interface GenreProfileProps {
   genres: readonly GenreProfileItem[];
@@ -12,9 +13,11 @@ const PREVIEW_COUNT = 3;
 
 /**
  * Accessible horizontal bar list showing a user's top positive and negative genre affinities
- * ("Gosto por gênero") on their own profile.
+ * ("Gosto por gênero" / "Taste by genre") on their own profile.
  */
-export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
+export async function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
+  const t = await getTranslations('profile');
+
   const positive = genres
     .filter((genre) => genre.affinity > 0.05)
     .sort((a, b) => b.affinity - a.affinity || b.albumCount - a.albumCount)
@@ -32,11 +35,9 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
         className="space-y-3 border-t border-linha pt-6"
       >
         <h2 id="genre-profile-heading" className="text-sub font-semibold text-papel">
-          Gosto por gênero
+          {t('genreProfileHeading')}
         </h2>
-        <p className="max-w-[60ch] text-body text-encarte">
-          Avalie mais discos com notas variadas para montar seu mapa de gêneros favoritos.
-        </p>
+        <p className="max-w-[60ch] text-body text-encarte">{t('genreProfileEmpty')}</p>
       </section>
     );
   }
@@ -48,24 +49,32 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
   );
 
   const summaryParts = [
-    ...positive.map(
-      (g) =>
-        `${g.name}: tendência positiva, média ${formatDecimal(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
+    ...positive.map((g) =>
+      t('genreProfileSrPositive', {
+        genre: g.name,
+        avg: formatDecimal(g.avgScore),
+        count: g.albumCount,
+      }),
     ),
-    ...negative.map(
-      (g) =>
-        `${g.name}: abaixo da sua média, média ${formatDecimal(g.avgScore)} em ${g.albumCount} ${g.albumCount === 1 ? 'disco' : 'discos'}`,
+    ...negative.map((g) =>
+      t('genreProfileSrNegative', {
+        genre: g.name,
+        avg: formatDecimal(g.avgScore),
+        count: g.albumCount,
+      }),
     ),
   ];
 
   const previewNames = positive.slice(0, PREVIEW_COUNT).map((genre) => genre.name);
   const preview =
     previewNames.length > 0
-      ? `Curte mais: ${previewNames.join(', ')}`
-      : `Curte menos: ${negative
-          .slice(0, PREVIEW_COUNT)
-          .map((genre) => genre.name)
-          .join(', ')}`;
+      ? t('genreProfilePreviewMore', { genres: previewNames.join(', ') })
+      : t('genreProfilePreviewLess', {
+          genres: negative
+            .slice(0, PREVIEW_COUNT)
+            .map((genre) => genre.name)
+            .join(', '),
+        });
 
   // Collapsed by default (zero-JS <details>) so the profile stays short; the summary previews
   // the top genres so the gist is visible without expanding.
@@ -74,7 +83,7 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
       <details className="group">
         <summary className="grid min-h-11 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-control py-2 [&::-webkit-details-marker]:hidden">
           <h2 id="genre-profile-heading" className="text-sub font-semibold text-papel">
-            Gosto por gênero
+            {t('genreProfileHeading')}
           </h2>
           <span className="col-start-1 row-start-2 block truncate text-caption text-encarte">
             {preview}
@@ -88,24 +97,26 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
         </summary>
 
         <div className="space-y-5 pt-4">
-          <p className="text-caption text-encarte">
-            Calculado a partir das suas notas acima e abaixo da sua média.
-          </p>
+          <p className="text-caption text-encarte">{t('genreProfileFormulaHint')}</p>
 
           <p className="sr-only">
-            Perfil de gêneros de {ownerLabel}: {summaryParts.join('; ')}.
+            {t('genreProfileSrPrefix', { name: ownerLabel, summary: summaryParts.join('; ') })}
           </p>
 
           {positive.length > 0 ? (
             <div className="space-y-2.5">
-              <h3 className="text-caption font-semibold text-papel">Acima da sua média</h3>
-              <ul aria-label={`Gêneros favoritos de ${ownerLabel}`} className="space-y-3">
+              <h3 className="text-caption font-semibold text-papel">
+                {t('genreProfileAboveAverage')}
+              </h3>
+              <ul
+                aria-label={t('genreProfileFavoriteListAria', { name: ownerLabel })}
+                className="space-y-3"
+              >
                 {positive.map((genre) => {
                   const widthPercent = Math.max(
                     12,
                     Math.round((Math.abs(genre.affinity) / maxMagnitude) * 100),
                   );
-                  const albumWord = genre.albumCount === 1 ? 'disco' : 'discos';
 
                   return (
                     <li key={genre.genreId} className="space-y-1">
@@ -114,7 +125,10 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
                           {genre.name}
                         </span>
                         <span className="shrink-0 text-caption tabular-nums text-encarte">
-                          média {formatDecimal(genre.avgScore)} ({genre.albumCount} {albumWord})
+                          {t('genreProfileAvgAlbums', {
+                            avg: formatDecimal(genre.avgScore),
+                            count: genre.albumCount,
+                          })}
                         </span>
                       </div>
                       <div
@@ -135,21 +149,28 @@ export function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
 
           {negative.length > 0 ? (
             <div className="space-y-2.5">
-              <h3 className="text-caption font-semibold text-encarte">Abaixo da sua média</h3>
-              <ul aria-label={`Gêneros menos curtidos por ${ownerLabel}`} className="space-y-3">
+              <h3 className="text-caption font-semibold text-encarte">
+                {t('genreProfileBelowAverage')}
+              </h3>
+              <ul
+                aria-label={t('genreProfileLeastLikedListAria', { name: ownerLabel })}
+                className="space-y-3"
+              >
                 {negative.map((genre) => {
                   const widthPercent = Math.max(
                     12,
                     Math.round((Math.abs(genre.affinity) / maxMagnitude) * 100),
                   );
-                  const albumWord = genre.albumCount === 1 ? 'disco' : 'discos';
 
                   return (
                     <li key={genre.genreId} className="space-y-1">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="truncate text-body text-papel/90">{genre.name}</span>
                         <span className="shrink-0 text-caption tabular-nums text-encarte">
-                          média {formatDecimal(genre.avgScore)} ({genre.albumCount} {albumWord})
+                          {t('genreProfileAvgAlbums', {
+                            avg: formatDecimal(genre.avgScore),
+                            count: genre.albumCount,
+                          })}
                         </span>
                       </div>
                       <div

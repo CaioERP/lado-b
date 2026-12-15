@@ -4,13 +4,17 @@ import { RetrospectiveView } from '@/components/retention/retrospective-view';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getPersonalRetrospective } from '@/lib/data/retention';
 import { parseRetroPeriod } from '@/lib/domain/retention';
+import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Retrospectiva',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('retrospective');
+  return {
+    title: t('metadataTitle'),
+  };
+}
 
 interface RetrospectivaPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

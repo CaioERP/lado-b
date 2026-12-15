@@ -144,13 +144,57 @@ export interface ScoreDistributionSummary {
 }
 
 /**
+ * Formats a score distribution bucket's range label (e.g. "0 a 0.5" / "0 to 0.5", "10").
+ */
+export function formatScoreDistributionBucketRange(
+  bucket: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  if (bucket === 10) {
+    return '10';
+  }
+  const t = getTranslator(locale, 'profile');
+  return t('scoreDistBucketRange', {
+    min: bucket,
+    max: formatScore(bucket + SCORE_STEP),
+  });
+}
+
+/**
+ * Builds the localized screen-reader summary text for a score distribution.
+ */
+export function formatScoreDistributionSummary(
+  buckets: readonly Pick<ScoreDistributionBucket, 'bucket' | 'count'>[],
+  totalCount: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const t = getTranslator(locale, 'profile');
+  const nonEmptyParts = buckets
+    .filter((item) => item.count > 0)
+    .map((item) =>
+      t('scoreDistSummaryPart', {
+        count: item.count,
+        range: formatScoreDistributionBucketRange(item.bucket, locale),
+      }),
+    );
+
+  if (nonEmptyParts.length === 0) {
+    return t('scoreDistSummaryEmpty');
+  }
+
+  return t('scoreDistSummary', {
+    count: totalCount,
+    parts: nonEmptyParts.join('; '),
+  });
+}
+
+/**
  * Groups 0.5-step review counts into 11 integer buckets (0..9 cover X..X.5; 10 covers 10).
  */
 export function buildScoreDistribution(
   rows: readonly ScoreCountInput[],
   locale: Locale = DEFAULT_LOCALE,
 ): ScoreDistributionSummary {
-  const t = getTranslator(locale, 'review');
   const counts = new Array<number>(11).fill(0);
 
   for (const row of rows) {
@@ -167,8 +211,7 @@ export function buildScoreDistribution(
 
   const buckets: ScoreDistributionBucket[] = counts.map((count, bucket) => {
     const label = String(bucket);
-    const rangeLabel =
-      bucket === 10 ? '10' : t('distRange', { min: bucket, max: formatScore(bucket + SCORE_STEP) });
+    const rangeLabel = formatScoreDistributionBucketRange(bucket, locale);
     const heightPercent = maxBucketCount > 0 ? Math.round((count / maxBucketCount) * 100) : 0;
     const sharePercent = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
 
@@ -182,14 +225,7 @@ export function buildScoreDistribution(
     };
   });
 
-  const nonEmptyParts = buckets
-    .filter((item) => item.count > 0)
-    .map((item) => t('distBucketPart', { range: item.rangeLabel, count: item.count }));
-
-  const summaryText =
-    nonEmptyParts.length > 0
-      ? t('distSummary', { count: totalCount, parts: nonEmptyParts.join('; ') })
-      : t('distEmpty');
+  const summaryText = formatScoreDistributionSummary(buckets, totalCount, locale);
 
   return {
     buckets,

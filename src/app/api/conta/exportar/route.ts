@@ -1,16 +1,18 @@
 import { NextResponse } from 'next/server';
 import { buildAccountExportPayload, buildExportFilename } from '@/lib/account/export';
+import { getTranslator } from '@/lib/i18n/messages';
+import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const supabase = await createClient();
+  const [locale, supabase] = await Promise.all([getLocale(), createClient()]);
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
   if (!supabase) {
-    return NextResponse.json(
-      { error: 'Serviço indisponível no momento. Tente novamente.' },
-      { status: 503 },
-    );
+    return NextResponse.json({ error: tCommon('serviceUnavailable') }, { status: 503 });
   }
 
   const {
@@ -19,7 +21,7 @@ export async function GET() {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+    return NextResponse.json({ error: tProfile('errExportUnauthenticated') }, { status: 401 });
   }
 
   // Strictly use the signed-in user's RLS-scoped Supabase client (never the admin client)
@@ -130,10 +132,7 @@ export async function GET() {
   ].filter(Boolean);
 
   if (queryErrors.length > 0) {
-    return NextResponse.json(
-      { error: 'Não foi possível exportar seus dados agora. Tente novamente.' },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: tProfile('errExportFailed') }, { status: 500 });
   }
 
   const now = new Date();

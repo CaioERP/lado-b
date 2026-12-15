@@ -1,4 +1,5 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
 const DISTRIBUTION_HEIGHTS = [
   'h-3',
@@ -14,9 +15,10 @@ const DISTRIBUTION_HEIGHTS = [
   'h-8',
 ];
 
-export default function UserProfileLoading() {
+export default async function UserProfileLoading() {
+  const t = await getTranslations('profile');
   return (
-    <SkeletonRegion label="Carregando perfil…" className="space-y-8">
+    <SkeletonRegion label={t('loadingProfile')} className="space-y-8">
       <div className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">

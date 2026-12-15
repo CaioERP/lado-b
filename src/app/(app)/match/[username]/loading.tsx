@@ -1,8 +1,10 @@
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
+import { getTranslations } from '@/lib/i18n/server';
 
-export default function MatchLoading() {
+export default async function MatchLoading() {
+  const t = await getTranslations('match');
   return (
-    <SkeletonRegion label="Carregando comparação de match…" className="space-y-8">
+    <SkeletonRegion label={t('loadingMatch')} className="space-y-8">
       <div className="space-y-4">
         <div className="flex min-h-11 items-center">
           <Skeleton className="h-4 w-32" />

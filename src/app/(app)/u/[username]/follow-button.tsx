@@ -4,6 +4,7 @@ import { useOptimistic, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { followUserAction, unfollowUserAction } from '@/lib/actions/profile';
+import { useTranslations } from '@/lib/i18n/client';
 
 interface FollowButtonProps {
   targetUserId: string;
@@ -18,6 +19,8 @@ export function FollowButton({
   targetDisplayName,
   initialFollowing,
 }: FollowButtonProps) {
+  const t = useTranslations('profile');
+  const tCommon = useTranslations('common');
   const [optimisticFollowing, setOptimisticFollowing] = useOptimistic(initialFollowing);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,11 +58,11 @@ export function FollowButton({
           disabled={isPending}
           aria-expanded={confirmOpen}
         >
-          Seguindo
+          {t('followingButton')}
         </Button>
       ) : (
         <Button variant="primary" onClick={handleFollow} loading={isPending}>
-          Seguir
+          {t('followButton')}
         </Button>
       )}
 
@@ -76,12 +79,12 @@ export function FollowButton({
             setConfirmOpen(false);
           }
         }}
-        title={`Deixar de seguir ${targetDisplayName}?`}
-        description="Você pode voltar a seguir este perfil quando quiser."
+        title={t('unfollowConfirmTitle', { name: targetDisplayName })}
+        description={t('unfollowConfirmDescription')}
       >
         <div className="flex flex-col gap-2.5 pt-2 sm:flex-row-reverse">
           <Button variant="danger" fullWidth onClick={handleConfirmUnfollow} loading={isPending}>
-            Deixar de seguir
+            {t('unfollowConfirmAction')}
           </Button>
           <Button
             variant="ghost"
@@ -89,7 +92,7 @@ export function FollowButton({
             onClick={() => setConfirmOpen(false)}
             disabled={isPending}
           >
-            Cancelar
+            {tCommon('cancel')}
           </Button>
         </div>
       </Sheet>
