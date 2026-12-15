@@ -171,18 +171,32 @@ export function GroupAlbumsList({
                   </div>
                 </Link>
 
-                <div className="flex shrink-0 items-center gap-3 pl-1 text-right">
-                  {album.viewerScore !== null ? (
-                    <div className="flex flex-col items-end">
-                      <Score value={album.viewerScore} size="sm" tone="mine" />
-                      <span className="text-[0.75rem] text-encarte">sua nota</span>
-                    </div>
-                  ) : null}
+                {/* While editing, the remove action takes the scores' place on the same row
+                    (same pattern as the Fila), instead of sitting alone on a row below. */}
+                {editing && canRemove ? (
+                  <div className="flex shrink-0 items-center self-center pl-1">
+                    <RemoveItemButton
+                      ariaLabel={`Remover ${album.title} do grupo`}
+                      onClick={() => {
+                        setError(null);
+                        setAlbumToRemove(album);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex shrink-0 items-center gap-3 pl-1 text-right">
+                    {album.viewerScore !== null ? (
+                      <div className="flex flex-col items-end">
+                        <Score value={album.viewerScore} size="sm" tone="mine" />
+                        <span className="text-[0.75rem] text-encarte">sua nota</span>
+                      </div>
+                    ) : null}
 
-                  {album.groupScore ? (
-                    <GroupScoreBadge groupScore={album.groupScore} variant="compact" />
-                  ) : null}
-                </div>
+                    {album.groupScore ? (
+                      <GroupScoreBadge groupScore={album.groupScore} variant="compact" />
+                    ) : null}
+                  </div>
+                )}
               </div>
 
               {album.note ? (
@@ -192,18 +206,6 @@ export function GroupAlbumsList({
                   ) : null}
                   {album.note}
                 </p>
-              ) : null}
-
-              {editing && canRemove ? (
-                <div className="flex justify-end pt-1">
-                  <RemoveItemButton
-                    ariaLabel={`Remover ${album.title} do grupo`}
-                    onClick={() => {
-                      setError(null);
-                      setAlbumToRemove(album);
-                    }}
-                  />
-                </div>
               ) : null}
             </li>
           );

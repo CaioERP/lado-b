@@ -149,3 +149,22 @@ export function suggestUsernameFromDisplayName(displayName: string): string {
 
   return cleaned;
 }
+
+/**
+ * True when the display name is still the default the signup trigger derives from the e-mail
+ * (its local part, cut to 50 chars), or empty/the generic fallback. Onboarding swaps that default
+ * for the chosen @username so the app never shows something that looks like the person's e-mail.
+ * Keep in sync with `handle_new_user` and migration `20261226100000_display_name_from_username`.
+ */
+export function isEmailDerivedDisplayName(
+  displayName: string | null | undefined,
+  email: string | null | undefined,
+): boolean {
+  const name = displayName?.trim() ?? '';
+  if (name === '' || name === 'Usuário') {
+    return true;
+  }
+
+  const localPart = email?.split('@')[0]?.trim().slice(0, 50) ?? '';
+  return localPart !== '' && name === localPart;
+}
