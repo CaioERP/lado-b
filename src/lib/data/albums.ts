@@ -4,10 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import type { ReviewQuickTag } from '@/lib/domain/review';
-import {
-  summarizeAlbumTrackRatings,
-  type TrackRatingSummary,
-} from '@/lib/domain/track-rating';
+import { summarizeAlbumTrackRatings, type TrackRatingSummary } from '@/lib/domain/track-rating';
+import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
 export type AlbumRow = Tables<'albums'>;
@@ -80,7 +78,9 @@ export async function getViewerMatchesByDeezerIds(
   viewerId: string,
   deezerIds: readonly number[],
 ): Promise<Map<number, ViewerSearchMatch>> {
-  const uniqueIds = Array.from(new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  const uniqueIds = Array.from(
+    new Set(deezerIds.filter((id) => Number.isSafeInteger(id) && id > 0)),
+  );
   if (uniqueIds.length === 0) {
     return new Map();
   }
@@ -106,6 +106,44 @@ export async function getViewerMatchesByDeezerIds(
   }
 
   return matches;
+}
+
+/**
+ * Best-effort backfill of `public.albums.deezer_artist_id` using the catalog admin client.
+ * Only updates rows where `deezer_artist_id` is currently null.
+ */
+export async function backfillAlbumDeezerArtistIds(
+  updates: ReadonlyArray<{ albumId: string; deezerArtistId: number }>,
+): Promise<void> {
+  if (updates.length === 0) {
+    return;
+  }
+
+  const admin = createCatalogAdminClient();
+  if (!admin) {
+    return;
+  }
+
+  const uniqueByAlbumId = new Map<string, number>();
+  for (const item of updates) {
+    if (Number.isSafeInteger(item.deezerArtistId) && item.deezerArtistId > 0) {
+      uniqueByAlbumId.set(item.albumId, item.deezerArtistId);
+    }
+  }
+
+  if (uniqueByAlbumId.size === 0) {
+    return;
+  }
+
+  await Promise.allSettled(
+    Array.from(uniqueByAlbumId.entries()).map(([albumId, deezerArtistId]) =>
+      admin
+        .from('albums')
+        .update({ deezer_artist_id: deezerArtistId })
+        .eq('id', albumId)
+        .is('deezer_artist_id', null),
+    ),
+  );
 }
 
 /**
@@ -163,10 +201,7 @@ export async function getAlbumPageData(
       .eq('album_id', albumId)
       .order('disc_number', { ascending: true })
       .order('position', { ascending: true }),
-    supabase
-      .from('track_ratings')
-      .select('track_id, user_id, score')
-      .eq('album_id', albumId),
+    supabase.from('track_ratings').select('track_id, user_id, score').eq('album_id', albumId),
     supabase
       .from('album_genres')
       .select('weight, genre:genres!album_genres_genre_id_fkey(id, slug, name, source)')

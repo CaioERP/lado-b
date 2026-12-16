@@ -7,6 +7,7 @@ import {
   extractDeezerError,
   mapDeezerAlbumBundle,
   mapDeezerAlbumSummary,
+  mapDeezerArtist,
   mapDeezerArtistAlbums,
   mapDeezerGenres,
   mapDeezerRelatedArtists,
@@ -171,5 +172,49 @@ describe('Deezer response mappers (saved JSON fixtures)', () => {
       coverUrl: 'https://cdn-images.dzcdn.net/images/cover/clube/1000x1000.jpg',
       year: 1972,
     });
+  });
+
+  it('maps artist profile payload with picture priority, https upgrade, and invalid guards', () => {
+    expect(
+      mapDeezerArtist({
+        id: 15917,
+        name: '  Milton Nascimento  ',
+        picture_xl: 'http://cdn-images.dzcdn.net/images/artist/15917/1000x1000.jpg',
+        picture_big: 'https://cdn-images.dzcdn.net/images/artist/15917/500x500.jpg',
+      }),
+    ).toEqual({
+      id: 15917,
+      name: 'Milton Nascimento',
+      pictureUrl: 'https://cdn-images.dzcdn.net/images/artist/15917/1000x1000.jpg',
+    });
+
+    expect(
+      mapDeezerArtist({
+        id: '3374',
+        name: 'Caetano Veloso',
+        picture_xl: '',
+        picture_big: 'https://cdn-images.dzcdn.net/images/artist/3374/500x500.jpg',
+      }),
+    ).toEqual({
+      id: 3374,
+      name: 'Caetano Veloso',
+      pictureUrl: 'https://cdn-images.dzcdn.net/images/artist/3374/500x500.jpg',
+    });
+
+    expect(
+      mapDeezerArtist({
+        id: 42,
+        name: 'Sem Foto',
+      }),
+    ).toEqual({
+      id: 42,
+      name: 'Sem Foto',
+      pictureUrl: null,
+    });
+
+    expect(mapDeezerArtist({ id: 0, name: 'Zero' })).toBeNull();
+    expect(mapDeezerArtist({ id: -5, name: 'Negative' })).toBeNull();
+    expect(mapDeezerArtist({ id: 42, name: '   ' })).toBeNull();
+    expect(mapDeezerArtist(null)).toBeNull();
   });
 });

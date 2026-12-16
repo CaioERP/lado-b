@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { DotPlot } from '@/components/match/dot-plot';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
@@ -8,7 +9,13 @@ import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
-import { getAlbumPageData, getAlbumRow, isUuid } from '@/lib/data/albums';
+import { fetchDeezerAlbumSummary } from '@/lib/catalog/deezer';
+import {
+  backfillAlbumDeezerArtistIds,
+  getAlbumPageData,
+  getAlbumRow,
+  isUuid,
+} from '@/lib/data/albums';
 import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { buildAlbumGroupComparisonFromReviews } from '@/lib/data/match';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
@@ -137,15 +144,50 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
       )
     : null;
 
-  const groupSocialByReviewId =
+  const [groupSocialByReviewId, artistDeezerId] = await Promise.all([
     selectedGroup && groupComparison && groupComparison.ratings.length > 0
-      ? await getGroupReviewsSocial(
+      ? getGroupReviewsSocial(
           session.supabase,
           selectedGroup.id,
           groupComparison.ratings.map((item) => item.reviewId),
           session.user.id,
         )
-      : {};
+      : Promise.resolve<Awaited<ReturnType<typeof getGroupReviewsSocial>>>({}),
+    (async (): Promise<number | null> => {
+      if (album.deezer_artist_id !== null) {
+        return album.deezer_artist_id;
+      }
+      if (album.deezer_id <= 0) {
+        return null;
+      }
+      try {
+        const summaryRes = await fetchDeezerAlbumSummary(album.deezer_id);
+        if (!summaryRes.ok || !summaryRes.data.artistDeezerId) {
+          return null;
+        }
+        const resolvedArtistId = summaryRes.data.artistDeezerId;
+        const backfillPromise = backfillAlbumDeezerArtistIds([
+          { albumId: album.id, deezerArtistId: resolvedArtistId },
+        ]).catch(() => undefined);
+        try {
+          after(() => backfillPromise);
+        } catch {
+          void backfillPromise;
+        }
+        // Best-effort brief settle so an immediate click into /artista/{id} sees the backfilled row,
+        // without ever blocking or failing the album page.
+        await Promise.race([
+          backfillPromise,
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 400);
+          }),
+        ]);
+        return resolvedArtistId;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
   const canModerateSelectedGroup = selectedGroup ? canManageGroup(selectedGroup.viewerRole) : false;
 
   const groupMemberIdsInComparison = new Set(
@@ -248,7 +290,18 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
               <h1 className="display-condensed text-title text-papel sm:text-headline">
                 {album.title}
               </h1>
-              <p className="text-body text-papel/90 sm:text-sub">{album.artist}</p>
+              <p className="text-body text-papel/90 sm:text-sub">
+                {artistDeezerId ? (
+                  <Link
+                    href={`/artista/${artistDeezerId}`}
+                    className="inline-block py-0.5 underline-offset-4 transition-colors hover:text-agulha hover:underline"
+                  >
+                    {album.artist}
+                  </Link>
+                ) : (
+                  album.artist
+                )}
+              </p>
               <p className="pt-0.5 text-caption tabular-nums text-encarte">
                 {displayYear ? `${displayYear}, ${trackCountLabel}` : trackCountLabel}
               </p>

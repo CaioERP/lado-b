@@ -2,6 +2,7 @@ import {
   extractDeezerError as rawExtractDeezerError,
   mapDeezerAlbumBundle as rawMapDeezerAlbumBundle,
   mapDeezerAlbumSummary as rawMapDeezerAlbumSummary,
+  mapDeezerArtist as rawMapDeezerArtist,
   mapDeezerArtistAlbums as rawMapDeezerArtistAlbums,
   mapDeezerGenres as rawMapDeezerGenres,
   mapDeezerRelatedArtists as rawMapDeezerRelatedArtists,
@@ -51,6 +52,12 @@ export interface DeezerAlbumBundle {
   deezerUrl: string;
   tracks: DeezerTrackItem[];
   genres: DeezerBroadGenreItem[];
+}
+
+export interface DeezerArtist {
+  id: number;
+  name: string;
+  pictureUrl: string | null;
 }
 
 export interface DeezerRelatedArtist {
@@ -112,6 +119,10 @@ export function mapDeezerAlbumBundle(
   tracksPayload: unknown,
 ): DeezerAlbumBundle | null {
   return rawMapDeezerAlbumBundle(albumPayload, tracksPayload) as DeezerAlbumBundle | null;
+}
+
+export function mapDeezerArtist(payload: unknown): DeezerArtist | null {
+  return rawMapDeezerArtist(payload);
 }
 
 export function mapDeezerRelatedArtists(payload: unknown): DeezerRelatedArtist[] {

@@ -120,6 +120,7 @@ const album = {
   catalogInvalidArtistId: 'Identificador de artista inválido.',
   catalogUnavailable: 'Catálogo indisponível no momento. Tente novamente em instantes.',
   catalogAlbumNotFound: 'Álbum não encontrado no Deezer.',
+  catalogArtistNotFound: 'Artista não encontrado no Deezer.',
   catalogRateLimited:
     'O catálogo do Deezer recebeu muitas buscas agora. Tente de novo em alguns segundos.',
   catalogBusy: 'O catálogo do Deezer está temporariamente ocupado. Tente de novo em instantes.',
