@@ -23,6 +23,8 @@ import {
   ONBOARDING_TARGET_REVIEWS,
   formatReviewTag,
 } from '@/lib/domain/review';
+import { formatScore } from '@/lib/domain/score';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -290,6 +292,116 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <>
             <List aria-label={t('feedListAria', { tab: activeTabLabel })}>
               {feedEntries.map((entry) => {
+                if (entry.kind === 'tracks') {
+                  const item = entry.item;
+                  const topTrackTitle = formatTrackDisplayTitle(item.topTrack.title);
+                  const topTrackScore = formatScore(item.topTrack.score);
+                  return (
+                    <li key={entry.key} data-testid="feed-tracks-item" className="space-y-2.5 py-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <Link
+                            href={`/u/${item.author.username}`}
+                            className="-ml-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-pill"
+                            aria-label={t('profileAria', { name: item.author.displayName })}
+                          >
+                            <Avatar
+                              name={item.author.displayName}
+                              src={item.author.avatarUrl}
+                              color={item.author.avatarColor}
+                              size="sm"
+                              decorative
+                            />
+                          </Link>
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            {item.trackCount === 1 ? (
+                              <p className="text-body text-papel">
+                                <Link
+                                  href={`/u/${item.author.username}`}
+                                  className="font-semibold hover:text-agulha"
+                                >
+                                  {item.author.displayName}
+                                </Link>{' '}
+                                <span className="text-encarte">
+                                  {t('tracksSingleVerb', {
+                                    score: topTrackScore,
+                                    track: topTrackTitle,
+                                  })}
+                                </span>{' '}
+                                <Link
+                                  href={`/album/${item.album.id}`}
+                                  className="font-semibold hover:text-agulha"
+                                >
+                                  {item.album.title}
+                                </Link>
+                              </p>
+                            ) : (
+                              <p className="text-body text-papel">
+                                <Link
+                                  href={`/u/${item.author.username}`}
+                                  className="font-semibold hover:text-agulha"
+                                >
+                                  {item.author.displayName}
+                                </Link>{' '}
+                                <span className="text-encarte">
+                                  {t('tracksManyVerb', { count: item.trackCount })}
+                                </span>{' '}
+                                <Link
+                                  href={`/album/${item.album.id}`}
+                                  className="font-semibold hover:text-agulha"
+                                >
+                                  {item.album.title}
+                                </Link>{' '}
+                                <span className="text-encarte">
+                                  {t('tracksManyHighlight', {
+                                    track: topTrackTitle,
+                                    score: topTrackScore,
+                                  })}
+                                </span>
+                              </p>
+                            )}
+
+                            <div className="flex items-center gap-2.5">
+                              <Link href={`/album/${item.album.id}`} className="shrink-0">
+                                <Cover
+                                  src={item.album.coverUrl}
+                                  alt={t('coverAlt', { title: item.album.title })}
+                                  size="sm"
+                                  seed={`${item.album.artist}-${item.album.title}`}
+                                />
+                              </Link>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-caption text-encarte">
+                                  {item.album.artist}
+                                </p>
+                                <p className="text-caption tabular-nums text-encarte/80">
+                                  {formatReviewDatePtBr(item.createdAt, now, locale)}
+                                </p>
+                                {item.group ? (
+                                  <Link
+                                    href={`/grupos/${item.group.id}`}
+                                    className="mt-0.5 inline-flex min-h-7 items-center py-0.5 text-caption font-semibold text-contraponto hover:text-contraponto/80"
+                                  >
+                                    {item.group.name}
+                                  </Link>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <Score
+                          value={item.topTrack.score}
+                          size="md"
+                          tone="other"
+                          className="shrink-0"
+                        />
+                      </div>
+                    </li>
+                  );
+                }
+
                 if (entry.kind === 'single') {
                   const item = entry.item;
                   const isOwn = item.author.id === identity.user.id;

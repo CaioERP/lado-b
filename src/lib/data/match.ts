@@ -115,31 +115,55 @@ export interface AlbumGroupComparisonData {
   memberCount: number;
 }
 
-export interface HomeFeedItem {
+export interface HomeFeedAuthor {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+}
+
+export interface HomeFeedAlbum {
+  id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  coverUrl: string | null;
+}
+
+export interface HomeFeedGroup {
+  id: string;
+  name: string;
+}
+
+export interface HomeFeedReviewItem {
+  kind: 'review';
+  id: string;
   reviewId: string;
   score: number;
   body: string | null;
   tags: ReviewQuickTag[];
   createdAt: string;
-  author: {
-    id: string;
-    username: string;
-    displayName: string;
-    avatarUrl: string | null;
-    avatarColor: string;
-  };
-  album: {
-    id: string;
-    title: string;
-    artist: string;
-    year: number | null;
-    coverUrl: string | null;
-  };
-  group: {
-    id: string;
-    name: string;
-  } | null;
+  author: HomeFeedAuthor;
+  album: HomeFeedAlbum;
+  group: HomeFeedGroup | null;
 }
+
+export interface HomeFeedTracksItem {
+  kind: 'tracks';
+  id: string;
+  createdAt: string;
+  author: HomeFeedAuthor;
+  album: HomeFeedAlbum;
+  group: HomeFeedGroup | null;
+  trackCount: number;
+  topTrack: {
+    title: string;
+    score: number;
+  };
+}
+
+export type HomeFeedItem = HomeFeedReviewItem | HomeFeedTracksItem;
 
 export interface TabbedHomeFeedData {
   viewerReviewCount: number;
@@ -186,7 +210,15 @@ function parseMatchAlbumsJson(raw: Json | null | undefined): MatchAlbumItem[] {
     const d = parseNumber(entry.d);
     const absDiff = parseNumber(entry.abs_diff);
 
-    if (!albumId || !title || !artist || scoreU === null || scoreV === null || d === null || absDiff === null) {
+    if (
+      !albumId ||
+      !title ||
+      !artist ||
+      scoreU === null ||
+      scoreV === null ||
+      d === null ||
+      absDiff === null
+    ) {
       continue;
     }
 
@@ -486,7 +518,8 @@ export function buildAlbumGroupComparisonFromReviews(
 
   const sum = ratings.reduce((acc, item) => acc + item.score, 0);
   const mean = sum / ratings.length;
-  const variance = ratings.reduce((acc, item) => acc + (item.score - mean) ** 2, 0) / ratings.length;
+  const variance =
+    ratings.reduce((acc, item) => acc + (item.score - mean) ** 2, 0) / ratings.length;
   const stdDev = Math.sqrt(variance);
 
   return {
@@ -585,34 +618,70 @@ export async function getTabbedHomeFeed(
   const hasMore = rows.length > boundedLimit;
   const slice = hasMore ? rows.slice(0, boundedLimit) : rows;
 
-  const items: HomeFeedItem[] = slice.map((row) => ({
-    reviewId: row.review_id,
-    score: Number(row.score),
-    body: row.body,
-    tags: (row.tags ?? []) as ReviewQuickTag[],
-    createdAt: row.created_at,
-    author: {
+  const items: HomeFeedItem[] = [];
+  for (const row of slice) {
+    const author: HomeFeedAuthor = {
       id: row.author_id,
       username: row.author_username,
       displayName: row.author_display_name,
       avatarUrl: row.author_avatar_url,
       avatarColor: row.author_avatar_color,
-    },
-    album: {
+    };
+    const album: HomeFeedAlbum = {
       id: row.album_id,
       title: row.album_title,
       artist: row.album_artist,
       year: row.album_year,
       coverUrl: row.album_cover_url,
-    },
-    group:
+    };
+    const group: HomeFeedGroup | null =
       row.group_id && row.group_name
         ? {
             id: row.group_id,
             name: row.group_name,
           }
-        : null,
-  }));
+        : null;
+
+    if (row.kind === 'tracks') {
+      if (
+        typeof row.track_count !== 'number' ||
+        row.track_count <= 0 ||
+        !row.top_track_title ||
+        row.top_track_score === null ||
+        row.top_track_score === undefined
+      ) {
+        continue;
+      }
+
+      items.push({
+        kind: 'tracks',
+        id: row.review_id,
+        createdAt: row.created_at,
+        author,
+        album,
+        group,
+        trackCount: row.track_count,
+        topTrack: {
+          title: row.top_track_title,
+          score: Number(row.top_track_score),
+        },
+      });
+      continue;
+    }
+
+    items.push({
+      kind: 'review',
+      id: row.review_id,
+      reviewId: row.review_id,
+      score: Number(row.score),
+      body: row.body,
+      tags: (row.tags ?? []) as ReviewQuickTag[],
+      createdAt: row.created_at,
+      author,
+      album,
+      group,
+    });
+  }
 
   const last = slice[slice.length - 1];
   const nextCursor =

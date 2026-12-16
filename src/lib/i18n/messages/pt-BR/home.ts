@@ -30,6 +30,9 @@ const home = {
   feedListAria: 'Avaliações — {tab}',
   profileAria: 'Perfil de {name}',
   ratedVerb: 'avaliou',
+  tracksSingleVerb: 'deu {score} para “{track}” ·',
+  tracksManyVerb: 'deu nota a {count} faixas de',
+  tracksManyHighlight: '· “{track}” {score}',
   coverAlt: 'Capa de {title}',
   reviewTagsAria: 'Tags da avaliação',
   groupedScoresCount: {

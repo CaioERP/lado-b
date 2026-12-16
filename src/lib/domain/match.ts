@@ -292,7 +292,8 @@ export function decodeFeedCursor(raw: string | string[] | undefined): FeedCursor
   return { createdAt: new Date(parsedDate).toISOString(), id };
 }
 
-export interface GroupableHomeFeedItem {
+export interface GroupableHomeFeedReviewItem {
+  kind?: 'review';
   reviewId: string;
   score: number;
   createdAt: string;
@@ -300,18 +301,38 @@ export interface GroupableHomeFeedItem {
   group: { id: string } | null;
 }
 
-export type HomeFeedEntry<T extends GroupableHomeFeedItem> =
+export interface GroupableHomeFeedTracksItem {
+  kind: 'tracks';
+  id: string;
+  createdAt: string;
+  album: { id: string };
+  group: { id: string } | null;
+  trackCount: number;
+  topTrack: { title: string; score: number };
+}
+
+export type GroupableHomeFeedItem = GroupableHomeFeedReviewItem | GroupableHomeFeedTracksItem;
+
+export type HomeFeedEntry<
+  TReview extends GroupableHomeFeedReviewItem,
+  TTracks extends GroupableHomeFeedTracksItem = never,
+> =
   | {
       kind: 'single';
       key: string;
-      item: T;
+      item: TReview;
     }
   | {
       kind: 'group';
       key: string;
       dayKey: string;
       latestCreatedAt: string;
-      items: T[];
+      items: TReview[];
+    }
+  | {
+      kind: 'tracks';
+      key: string;
+      item: TTracks;
     };
 
 function getHomeFeedDayKey(iso: string): string {
@@ -324,44 +345,68 @@ function getHomeFeedDayKey(iso: string): string {
 }
 
 /**
- * Groups home feed items sharing the same album + group + calendar day (America/Sao_Paulo),
+ * Groups home feed review items sharing the same album + group + calendar day (America/Sao_Paulo),
  * preserving first-seen chronological order and keeping singletons ungrouped.
+ * Track-rating items (`kind === 'tracks'`) pass through unmerged and in their exact order.
  * Operates strictly on already RLS-filtered feed items so nothing hidden is ever exposed.
  */
 export function groupHomeFeedItems<T extends GroupableHomeFeedItem>(
   items: readonly T[],
-): HomeFeedEntry<T>[] {
-  const buckets = new Map<string, { dayKey: string; items: T[] }>();
-  const order: string[] = [];
+): HomeFeedEntry<
+  Extract<T, GroupableHomeFeedReviewItem>,
+  Extract<T, GroupableHomeFeedTracksItem>
+>[] {
+  type TReview = Extract<T, GroupableHomeFeedReviewItem>;
+  type TTracks = Extract<T, GroupableHomeFeedTracksItem>;
+
+  const buckets = new Map<string, { dayKey: string; items: TReview[] }>();
+  const order: Array<
+    { type: 'review-bucket'; bucketKey: string } | { type: 'tracks'; item: TTracks }
+  > = [];
 
   for (const item of items) {
-    const dayKey = getHomeFeedDayKey(item.createdAt);
-    const groupKey = item.group?.id ?? 'solo';
-    const bucketKey = `${item.album.id}|${groupKey}|${dayKey}`;
+    if (item.kind === 'tracks') {
+      order.push({ type: 'tracks', item: item as TTracks });
+      continue;
+    }
+
+    const reviewItem = item as TReview;
+    const dayKey = getHomeFeedDayKey(reviewItem.createdAt);
+    const groupKey = reviewItem.group?.id ?? 'solo';
+    const bucketKey = `${reviewItem.album.id}|${groupKey}|${dayKey}`;
 
     const existing = buckets.get(bucketKey);
     if (existing) {
-      existing.items.push(item);
+      existing.items.push(reviewItem);
     } else {
-      buckets.set(bucketKey, { dayKey, items: [item] });
-      order.push(bucketKey);
+      buckets.set(bucketKey, { dayKey, items: [reviewItem] });
+      order.push({ type: 'review-bucket', bucketKey });
     }
   }
 
-  const entries: HomeFeedEntry<T>[] = [];
-  for (const key of order) {
-    const bucket = buckets.get(key)!;
+  const entries: HomeFeedEntry<TReview, TTracks>[] = [];
+  for (const slot of order) {
+    if (slot.type === 'tracks') {
+      entries.push({
+        kind: 'tracks',
+        key: `tracks|${slot.item.id}`,
+        item: slot.item,
+      });
+      continue;
+    }
+
+    const bucket = buckets.get(slot.bucketKey)!;
     if (bucket.items.length === 1) {
       const only = bucket.items[0]!;
       entries.push({
         kind: 'single',
-        key: `${key}|${only.reviewId}`,
+        key: `${slot.bucketKey}|${only.reviewId}`,
         item: only,
       });
     } else {
       entries.push({
         kind: 'group',
-        key,
+        key: slot.bucketKey,
         dayKey: bucket.dayKey,
         latestCreatedAt: bucket.items[0]!.createdAt,
         items: bucket.items,

@@ -31,6 +31,9 @@ const home = {
   feedListAria: 'Reviews — {tab}',
   profileAria: '{name}’s profile',
   ratedVerb: 'rated',
+  tracksSingleVerb: 'gave {score} to “{track}” ·',
+  tracksManyVerb: 'rated {count} tracks on',
+  tracksManyHighlight: '· “{track}” {score}',
   coverAlt: 'Cover of {title}',
   reviewTagsAria: 'Review tags',
   groupedScoresCount: {

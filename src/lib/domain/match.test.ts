@@ -247,4 +247,61 @@ describe('match domain helpers', () => {
       expect(entries[2].items.map((i) => i.reviewId)).toEqual(['r4', 'r5']);
     }
   });
+
+  it('groupHomeFeedItems leaves tracks items unmerged and in order alongside grouped reviews', () => {
+    const items = [
+      {
+        kind: 'review' as const,
+        reviewId: 'r1',
+        score: 9.0,
+        createdAt: '2026-12-15T18:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+      {
+        kind: 'tracks' as const,
+        id: 'trk-grp-1',
+        createdAt: '2026-12-15T17:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+        trackCount: 3,
+        topTrack: { title: 'Tudo Que Você Podia Ser', score: 9.5 },
+      },
+      {
+        kind: 'review' as const,
+        reviewId: 'r2',
+        score: 8.5,
+        createdAt: '2026-12-15T16:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+      },
+      {
+        kind: 'tracks' as const,
+        id: 'trk-grp-2',
+        createdAt: '2026-12-15T15:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+        trackCount: 1,
+        topTrack: { title: 'Cais', score: 9.0 },
+      },
+    ];
+
+    const entries = groupHomeFeedItems(items);
+    expect(entries).toHaveLength(3);
+
+    expect(entries[0]?.kind).toBe('group');
+    if (entries[0]?.kind === 'group') {
+      expect(entries[0].items.map((i) => i.reviewId)).toEqual(['r1', 'r2']);
+    }
+
+    expect(entries[1]?.kind).toBe('tracks');
+    if (entries[1]?.kind === 'tracks') {
+      expect(entries[1].item.id).toBe('trk-grp-1');
+    }
+
+    expect(entries[2]?.kind).toBe('tracks');
+    if (entries[2]?.kind === 'tracks') {
+      expect(entries[2].item.id).toBe('trk-grp-2');
+    }
+  });
 });
