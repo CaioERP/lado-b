@@ -29,6 +29,11 @@ const artist = {
   viewerTopAlbumLabel: 'top album:',
   discographyHeading: 'Discography',
   discographyListAria: 'Discography of {artist}',
+  discographyMoreListAria: 'Rest of {artist}’s discography',
+  discographyShowMore: {
+    one: 'Show 1 more album',
+    other: 'Show {count} more albums',
+  },
   discographyUnavailable: 'Couldn’t load the rest of the discography from Deezer right now.',
   discographyAllShown: 'All available albums are already listed above.',
   discographyEmpty: 'No albums found in the catalog.',

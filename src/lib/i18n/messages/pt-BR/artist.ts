@@ -28,6 +28,11 @@ const artist = {
   viewerTopAlbumLabel: 'seu favorito:',
   discographyHeading: 'Discografia',
   discographyListAria: 'Discografia de {artist}',
+  discographyMoreListAria: 'Restante da discografia de {artist}',
+  discographyShowMore: {
+    one: 'Ver mais 1 disco',
+    other: 'Ver mais {count} discos',
+  },
   discographyUnavailable: 'Não foi possível carregar o restante da discografia do Deezer agora.',
   discographyAllShown: 'Todos os discos encontrados já estão listados acima.',
   discographyEmpty: 'Nenhum disco encontrado no catálogo.',

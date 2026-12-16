@@ -15,6 +15,8 @@ import { getSessionIdentity } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
+const DISCOGRAPHY_INITIAL_COUNT = 12;
+
 interface ArtistPageProps {
   params: Promise<{ id: string }>;
 }
@@ -68,6 +70,25 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
   const t = getTranslator(locale, 'artist');
   const { artist, ladoBAlbums, viewerStats, discography, deezerAlbumsFailed } = pageData;
   const artistName = artist.name ?? t('metadataFallback');
+
+  function renderDiscographyRow(album: (typeof discography)[number]) {
+    const href = album.localAlbumId
+      ? `/album/${album.localAlbumId}`
+      : `/album/deezer/${album.deezerId}`;
+
+    return (
+      <ListRow
+        key={album.deezerId}
+        href={href}
+        leading={
+          <Cover src={album.coverUrl} alt="" size="sm" seed={`${artistName}-${album.title}`} />
+        }
+      >
+        <p className="truncate text-body font-semibold text-papel">{album.title}</p>
+        {album.year ? <p className="text-caption tabular-nums text-encarte">{album.year}</p> : null}
+      </ListRow>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -208,33 +229,26 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
             {ladoBAlbums.length > 0 ? t('discographyAllShown') : t('discographyEmpty')}
           </p>
         ) : (
-          <List aria-label={t('discographyListAria', { artist: artistName })}>
-            {discography.map((album) => {
-              const href = album.localAlbumId
-                ? `/album/${album.localAlbumId}`
-                : `/album/deezer/${album.deezerId}`;
+          <>
+            <List aria-label={t('discographyListAria', { artist: artistName })}>
+              {discography.slice(0, DISCOGRAPHY_INITIAL_COUNT).map(renderDiscographyRow)}
+            </List>
 
-              return (
-                <ListRow
-                  key={album.deezerId}
-                  href={href}
-                  leading={
-                    <Cover
-                      src={album.coverUrl}
-                      alt=""
-                      size="sm"
-                      seed={`${artistName}-${album.title}`}
-                    />
-                  }
-                >
-                  <p className="truncate text-body font-semibold text-papel">{album.title}</p>
-                  {album.year ? (
-                    <p className="text-caption tabular-nums text-encarte">{album.year}</p>
-                  ) : null}
-                </ListRow>
-              );
-            })}
-          </List>
+            {/* Long discographies (often 50+ releases) stay one tap away instead of a huge scroll. */}
+            {discography.length > DISCOGRAPHY_INITIAL_COUNT ? (
+              <details className="group">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha group-open:hidden [&::-webkit-details-marker]:hidden">
+                  {t('discographyShowMore', {
+                    count: discography.length - DISCOGRAPHY_INITIAL_COUNT,
+                  })}
+                  <span aria-hidden="true">▾</span>
+                </summary>
+                <List aria-label={t('discographyMoreListAria', { artist: artistName })}>
+                  {discography.slice(DISCOGRAPHY_INITIAL_COUNT).map(renderDiscographyRow)}
+                </List>
+              </details>
+            ) : null}
+          </>
         )}
       </section>
     </div>
