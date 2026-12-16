@@ -3,10 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import type { ReviewQuickTag } from '@/lib/domain/review';
-import {
-  buildScoreDistribution,
-  type ScoreDistributionSummary,
-} from '@/lib/domain/score';
+import { buildScoreDistribution, type ScoreDistributionSummary } from '@/lib/domain/score';
 import type { Database } from '@/lib/supabase/database.types';
 
 export interface ProfileReviewStatsData {
@@ -22,6 +19,7 @@ export interface ProfileTopAlbumItem {
   artist: string;
   year: number | null;
   coverUrl: string | null;
+  score?: number | null;
 }
 
 export interface ProfileReviewListItem {
@@ -97,10 +95,7 @@ export async function getProfileReviewStats(
       .select('review_count, average_score')
       .eq('user_id', userId)
       .maybeSingle(),
-    supabase
-      .from('profile_score_distribution')
-      .select('score, review_count')
-      .eq('user_id', userId),
+    supabase.from('profile_score_distribution').select('score, review_count').eq('user_id', userId),
   ]);
 
   const distribution = buildScoreDistribution(
@@ -132,8 +127,25 @@ export async function getProfileTopAlbums(
     .eq('user_id', userId)
     .order('position', { ascending: true });
 
-  if (error || !data) {
+  if (error || !data || data.length === 0) {
     return [];
+  }
+
+  const albumIds = data.map((row) => row.album?.id).filter((id): id is string => Boolean(id));
+
+  // Fetch the owner's visible scores for pinned albums through the reader's RLS-scoped client
+  // so blind-round albums never leak their score.
+  const scoreByAlbumId = new Map<string, number>();
+  if (albumIds.length > 0) {
+    const { data: reviewRows } = await supabase
+      .from('reviews')
+      .select('album_id, score')
+      .eq('user_id', userId)
+      .in('album_id', albumIds);
+
+    for (const rev of reviewRows ?? []) {
+      scoreByAlbumId.set(rev.album_id, Number(rev.score));
+    }
   }
 
   const items: ProfileTopAlbumItem[] = [];
@@ -142,6 +154,7 @@ export async function getProfileTopAlbums(
       continue;
     }
 
+    const visibleScore = scoreByAlbumId.get(row.album.id);
     items.push({
       position: row.position,
       albumId: row.album.id,
@@ -149,6 +162,7 @@ export async function getProfileTopAlbums(
       artist: row.album.artist,
       year: resolveAlbumYear(row.album),
       coverUrl: row.album.cover_url,
+      score: visibleScore !== undefined ? visibleScore : null,
     });
   }
 
@@ -229,7 +243,7 @@ export async function getViewerListenQueue(
     }
 
     const viewerReview = Array.isArray(row.album.reviews)
-      ? row.album.reviews.find((rev) => rev.user_id === viewerId) ?? null
+      ? (row.album.reviews.find((rev) => rev.user_id === viewerId) ?? null)
       : null;
 
     items.push({
@@ -296,8 +310,7 @@ export async function getHomeFeedData(
   ]);
 
   const followingActivity = mapActivityRows(activityRes.data ?? []);
-  const ownRecentReviews =
-    followingActivity.length === 0 ? mapActivityRows(ownRes.data ?? []) : [];
+  const ownRecentReviews = followingActivity.length === 0 ? mapActivityRows(ownRes.data ?? []) : [];
 
   return {
     viewerReviewCount,

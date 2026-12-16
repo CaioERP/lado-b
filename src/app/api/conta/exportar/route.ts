@@ -42,7 +42,9 @@ export async function GET() {
   ] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, username, display_name, bio, avatar_url, avatar_color, created_at, updated_at')
+      .select(
+        'id, username, display_name, bio, avatar_url, avatar_color, top_albums_size, created_at, updated_at',
+      )
       .eq('id', user.id)
       .maybeSingle(),
     supabase

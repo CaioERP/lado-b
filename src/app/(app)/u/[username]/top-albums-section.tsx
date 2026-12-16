@@ -1,19 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useOptimistic, useState, useTransition } from 'react';
 import { Cover } from '@/components/ui/cover';
 import { EditListToggleButton, RemoveItemButton } from '@/components/ui/list-edit-controls';
 import { Score } from '@/components/ui/score';
-import { unpinTopAlbumAction } from '@/lib/actions/top-albums';
+import { setTopAlbumsSizeAction, unpinTopAlbumAction } from '@/lib/actions/top-albums';
 import { buildLoginHref } from '@/lib/auth/public-routes';
-import { TOP_ALBUMS_MAX } from '@/lib/domain/review';
-import type { ProfileTopAlbumDisplayItem, TopAlbumsMode } from '@/lib/domain/top-albums';
+import {
+  TOP_ALBUMS_SIZES,
+  type ProfileTopAlbumDisplayItem,
+  type TopAlbumsMode,
+  type TopAlbumsSize,
+} from '@/lib/domain/top-albums';
 import { useTranslations } from '@/lib/i18n/client';
 
 interface TopAlbumsSectionProps {
   albums: ProfileTopAlbumDisplayItem[];
   mode: TopAlbumsMode;
+  size: TopAlbumsSize;
   isOwnProfile: boolean;
   isVisitor?: boolean;
 }
@@ -21,22 +27,41 @@ interface TopAlbumsSectionProps {
 export function TopAlbumsSection({
   albums,
   mode,
+  size,
   isOwnProfile,
   isVisitor = false,
 }: TopAlbumsSectionProps) {
+  const router = useRouter();
   const t = useTranslations('profile');
+  const [activeSize, setOptimisticSize] = useOptimistic<TopAlbumsSize, TopAlbumsSize>(
+    size,
+    (_current, next) => next,
+  );
   const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isAuto = mode === 'auto';
-  const heading = isAuto ? t('topAutoHeading') : t('top4Heading');
-  const listAriaLabel = isAuto ? t('topAutoListAria') : t('top4ListAria');
+  const visibleAlbums = isAuto
+    ? albums.slice(0, activeSize)
+    : albums.filter((item) => item.position <= activeSize);
+
+  const heading = t('topHeading', { size: activeSize });
+  const listAriaLabel = t('topListAria', { size: activeSize });
   const scoreTone = isOwnProfile ? 'mine' : 'other';
-  const canEdit = !isAuto && isOwnProfile && albums.length > 0;
-  const showAddSlot = !isAuto && isOwnProfile && albums.length < TOP_ALBUMS_MAX;
-  const nextSlotNumber = albums.length + 1;
+  const canEdit = !isAuto && isOwnProfile && visibleAlbums.length > 0;
+  const showAddSlot = !isAuto && isOwnProfile && visibleAlbums.length < activeSize;
+
+  const usedPositions = new Set(visibleAlbums.map((item) => item.position));
+  let nextSlotNumber = visibleAlbums.length + 1;
+  for (let pos = 1; pos <= activeSize; pos += 1) {
+    if (!usedPositions.has(pos)) {
+      nextSlotNumber = pos;
+      break;
+    }
+  }
+
   const pickSlotLabel =
     nextSlotNumber === 2
       ? t('top4PickSlot2')
@@ -45,6 +70,27 @@ export function TopAlbumsSection({
         : nextSlotNumber === 4
           ? t('top4PickSlot4')
           : t('top4PickSlotFallback', { slot: nextSlotNumber });
+
+  const gridColsClass =
+    activeSize === 10 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4';
+
+  function handleSizeChange(nextSize: TopAlbumsSize) {
+    if (nextSize === activeSize) {
+      return;
+    }
+
+    setError(null);
+
+    startTransition(async () => {
+      setOptimisticSize(nextSize);
+      const result = await setTopAlbumsSizeAction(nextSize);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   function handleUnpin(albumId: string) {
     setError(null);
@@ -57,13 +103,42 @@ export function TopAlbumsSection({
         setError(result.error);
         return;
       }
-      if (albums.length <= 1) {
+      if (visibleAlbums.length <= 1) {
         setEditing(false);
       }
+      router.refresh();
     });
   }
 
-  if (albums.length === 0) {
+  const sizeControl = isOwnProfile ? (
+    <div
+      role="group"
+      aria-label={t('topSizeGroupAria')}
+      className="inline-flex items-center rounded-control border border-linha bg-capa p-0.5"
+    >
+      {TOP_ALBUMS_SIZES.map((option) => {
+        const selected = activeSize === option;
+        return (
+          <button
+            key={option}
+            type="button"
+            disabled={isPending}
+            aria-pressed={selected}
+            aria-label={t('topSizeOptionAria', { size: option })}
+            onClick={() => handleSizeChange(option)}
+            className={[
+              'inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-[8px] px-2.5 text-caption font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+              selected ? 'bg-agulha text-vinil' : 'text-encarte hover:text-papel',
+            ].join(' ')}
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
+
+  if (visibleAlbums.length === 0) {
     if (!isOwnProfile || isAuto) {
       return null;
     }
@@ -71,12 +146,22 @@ export function TopAlbumsSection({
     return (
       <section
         aria-labelledby="profile-top4-heading"
-        className="space-y-2 border-t border-linha pt-6"
+        className="space-y-3 border-t border-linha pt-6"
       >
-        <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
-          {t('top4Heading')}
-        </h2>
-        <p className="max-w-[60ch] text-body text-encarte">{t('top4EmptyHint')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="profile-top4-heading" className="text-sub font-semibold text-papel">
+            {heading}
+          </h2>
+          {sizeControl}
+        </div>
+        {error ? (
+          <p role="alert" className="text-caption text-atrito">
+            {error}
+          </p>
+        ) : null}
+        <p className="max-w-[60ch] text-body text-encarte">
+          {t('topEmptyHint', { size: activeSize })}
+        </p>
       </section>
     );
   }
@@ -94,21 +179,26 @@ export function TopAlbumsSection({
             </h2>
             {!isAuto ? (
               <span className="text-caption tabular-nums text-encarte">
-                {t('top4CountOfMax', { count: albums.length, max: TOP_ALBUMS_MAX })}
+                {t('top4CountOfMax', { count: visibleAlbums.length, max: activeSize })}
               </span>
             ) : null}
           </div>
 
-          {canEdit ? (
-            <EditListToggleButton
-              editing={editing}
-              onToggle={() => {
-                setError(null);
-                setEditing((prev) => !prev);
-              }}
-              editAriaLabel={t('top4EditAria')}
-              doneAriaLabel={t('top4DoneEditAria')}
-            />
+          {sizeControl || canEdit ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {sizeControl}
+              {canEdit ? (
+                <EditListToggleButton
+                  editing={editing}
+                  onToggle={() => {
+                    setError(null);
+                    setEditing((prev) => !prev);
+                  }}
+                  editAriaLabel={t('topEditAria', { size: activeSize })}
+                  doneAriaLabel={t('topDoneEditAria', { size: activeSize })}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -131,41 +221,48 @@ export function TopAlbumsSection({
         </p>
       ) : null}
 
-      <ol aria-label={listAriaLabel} className="grid grid-cols-4 gap-2 sm:gap-4">
-        {albums.map((item) => {
+      <ol
+        aria-label={listAriaLabel}
+        data-top-size={activeSize}
+        className={['grid gap-2 sm:gap-3', gridColsClass].join(' ')}
+      >
+        {visibleAlbums.map((item) => {
           const isRemovingThis = isPending && removingId === item.albumId;
           const albumHref = isVisitor
             ? buildLoginHref(`/album/${item.albumId}`)
             : `/album/${item.albumId}`;
 
           return (
-            <li key={item.albumId} className="flex flex-col gap-2">
-              <Link href={albumHref} className="group block space-y-2 rounded-control">
-                <div className="relative">
-                  <Cover
-                    src={item.coverUrl}
-                    alt=""
-                    size="full"
-                    seed={`${item.artist}-${item.title}`}
-                  />
-                  {isAuto && typeof item.score === 'number' ? (
-                    <span className="absolute bottom-1 right-1 rounded-control bg-vinil/85 px-1.5 py-0.5 leading-none backdrop-blur-sm">
+            <li key={item.albumId} className="flex flex-col gap-1.5">
+              <Link
+                href={albumHref}
+                className="group relative block aspect-square overflow-hidden rounded-cover bg-capa"
+              >
+                <Cover
+                  src={item.coverUrl}
+                  alt=""
+                  size="full"
+                  seed={`${item.artist}-${item.title}`}
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-vinil/95 via-vinil/80 to-transparent px-2.5 pb-2 pt-10">
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-caption font-semibold leading-tight text-papel group-hover:text-agulha">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[0.75rem] leading-tight text-papel/80">
+                        {item.artist}
+                      </p>
+                    </div>
+                    {typeof item.score === 'number' ? (
                       <Score
                         value={item.score}
                         size="sm"
                         tone={scoreTone}
-                        className="leading-none"
+                        className="shrink-0 leading-none"
                       />
-                    </span>
-                  ) : null}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-[0.75rem] font-semibold text-papel group-hover:text-agulha sm:text-caption">
-                    {item.title}
-                  </p>
-                  <p className="truncate text-[0.75rem] text-encarte sm:text-caption">
-                    {item.artist}
-                  </p>
+                    ) : null}
+                  </div>
                 </div>
               </Link>
 
@@ -174,7 +271,7 @@ export function TopAlbumsSection({
                   disabled={isPending}
                   loading={isRemovingThis}
                   onClick={() => handleUnpin(item.albumId)}
-                  ariaLabel={t('top4RemoveAria', { title: item.title })}
+                  ariaLabel={t('topRemoveAria', { title: item.title, size: activeSize })}
                   fullWidth
                 />
               ) : null}
@@ -183,17 +280,17 @@ export function TopAlbumsSection({
         })}
 
         {showAddSlot ? (
-          <li data-testid="top4-empty-slot" className="flex flex-col gap-2">
-            <Link href="#profile-reviews-heading" className="group block space-y-2 rounded-control">
-              <div
-                aria-hidden="true"
-                className="flex aspect-square w-full flex-col items-center justify-center rounded-cover border border-dashed border-borda-controle bg-capa/40 text-encarte transition-colors group-hover:border-agulha group-hover:text-agulha"
-              >
-                <span className="text-title leading-none font-normal">+</span>
-              </div>
-              <p className="text-[0.75rem] font-semibold leading-snug text-encarte transition-colors group-hover:text-agulha sm:text-caption">
+          <li data-testid="top4-empty-slot" className="flex flex-col gap-1.5">
+            <Link
+              href="#profile-reviews-heading"
+              className="group flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-cover border border-dashed border-borda-controle bg-capa/40 p-3 text-center text-encarte transition-colors hover:border-agulha hover:text-agulha"
+            >
+              <span aria-hidden="true" className="text-title leading-none font-normal">
+                +
+              </span>
+              <span className="text-[0.75rem] font-semibold leading-snug sm:text-caption">
                 {pickSlotLabel}
-              </p>
+              </span>
             </Link>
           </li>
         ) : null}

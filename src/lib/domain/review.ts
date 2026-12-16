@@ -29,7 +29,7 @@ export type ReviewTagMessageKey = (typeof REVIEW_TAG_MESSAGE_KEYS)[ReviewQuickTa
 
 export const REVIEW_BODY_MAX_LENGTH = 5000;
 export const ONBOARDING_TARGET_REVIEWS = 3;
-export const TOP_ALBUMS_MAX = 4;
+export const TOP_ALBUMS_MAX = 10;
 
 const REVIEW_TAG_SET = new Set<string>(REVIEW_QUICK_TAGS);
 

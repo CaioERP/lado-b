@@ -1,12 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { isTopAlbumsSize, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOP_POSITIONS = [1, 2, 3, 4] as const;
 
 export type TopAlbumActionResult =
   { ok: true; position: number | null } | { ok: false; error: string };
@@ -47,7 +47,7 @@ export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumAction
         .select('album_id, position')
         .eq('user_id', user.id)
         .order('position', { ascending: true }),
-      supabase.from('profiles').select('username').eq('id', user.id).maybeSingle(),
+      supabase.from('profiles').select('username, top_albums_size').eq('id', user.id).maybeSingle(),
     ]);
 
   if (!existingReview) {
@@ -60,13 +60,20 @@ export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumAction
     return { ok: true, position: alreadyPinned.position };
   }
 
+  const size = resolveTopAlbumsSize(viewerProfile?.top_albums_size);
   const usedPositions = new Set(topList.map((row) => row.position));
-  const freePosition = TOP_POSITIONS.find((pos) => !usedPositions.has(pos));
+  let freePosition: number | null = null;
+  for (let pos = 1; pos <= size; pos += 1) {
+    if (!usedPositions.has(pos)) {
+      freePosition = pos;
+      break;
+    }
+  }
 
   if (!freePosition) {
     return {
       ok: false,
-      error: tProfile('errTop4Full'),
+      error: tProfile('errTopFull', { size }),
     };
   }
 
@@ -135,6 +142,52 @@ export async function unpinTopAlbumAction(albumId: string): Promise<TopAlbumActi
     .maybeSingle();
 
   revalidatePath(`/album/${albumId}`);
+  if (viewerProfile?.username) {
+    revalidatePath(`/u/${viewerProfile.username}`);
+  }
+
+  return { ok: true, position: null };
+}
+
+export async function setTopAlbumsSizeAction(size: number): Promise<TopAlbumActionResult> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
+  if (!isTopAlbumsSize(size)) {
+    return { ok: false, error: tProfile('errTopSizeInvalid') };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: tCommon('serviceUnavailable') };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: tProfile('errTop4SignIn') };
+  }
+
+  const { error: updateError } = await supabase
+    .from('profiles')
+    .update({ top_albums_size: size })
+    .eq('id', user.id);
+
+  if (updateError) {
+    return { ok: false, error: tProfile('errTopSizeFailed') };
+  }
+
+  const { data: viewerProfile } = await supabase
+    .from('profiles')
+    .select('username')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  revalidatePath('/perfil/editar');
   if (viewerProfile?.username) {
     revalidatePath(`/u/${viewerProfile.username}`);
   }

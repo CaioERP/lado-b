@@ -2,10 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import {
+  DEFAULT_TOP_ALBUMS_SIZE,
   selectAutoTopAlbums,
-  TOP_ALBUMS_LIMIT,
   type AutoTopAlbumCandidate,
   type ProfileTopAlbumDisplayItem,
+  type TopAlbumsSize,
 } from '@/lib/domain/top-albums';
 import { getSessionIdentity, type SessionUser } from '@/lib/supabase/server';
 import type { Database, Tables } from '@/lib/supabase/database.types';
@@ -228,13 +229,14 @@ export function resolveFallbackDisplayName(user: SessionUser, profile: ProfileRo
 }
 
 /**
- * Computes the automatic Top 4 ("Maiores notas") at read time from reviews visible to the
+ * Computes the automatic Top albums ("Top 4 / 8 / 10") at read time from reviews visible to the
  * current reader's Supabase RLS client, so blind-round and visitor visibility rules apply
  * automatically without storing derived state.
  */
 export async function getProfileAutoTopAlbums(
   supabase: SupabaseClient<Database>,
   userId: string,
+  limit: TopAlbumsSize = DEFAULT_TOP_ALBUMS_SIZE,
 ): Promise<ProfileTopAlbumDisplayItem[]> {
   const { data, error } = await supabase
     .from('reviews')
@@ -245,7 +247,7 @@ export async function getProfileAutoTopAlbums(
     .order('score', { ascending: false })
     .order('created_at', { ascending: false })
     .order('album_id', { ascending: true })
-    .limit(TOP_ALBUMS_LIMIT);
+    .limit(limit);
 
   if (error || !data) {
     return [];
@@ -268,7 +270,7 @@ export async function getProfileAutoTopAlbums(
     });
   }
 
-  return selectAutoTopAlbums(candidates, TOP_ALBUMS_LIMIT);
+  return selectAutoTopAlbums(candidates, limit);
 }
 
 export async function getProfileManualTopAlbumsCount(

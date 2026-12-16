@@ -50,6 +50,7 @@ describe('buildAccountExportPayload', () => {
         bio: 'Ouvindo discos',
         avatar_url: 'https://example.com/nina.webp',
         avatar_color: '#D7F75B',
+        top_albums_size: 8,
         created_at: '2026-12-01T10:00:00.000Z',
         updated_at: '2026-12-10T10:00:00.000Z',
       },
@@ -220,6 +221,7 @@ describe('buildAccountExportPayload', () => {
     expect(payload.exported_at).toBe('2026-12-13T15:00:00.000Z');
     expect(payload.profile?.username).toBe('nina');
     expect(payload.profile?.email).toBe('nina@ladob.dev');
+    expect(payload.profile?.top_albums_size).toBe(8);
     expect(payload.reviews).toHaveLength(1);
     expect(payload.reviews[0]?.tags).toEqual(['Clássico', 'Viciante']);
     expect(payload.reviews[0]?.favorite_track).toBe('Tudo Que Você Podia Ser');

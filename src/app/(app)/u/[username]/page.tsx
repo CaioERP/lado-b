@@ -25,7 +25,7 @@ import {
   formatMeanAbsDiff,
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
-import { resolveTopAlbumsMode } from '@/lib/domain/top-albums';
+import { resolveTopAlbumsMode, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 import { ogLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
@@ -166,6 +166,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
   const reviewLimit = parseReviewLimit(queryParams.limite);
   const topAlbumsMode = resolveTopAlbumsMode(profile.top_albums_mode);
+  const topAlbumsSize = resolveTopAlbumsSize(profile.top_albums_size);
 
   const [counts, following, reviewStats, topAlbums, reviewsPage, matchSummary, genreProfile] =
     await Promise.all([
@@ -175,7 +176,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
         : isFollowingUser(ctx.supabase, viewer.id, profile.id),
       getProfileReviewStats(ctx.supabase, profile.id),
       topAlbumsMode === 'auto'
-        ? getProfileAutoTopAlbums(ctx.supabase, profile.id)
+        ? getProfileAutoTopAlbums(ctx.supabase, profile.id, topAlbumsSize)
         : getProfileTopAlbums(ctx.supabase, profile.id),
       getProfileReviews(ctx.supabase, profile.id, reviewLimit),
       isOwnProfile || !viewer
@@ -316,11 +317,12 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           </div>
         </header>
 
-        {/* Top 4 first: the profile's calling card (needs at least one review to have content) */}
+        {/* Top albums grid first: the profile's calling card (needs at least one review to have content) */}
         {reviewStats.reviewCount > 0 ? (
           <TopAlbumsSection
             albums={topAlbums}
             mode={topAlbumsMode}
+            size={topAlbumsSize}
             isOwnProfile={isOwnProfile}
             isVisitor={isVisitor}
           />

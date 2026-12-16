@@ -61,17 +61,17 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       await expect(autoRadio).toBeChecked();
       await expect(page.getByText('Seu perfil agora mostra suas maiores notas.')).toBeVisible();
 
-      // 3. Verify auto mode on Bia's own profile: "Maiores notas", scores, owner hint, no Remover
+      // 3. Verify auto mode on Bia's own profile: "Top 4" with scores, owner hint, no Remover/Editar
       await page.goto('/u/bia');
-      await expect(page.getByRole('heading', { name: 'Maiores notas', exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Top 4', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Top 4', exact: true })).toBeVisible();
 
-      const autoList = page.getByRole('list', { name: 'Maiores notas' });
+      const autoList = page.getByRole('list', { name: 'Top 4 discos' });
       await expect(autoList).toBeVisible();
       await expect(autoList.getByRole('listitem')).toHaveCount(4);
       await expect(autoList.getByText('Nota 9.5 de 10').first()).toBeVisible();
       await expect(autoList.getByText('Nota 8.5 de 10')).toBeVisible();
       await expect(autoList.getByRole('button', { name: /Remover/i })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Editar Top 4' })).toHaveCount(0);
 
       const switchHintLink = page.getByRole('link', {
         name: /Escolher manualmente em Editar perfil/i,
@@ -79,13 +79,11 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       await expect(switchHintLink).toBeVisible();
       await expect(switchHintLink).toHaveAttribute('href', '/perfil/editar#top-albums-mode');
 
-      // 4. Verify logged-out visitor sees Bia's "Maiores notas" WITHOUT open-round Acabou Chorare
+      // 4. Verify logged-out visitor sees Bia's auto Top 4 WITHOUT open-round Acabou Chorare
       await visitorPage.goto('/u/bia');
       await expect(visitorPage.getByRole('heading', { name: 'Bia', exact: true })).toBeVisible();
-      await expect(
-        visitorPage.getByRole('heading', { name: 'Maiores notas', exact: true }),
-      ).toBeVisible();
-      const visitorAutoList = visitorPage.getByRole('list', { name: 'Maiores notas' });
+      await expect(visitorPage.getByRole('heading', { name: 'Top 4', exact: true })).toBeVisible();
+      const visitorAutoList = visitorPage.getByRole('list', { name: 'Top 4 discos' });
       await expect(visitorAutoList.getByRole('listitem')).toHaveCount(4);
       await expect(visitorAutoList.getByText('BRAT')).toBeVisible();
       await expect(visitorAutoList.getByText('Sobrevivendo no Inferno')).toBeVisible();
@@ -117,7 +115,7 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       // Logged-in owner still sees her own profile normally
       await page.goto('/u/bia');
       await expect(page.getByRole('heading', { name: 'Bia', exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Maiores notas', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Top 4', exact: true })).toBeVisible();
 
       // 6. Restore both settings back to seeded defaults (manual + public)
       await page.goto('/perfil/editar');

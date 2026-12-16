@@ -1,4 +1,5 @@
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 
 export const ACCOUNT_EXPORT_SCHEMA_VERSION = 1 as const;
 
@@ -26,6 +27,7 @@ export interface ExportProfileInput {
   bio: string | null;
   avatar_url: string | null;
   avatar_color: string;
+  top_albums_size?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -167,6 +169,7 @@ export interface AccountExportPayload {
     bio: string | null;
     avatar_url: string | null;
     avatar_color: string;
+    top_albums_size: number;
     created_at: string;
     updated_at: string;
   } | null;
@@ -310,7 +313,9 @@ function shapeAlbum(album: ExportAlbumSummary | null): ExportAlbumSummary | null
   };
 }
 
-function shapeCompactAlbum(album: ExportCompactAlbumSummary | null): ExportCompactAlbumSummary | null {
+function shapeCompactAlbum(
+  album: ExportCompactAlbumSummary | null,
+): ExportCompactAlbumSummary | null {
   if (!album) {
     return null;
   }
@@ -336,6 +341,7 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
           bio: input.profile.bio,
           avatar_url: input.profile.avatar_url,
           avatar_color: input.profile.avatar_color,
+          top_albums_size: resolveTopAlbumsSize(input.profile.top_albums_size),
           created_at: input.profile.created_at,
           updated_at: input.profile.updated_at,
         }

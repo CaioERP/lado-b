@@ -6,7 +6,10 @@ export const TOP_ALBUMS_MODES = ['auto', 'manual'] as const;
 export type TopAlbumsMode = (typeof TOP_ALBUMS_MODES)[number];
 
 export const DEFAULT_TOP_ALBUMS_MODE: TopAlbumsMode = 'auto';
-export const TOP_ALBUMS_LIMIT = 4;
+export const TOP_ALBUMS_SIZES = [4, 8, 10] as const;
+export type TopAlbumsSize = (typeof TOP_ALBUMS_SIZES)[number];
+export const DEFAULT_TOP_ALBUMS_SIZE: TopAlbumsSize = 4;
+export const TOP_ALBUMS_LIMIT = 10;
 
 export interface AutoTopAlbumCandidate {
   albumId: string;
@@ -34,6 +37,14 @@ export function isTopAlbumsMode(value: unknown): value is TopAlbumsMode {
 
 export function resolveTopAlbumsMode(raw: string | null | undefined): TopAlbumsMode {
   return raw === 'manual' ? 'manual' : 'auto';
+}
+
+export function isTopAlbumsSize(value: unknown): value is TopAlbumsSize {
+  return value === 4 || value === 8 || value === 10;
+}
+
+export function resolveTopAlbumsSize(raw: unknown): TopAlbumsSize {
+  return isTopAlbumsSize(raw) ? raw : DEFAULT_TOP_ALBUMS_SIZE;
 }
 
 export function validateTopAlbumsMode(
@@ -76,7 +87,7 @@ function compareCreatedAtDesc(aIso: string, bIso: string): number {
  */
 export function selectAutoTopAlbums(
   candidates: readonly AutoTopAlbumCandidate[],
-  limit = TOP_ALBUMS_LIMIT,
+  limit = DEFAULT_TOP_ALBUMS_SIZE,
 ): ProfileTopAlbumDisplayItem[] {
   const maxItems = Math.max(0, Math.trunc(limit));
   if (maxItems === 0 || candidates.length === 0) {

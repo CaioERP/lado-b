@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isTopAlbumsSize,
   resolveTopAlbumsMode,
+  resolveTopAlbumsSize,
   selectAutoTopAlbums,
+  TOP_ALBUMS_LIMIT,
+  TOP_ALBUMS_SIZES,
   validateTopAlbumsMode,
   type AutoTopAlbumCandidate,
 } from './top-albums';
@@ -46,6 +50,28 @@ describe('top-albums domain helpers', () => {
     });
   });
 
+  describe('resolveTopAlbumsSize & isTopAlbumsSize', () => {
+    it('accepts 4, 8, and 10 and defaults anything else to 4', () => {
+      expect(TOP_ALBUMS_SIZES).toEqual([4, 8, 10]);
+      expect(TOP_ALBUMS_LIMIT).toBe(10);
+
+      expect(isTopAlbumsSize(4)).toBe(true);
+      expect(isTopAlbumsSize(8)).toBe(true);
+      expect(isTopAlbumsSize(10)).toBe(true);
+      expect(isTopAlbumsSize(5)).toBe(false);
+      expect(isTopAlbumsSize('8')).toBe(false);
+
+      expect(resolveTopAlbumsSize(4)).toBe(4);
+      expect(resolveTopAlbumsSize(8)).toBe(8);
+      expect(resolveTopAlbumsSize(10)).toBe(10);
+      expect(resolveTopAlbumsSize(5)).toBe(4);
+      expect(resolveTopAlbumsSize(0)).toBe(4);
+      expect(resolveTopAlbumsSize(null)).toBe(4);
+      expect(resolveTopAlbumsSize(undefined)).toBe(4);
+      expect(resolveTopAlbumsSize('8')).toBe(4);
+    });
+  });
+
   describe('selectAutoTopAlbums', () => {
     it('orders by highest score first and returns top 4 with 1-based positions', () => {
       const input: AutoTopAlbumCandidate[] = [
@@ -60,7 +86,9 @@ describe('top-albums domain helpers', () => {
 
       const result = selectAutoTopAlbums(input);
 
-      expect(result.map((item) => ({ pos: item.position, id: item.albumId, score: item.score }))).toEqual([
+      expect(
+        result.map((item) => ({ pos: item.position, id: item.albumId, score: item.score })),
+      ).toEqual([
         { pos: 1, id: 'd', score: 10.0 },
         { pos: 2, id: 'b', score: 9.5 },
         { pos: 3, id: 'f', score: 9.0 },
