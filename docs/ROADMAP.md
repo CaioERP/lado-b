@@ -272,6 +272,7 @@ Tour curto em `/como-funciona` para quem acabou de criar a conta, explicando o q
 - **Às cegas:** faixas de discos em rodada aberta não aparecem para quem não pode ver, nem para visitantes.
 - **Entrega:** primeiro no ambiente de desenvolvimento, para revisão, antes de ir ao ar.
 - **Detalhes:** `docs/superpowers/specs/2026-12-15-musicas-e-tops-design.md`.
+- **Status:** no ar em 15/12, depois da revisão no ambiente de desenvolvimento.
 
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
