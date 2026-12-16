@@ -74,7 +74,8 @@ export function extractDeezerError(payload) {
   const errObj = /** @type {Record<string, unknown>} */ (err);
   const code = typeof errObj.code === 'number' ? errObj.code : null;
   const type = typeof errObj.type === 'string' ? errObj.type : 'DeezerError';
-  const message = typeof errObj.message === 'string' ? errObj.message : 'Erro desconhecido no Deezer';
+  const message =
+    typeof errObj.message === 'string' ? errObj.message : 'Erro desconhecido no Deezer';
 
   return { code, type, message };
 }
@@ -183,8 +184,7 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
       ? artistObj.id
       : Number(artistObj.id)
     : NaN;
-  const artistDeezerId =
-    Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
+  const artistDeezerId = Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
 
   if (!title || !artist) {
     return null;
@@ -192,7 +192,9 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
 
   // Prefer dedicated /tracks response, fall back to embedded album.tracks.data if needed.
   const tracksRoot =
-    tracksPayload && typeof tracksPayload === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (tracksPayload).data)
+    tracksPayload &&
+    typeof tracksPayload === 'object' &&
+    Array.isArray(/** @type {Record<string, unknown>} */ (tracksPayload).data)
       ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (tracksPayload).data)
       : row.tracks &&
           typeof row.tracks === 'object' &&
@@ -329,6 +331,57 @@ function normalizeDeezerHttpsUrl(rawUrl) {
   }
 
   return null;
+}
+
+/**
+ * Picks the highest-resolution HTTPS picture URL available from a Deezer artist object.
+ * @param {Record<string, unknown>} raw
+ * @returns {string | null}
+ */
+export function pickDeezerArtistPictureUrl(raw) {
+  const candidates = [
+    raw.picture_xl,
+    raw.picture_big,
+    raw.picture_medium,
+    raw.picture,
+    raw.picture_small,
+  ];
+
+  for (const candidate of candidates) {
+    const normalized = normalizeDeezerHttpsUrl(candidate);
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Maps Deezer `/artist/{id}` payload into `{ id, name, pictureUrl }`.
+ * @param {unknown} payload
+ */
+export function mapDeezerArtist(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+
+  const row = /** @type {Record<string, unknown>} */ (payload);
+  const id = typeof row.id === 'number' ? row.id : Number(row.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return null;
+  }
+
+  const name = typeof row.name === 'string' ? row.name.trim() : '';
+  if (!name) {
+    return null;
+  }
+
+  return {
+    id,
+    name,
+    pictureUrl: pickDeezerArtistPictureUrl(row),
+  };
 }
 
 /**
@@ -504,8 +557,7 @@ export function mapDeezerAlbumSummary(payload) {
       ? artistObj.id
       : Number(artistObj.id)
     : NaN;
-  const artistDeezerId =
-    Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
+  const artistDeezerId = Number.isSafeInteger(rawArtistId) && rawArtistId > 0 ? rawArtistId : null;
 
   const rawFans = typeof row.fans === 'number' ? row.fans : Number(row.fans);
   const fans = Number.isFinite(rawFans) && rawFans >= 0 ? Math.trunc(rawFans) : 0;

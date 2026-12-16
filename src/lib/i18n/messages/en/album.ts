@@ -118,6 +118,7 @@ const album = {
   catalogInvalidArtistId: 'Invalid artist ID.',
   catalogUnavailable: 'Catalog is unavailable right now. Please try again shortly.',
   catalogAlbumNotFound: 'Album not found on Deezer.',
+  catalogArtistNotFound: 'Artist not found on Deezer.',
   catalogRateLimited:
     'Deezer’s catalog is receiving too many requests right now. Please try again in a few seconds.',
   catalogBusy: 'Deezer’s catalog is temporarily busy. Please try again shortly.',

@@ -7,6 +7,7 @@ import {
   extractDeezerError,
   mapDeezerAlbumBundle,
   mapDeezerAlbumSummary,
+  mapDeezerArtist,
   mapDeezerArtistAlbums,
   mapDeezerGenres,
   mapDeezerRelatedArtists,
@@ -14,6 +15,7 @@ import {
   type DeezerAlbumBundle,
   type DeezerAlbumSearchItem,
   type DeezerAlbumSummary,
+  type DeezerArtist,
   type DeezerArtistAlbum,
   type DeezerGenreEntry,
   type DeezerRelatedArtist,
@@ -260,6 +262,41 @@ export async function fetchDeezerArtistAlbums(
     ok: true,
     data: mapDeezerArtistAlbums(response.data),
   };
+}
+
+/**
+ * Fetches basic artist profile metadata (`/artist/{id}` → `{ id, name, pictureUrl }`),
+ * cached for 7 days via Next's fetch cache.
+ */
+export async function fetchDeezerArtist(artistId: number): Promise<DeezerResult<DeezerArtist>> {
+  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+    const t = await getCatalogTranslator();
+    return {
+      ok: false,
+      reason: 'invalid_input',
+      message: t('catalogInvalidArtistId'),
+    };
+  }
+
+  const response = await fetchDeezerJson(`/artist/${artistId}`, {
+    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  const artist = mapDeezerArtist(response.data);
+  if (!artist) {
+    const t = await getCatalogTranslator();
+    return {
+      ok: false,
+      reason: 'not_found',
+      message: t('catalogArtistNotFound'),
+    };
+  }
+
+  return { ok: true, data: artist };
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   type DeezerResult,
 } from '@/lib/catalog/deezer';
 import type { DeezerRelatedArtist } from '@/lib/catalog/deezer-types';
+import { backfillAlbumDeezerArtistIds } from '@/lib/data/albums';
 import { getUserGenreProfile } from '@/lib/data/match';
 import { getMatchRecommendations } from '@/lib/data/retention';
 import {
@@ -42,7 +43,6 @@ import {
   type DiscoveryReviewInput,
   type RankedDiscoveryItem,
 } from '@/lib/domain/discovery';
-import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import type { Database, Json } from '@/lib/supabase/database.types';
 import { createClientFromCookieSnapshot } from '@/lib/supabase/server';
 
@@ -205,36 +205,6 @@ function buildLiveExclusionSets(context: ViewerDiscoveryContext): {
   }
 
   return { excludedAlbumIds, excludedArtistIds, excludedArtistNames };
-}
-
-async function backfillAlbumDeezerArtistIds(
-  updates: ReadonlyArray<{ albumId: string; deezerArtistId: number }>,
-): Promise<void> {
-  if (updates.length === 0) {
-    return;
-  }
-
-  const admin = createCatalogAdminClient();
-  if (!admin) {
-    return;
-  }
-
-  const uniqueByAlbumId = new Map<string, number>();
-  for (const item of updates) {
-    if (item.deezerArtistId > 0) {
-      uniqueByAlbumId.set(item.albumId, item.deezerArtistId);
-    }
-  }
-
-  await Promise.allSettled(
-    Array.from(uniqueByAlbumId.entries()).map(([albumId, deezerArtistId]) =>
-      admin
-        .from('albums')
-        .update({ deezer_artist_id: deezerArtistId })
-        .eq('id', albumId)
-        .is('deezer_artist_id', null),
-    ),
-  );
 }
 
 export type ComputeSnapshotResult =

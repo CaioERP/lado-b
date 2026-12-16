@@ -1,6 +1,7 @@
 import type { Locale } from '../config';
 import { createTranslator, type MessageShape, type Translator } from '../format';
 import enAlbum from './en/album';
+import enArtist from './en/artist';
 import enAdmin from './en/admin';
 import enAuth from './en/auth';
 import enCards from './en/cards';
@@ -26,6 +27,7 @@ import enShell from './en/shell';
 import enSocial from './en/social';
 import enTour from './en/tour';
 import ptAlbum from './pt-BR/album';
+import ptArtist from './pt-BR/artist';
 import ptAdmin from './pt-BR/admin';
 import ptAuth from './pt-BR/auth';
 import ptCards from './pt-BR/cards';
@@ -63,6 +65,7 @@ const ptBRMessages = {
   push: ptPush,
   home: ptHome,
   album: ptAlbum,
+  artist: ptArtist,
   review: ptReview,
   search: ptSearch,
   queue: ptQueue,
@@ -99,6 +102,7 @@ const enMessages: AllMessages = {
   push: enPush,
   home: enHome,
   album: enAlbum,
+  artist: enArtist,
   review: enReview,
   search: enSearch,
   queue: enQueue,
