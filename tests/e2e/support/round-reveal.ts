@@ -45,20 +45,21 @@ export async function scrollRevealIntoView(
   const skipBtn = reveal.getByRole('button', { name: /^(Virar tudo|Flip all)$/ });
   const startBtn = reveal.getByRole('button', { name: /^(Virar o disco|Flip the record)$/ });
 
-  const mode = await reveal.getAttribute('data-reveal-mode').catch(() => null);
-  if (mode === 'static') {
-    return;
-  }
-
-  if (await skipBtn.isVisible({ timeout: 2_000 }).catch(() => false)) {
-    await skipBtn.click();
-    return;
-  }
-
-  if (await startBtn.isVisible({ timeout: 500 }).catch(() => false)) {
-    await startBtn.click();
-    if (await skipBtn.isVisible({ timeout: 2_000 }).catch(() => false)) {
-      await skipBtn.click();
+  // The reveal may auto-start (IntersectionObserver) at any moment, swapping "Virar o disco" for
+  // "Virar tudo", so never block on one specific button: poll the mode and click whichever control
+  // is there with a short timeout until the reveal settles into 'static' (done).
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const mode = await reveal.getAttribute('data-reveal-mode').catch(() => null);
+    if (mode === 'static') {
+      return;
+    }
+    const skipped = await skipBtn.click({ timeout: 500 }).then(
+      () => true,
+      () => false,
+    );
+    if (!skipped) {
+      await startBtn.click({ timeout: 500 }).catch(() => undefined);
     }
   }
 }

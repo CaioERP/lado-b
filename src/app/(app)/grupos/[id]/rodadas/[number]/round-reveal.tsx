@@ -244,6 +244,7 @@ export function RoundReveal({
   const sectionRef = useRef<HTMLElement | null>(null);
   const cardsRef = useRef<HTMLUListElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const finaleRef = useRef<HTMLDivElement | null>(null);
 
   const reducedMotion = preference === 'reduced';
   const hasFinale = Boolean(groupScoreSummary || roundPolemica);
@@ -406,6 +407,10 @@ export function RoundReveal({
     if (effectivePhase !== 'finale') {
       return;
     }
+
+    // On phones the finale sits below 2-column cards: bring the group score into view so the
+    // count-up is actually seen.
+    finaleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
     const timeoutId = window.setTimeout(() => {
       setAnimateList(true);
@@ -662,6 +667,7 @@ export function RoundReveal({
         {/* Finale: "Nota do grupo" / "Group score" + polêmica enter right below the revealed cards */}
         {showFinale ? (
           <div
+            ref={finaleRef}
             data-testid="round-reveal-finale"
             className={[
               'space-y-4 border-t border-linha pt-6',

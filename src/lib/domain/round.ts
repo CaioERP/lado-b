@@ -16,7 +16,8 @@ export const REVEAL_CARD_DURATION_MS = 800;
 export const REVEAL_CARD_STEP_MS = 1050;
 export const REVEAL_LAST_CARD_EXTRA_PAUSE_MS = 700;
 export const REVEAL_FINALE_DELAY_MS = 650;
-export const REVEAL_LIST_DELAY_MS = 750;
+// Long enough to scroll the finale into view on mobile and let the group score count up.
+export const REVEAL_LIST_DELAY_MS = 1400;
 export const POLEMICA_MIN_RATINGS = 3;
 export const POLEMICA_STDDEV_THRESHOLD = 1.8;
 
