@@ -55,6 +55,7 @@ export interface AlbumPageData {
   inQueue: boolean;
   pinnedPosition: number | null;
   topAlbumsCount: number;
+  pinnedTrackIds: string[];
 }
 
 export interface ViewerSearchMatch {
@@ -193,6 +194,7 @@ export async function getAlbumPageData(
     reviewsRes,
     queueRes,
     topAlbumsRes,
+    topTracksRes,
   ] = await Promise.all([
     getAlbumRow(supabase, albumId),
     supabase
@@ -230,6 +232,11 @@ export async function getAlbumPageData(
       .select('album_id, position')
       .eq('user_id', viewerId)
       .order('position', { ascending: true }),
+    supabase
+      .from('profile_top_tracks')
+      .select('track_id')
+      .eq('user_id', viewerId)
+      .eq('album_id', albumId),
   ]);
 
   if (!album) {
@@ -314,6 +321,7 @@ export async function getAlbumPageData(
     inQueue: Boolean(queueRes.data),
     pinnedPosition: pinnedEntry ? pinnedEntry.position : null,
     topAlbumsCount: topAlbums.length,
+    pinnedTrackIds: (topTracksRes.data ?? []).map((row) => row.track_id),
   };
 }
 

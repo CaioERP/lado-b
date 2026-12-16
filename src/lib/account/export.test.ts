@@ -51,6 +51,7 @@ describe('buildAccountExportPayload', () => {
         avatar_url: 'https://example.com/nina.webp',
         avatar_color: '#D7F75B',
         top_albums_size: 8,
+        top_tracks_mode: 'manual',
         created_at: '2026-12-01T10:00:00.000Z',
         updated_at: '2026-12-10T10:00:00.000Z',
       },
@@ -119,6 +120,26 @@ describe('buildAccountExportPayload', () => {
             title: 'Clube da Esquina',
             artist: 'Milton Nascimento & Lô Borges',
             year: 1972,
+          },
+        },
+      ],
+      topTracks: [
+        {
+          position: 1,
+          created_at: '2026-12-04T10:05:00.000Z',
+          track: {
+            id: 'trk-1',
+            title: 'Tudo Que Você Podia Ser',
+            disc_number: 1,
+            position: 1,
+          },
+          album: {
+            id: 'alb-1',
+            deezer_id: 12345,
+            title: 'Clube da Esquina',
+            artist: 'Milton Nascimento & Lô Borges',
+            year: 2003,
+            original_year: 1972,
           },
         },
       ],
@@ -222,6 +243,7 @@ describe('buildAccountExportPayload', () => {
     expect(payload.profile?.username).toBe('nina');
     expect(payload.profile?.email).toBe('nina@ladob.dev');
     expect(payload.profile?.top_albums_size).toBe(8);
+    expect(payload.profile?.top_tracks_mode).toBe('manual');
     expect(payload.reviews).toHaveLength(1);
     expect(payload.reviews[0]?.tags).toEqual(['Clássico', 'Viciante']);
     expect(payload.reviews[0]?.favorite_track).toBe('Tudo Que Você Podia Ser');
@@ -232,6 +254,9 @@ describe('buildAccountExportPayload', () => {
     expect(payload.track_ratings[0]?.track?.title).toBe('Tudo Que Você Podia Ser');
     expect(payload.track_ratings[0]?.album?.year).toBe(1972);
     expect(payload.top_albums.map((item) => item.position)).toEqual([1, 2]);
+    expect(payload.top_tracks).toHaveLength(1);
+    expect(payload.top_tracks[0]?.track?.title).toBe('Tudo Que Você Podia Ser');
+    expect(payload.top_tracks[0]?.album?.year).toBe(1972);
     expect(payload.follows.following).toEqual([
       { username: 'leo', display_name: 'Léo', followed_at: '2026-12-02T10:00:00.000Z' },
     ]);

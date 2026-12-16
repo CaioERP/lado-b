@@ -31,6 +31,7 @@ export async function GET() {
     reviewsRes,
     trackRatingsRes,
     topAlbumsRes,
+    topTracksRes,
     followingRes,
     followersRes,
     groupsRes,
@@ -43,7 +44,7 @@ export async function GET() {
     supabase
       .from('profiles')
       .select(
-        'id, username, display_name, bio, avatar_url, avatar_color, top_albums_size, created_at, updated_at',
+        'id, username, display_name, bio, avatar_url, avatar_color, top_albums_size, top_tracks_mode, created_at, updated_at',
       )
       .eq('id', user.id)
       .maybeSingle(),
@@ -65,6 +66,13 @@ export async function GET() {
       .from('profile_top_albums')
       .select(
         'position, created_at, album:albums!profile_top_albums_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
+      )
+      .eq('user_id', user.id)
+      .order('position', { ascending: true }),
+    supabase
+      .from('profile_top_tracks')
+      .select(
+        'position, created_at, track:tracks!profile_top_tracks_track_same_album_fkey(id, title, disc_number, position), album:albums!profile_top_tracks_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
       )
       .eq('user_id', user.id)
       .order('position', { ascending: true }),
@@ -123,6 +131,7 @@ export async function GET() {
     reviewsRes.error,
     trackRatingsRes.error,
     topAlbumsRes.error,
+    topTracksRes.error,
     followingRes.error,
     followersRes.error,
     groupsRes.error,
@@ -145,6 +154,7 @@ export async function GET() {
     reviews: reviewsRes.data ?? [],
     trackRatings: trackRatingsRes.data ?? [],
     topAlbums: topAlbumsRes.data ?? [],
+    topTracks: topTracksRes.data ?? [],
     following: followingRes.data ?? [],
     followers: followersRes.data ?? [],
     groupMemberships: groupsRes.data ?? [],

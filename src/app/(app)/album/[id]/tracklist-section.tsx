@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { pinTopTrackAction, unpinTopTrackAction } from '@/lib/actions/top-tracks';
 import { deleteTrackRatingAction, saveTrackRatingAction } from '@/lib/actions/track-rating';
 import type { TrackRow } from '@/lib/data/albums';
 import { formatTrackDuration } from '@/lib/domain/review';
@@ -29,6 +30,7 @@ interface TracklistSectionProps {
   albumId: string;
   tracks: TrackRow[];
   initialRatings: Record<string, TrackRatingSummary>;
+  initialPinnedTrackIds?: string[];
   canRate: boolean;
   /** Rendered inside a Sheet (round rating): no top rule, and no page refresh after each save. */
   embedded?: boolean;
@@ -41,6 +43,7 @@ export function TracklistSection({
   albumId,
   tracks,
   initialRatings,
+  initialPinnedTrackIds = [],
   canRate,
   embedded = false,
   onFavoriteChange,
@@ -59,6 +62,9 @@ export function TracklistSection({
 
   const [isOpen, setIsOpen] = useState(false);
   const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
+  const [pinnedTrackIds, setPinnedTrackIds] = useState<Set<string>>(
+    () => new Set(initialPinnedTrackIds),
+  );
   const [pendingTrackIds, setPendingTrackIds] = useState<Record<string, boolean>>({});
   const [rowFeedback, setRowFeedback] = useState<Record<string, RowFeedback>>({});
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
@@ -192,12 +198,54 @@ export function TracklistSection({
       return;
     }
 
+    setPinnedTrackIds((prev) => {
+      if (!prev.has(track.id)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.delete(track.id);
+      return next;
+    });
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
     setLiveAnnouncement(t('trackRemovedAnnouncement', { title: displayTitle }));
     setExpandedTrackId((current) => (current === track.id ? null : current));
     if (!embedded) {
       router.refresh();
     }
+  }
+
+  async function handleTogglePinTop5(track: TrackRow) {
+    const displayTitle = formatTrackDisplayTitle(track.title);
+    setErrorMessage(null);
+    const currentlyPinned = pinnedTrackIds.has(track.id);
+    setTrackPending(track.id, true);
+
+    const result = currentlyPinned
+      ? await unpinTopTrackAction(track.id)
+      : await pinTopTrackAction(track.id);
+
+    setTrackPending(track.id, false);
+
+    if (!result.ok) {
+      setErrorMessage(result.error);
+      return;
+    }
+
+    setPinnedTrackIds((prev) => {
+      const next = new Set(prev);
+      if (currentlyPinned) {
+        next.delete(track.id);
+      } else {
+        next.add(track.id);
+      }
+      return next;
+    });
+    setLiveAnnouncement(
+      currentlyPinned
+        ? t('trackUnpinnedAnnouncement', { title: displayTitle })
+        : t('trackPinnedAnnouncement', { title: displayTitle }),
+    );
+    router.refresh();
   }
 
   return (
@@ -470,7 +518,31 @@ export function TracklistSection({
                                 </button>
                               </div>
 
-                              <div className="flex items-center gap-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                {viewerScore !== null ? (
+                                  <button
+                                    type="button"
+                                    disabled={isPending}
+                                    aria-pressed={pinnedTrackIds.has(track.id)}
+                                    aria-label={
+                                      pinnedTrackIds.has(track.id)
+                                        ? t('trackUnpinTop5Aria', { title: displayTitle })
+                                        : t('trackPinTop5Aria', { title: displayTitle })
+                                    }
+                                    onClick={() => handleTogglePinTop5(track)}
+                                    className={[
+                                      'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50',
+                                      pinnedTrackIds.has(track.id)
+                                        ? 'text-agulha'
+                                        : 'text-encarte hover:text-papel',
+                                    ].join(' ')}
+                                  >
+                                    {pinnedTrackIds.has(track.id)
+                                      ? t('trackInTop5')
+                                      : t('trackPinTop5')}
+                                  </button>
+                                ) : null}
+
                                 {viewerScore !== null ? (
                                   <button
                                     type="button"

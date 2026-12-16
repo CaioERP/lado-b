@@ -1,5 +1,6 @@
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { resolveTopAlbumsSize } from '@/lib/domain/top-albums';
+import { resolveTopTracksMode } from '@/lib/domain/top-tracks';
 
 export const ACCOUNT_EXPORT_SCHEMA_VERSION = 1 as const;
 
@@ -28,6 +29,7 @@ export interface ExportProfileInput {
   avatar_url: string | null;
   avatar_color: string;
   top_albums_size?: number | null;
+  top_tracks_mode?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -50,6 +52,18 @@ export interface ExportReviewRowInput {
 export interface ExportTopAlbumRowInput {
   position: number;
   created_at: string;
+  album: ExportAlbumSummary | null;
+}
+
+export interface ExportTopTrackRowInput {
+  position: number;
+  created_at: string;
+  track: {
+    id: string;
+    title: string;
+    disc_number: number;
+    position: number;
+  } | null;
   album: ExportAlbumSummary | null;
 }
 
@@ -148,6 +162,7 @@ export interface AccountExportInput {
   reviews: readonly ExportReviewRowInput[];
   trackRatings?: readonly ExportTrackRatingRowInput[];
   topAlbums: readonly ExportTopAlbumRowInput[];
+  topTracks?: readonly ExportTopTrackRowInput[];
   following: readonly ExportFollowRowInput[];
   followers: readonly ExportFollowRowInput[];
   groupMemberships: readonly ExportGroupMembershipRowInput[];
@@ -170,6 +185,7 @@ export interface AccountExportPayload {
     avatar_url: string | null;
     avatar_color: string;
     top_albums_size: number;
+    top_tracks_mode: string;
     created_at: string;
     updated_at: string;
   } | null;
@@ -197,6 +213,17 @@ export interface AccountExportPayload {
   }>;
   top_albums: Array<{
     position: number;
+    album: ExportAlbumSummary | null;
+    created_at: string;
+  }>;
+  top_tracks: Array<{
+    position: number;
+    track: {
+      id: string;
+      title: string;
+      disc_number: number;
+      position: number;
+    } | null;
     album: ExportAlbumSummary | null;
     created_at: string;
   }>;
@@ -342,6 +369,7 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
           avatar_url: input.profile.avatar_url,
           avatar_color: input.profile.avatar_color,
           top_albums_size: resolveTopAlbumsSize(input.profile.top_albums_size),
+          top_tracks_mode: resolveTopTracksMode(input.profile.top_tracks_mode),
           created_at: input.profile.created_at,
           updated_at: input.profile.updated_at,
         }
@@ -374,6 +402,21 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
       .sort((a, b) => a.position - b.position)
       .map((item) => ({
         position: item.position,
+        album: shapeAlbum(item.album),
+        created_at: item.created_at,
+      })),
+    top_tracks: [...(input.topTracks ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((item) => ({
+        position: item.position,
+        track: item.track
+          ? {
+              id: item.track.id,
+              title: item.track.title,
+              disc_number: item.track.disc_number,
+              position: item.track.position,
+            }
+          : null,
         album: shapeAlbum(item.album),
         created_at: item.created_at,
       })),

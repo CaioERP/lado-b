@@ -115,6 +115,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     otherReviews,
     inQueue,
     pinnedPosition,
+    pinnedTrackIds,
   } = pageData;
 
   const allVisibleReviews = viewerReview ? [viewerReview, ...otherReviews] : otherReviews;
@@ -384,6 +385,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           albumId={album.id}
           tracks={tracks}
           initialRatings={trackRatings}
+          initialPinnedTrackIds={pinnedTrackIds}
           canRate
           highlightTrackId={highlightTrackId}
         />

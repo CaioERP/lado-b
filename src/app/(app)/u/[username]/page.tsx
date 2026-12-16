@@ -19,6 +19,7 @@ import {
   isFollowingUser,
 } from '@/lib/data/profiles';
 import { getProfileReviews, getProfileReviewStats, getProfileTopAlbums } from '@/lib/data/reviews';
+import { getProfileAutoTopTracks, getProfileManualTopTracks } from '@/lib/data/top-tracks';
 import {
   formatCommonAlbumsCount,
   formatConfidenceLabel,
@@ -26,6 +27,7 @@ import {
 } from '@/lib/domain/match';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { resolveTopAlbumsMode, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
+import { resolveTopTracksMode } from '@/lib/domain/top-tracks';
 import { ogLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
@@ -34,6 +36,7 @@ import type { Database } from '@/lib/supabase/database.types';
 import { getReadContext } from '@/lib/supabase/server';
 import { FollowButton } from './follow-button';
 import { TopAlbumsSection } from './top-albums-section';
+import { TopTracksSection } from './top-tracks-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -167,23 +170,35 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const reviewLimit = parseReviewLimit(queryParams.limite);
   const topAlbumsMode = resolveTopAlbumsMode(profile.top_albums_mode);
   const topAlbumsSize = resolveTopAlbumsSize(profile.top_albums_size);
+  const topTracksMode = resolveTopTracksMode(profile.top_tracks_mode);
 
-  const [counts, following, reviewStats, topAlbums, reviewsPage, matchSummary, genreProfile] =
-    await Promise.all([
-      getProfileFollowCounts(ctx.supabase, profile.id),
-      isOwnProfile || !viewer
-        ? Promise.resolve(false)
-        : isFollowingUser(ctx.supabase, viewer.id, profile.id),
-      getProfileReviewStats(ctx.supabase, profile.id),
-      topAlbumsMode === 'auto'
-        ? getProfileAutoTopAlbums(ctx.supabase, profile.id, topAlbumsSize)
-        : getProfileTopAlbums(ctx.supabase, profile.id),
-      getProfileReviews(ctx.supabase, profile.id, reviewLimit),
-      isOwnProfile || !viewer
-        ? Promise.resolve(null)
-        : getMatchSummary(ctx.supabase, viewer.id, profile.id),
-      isOwnProfile ? getUserGenreProfile(ctx.supabase, profile.id) : Promise.resolve([]),
-    ]);
+  const [
+    counts,
+    following,
+    reviewStats,
+    topAlbums,
+    topTracks,
+    reviewsPage,
+    matchSummary,
+    genreProfile,
+  ] = await Promise.all([
+    getProfileFollowCounts(ctx.supabase, profile.id),
+    isOwnProfile || !viewer
+      ? Promise.resolve(false)
+      : isFollowingUser(ctx.supabase, viewer.id, profile.id),
+    getProfileReviewStats(ctx.supabase, profile.id),
+    topAlbumsMode === 'auto'
+      ? getProfileAutoTopAlbums(ctx.supabase, profile.id, topAlbumsSize)
+      : getProfileTopAlbums(ctx.supabase, profile.id),
+    topTracksMode === 'auto'
+      ? getProfileAutoTopTracks(ctx.supabase, profile.id)
+      : getProfileManualTopTracks(ctx.supabase, profile.id),
+    getProfileReviews(ctx.supabase, profile.id, reviewLimit),
+    isOwnProfile || !viewer
+      ? Promise.resolve(null)
+      : getMatchSummary(ctx.supabase, viewer.id, profile.id),
+    isOwnProfile ? getUserGenreProfile(ctx.supabase, profile.id) : Promise.resolve([]),
+  ]);
 
   const followersLabel = t('followersWord', { count: counts.followersCount });
   const scoreTone = isOwnProfile ? 'mine' : 'other';
@@ -327,6 +342,14 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             isVisitor={isVisitor}
           />
         ) : null}
+
+        {/* Top 5 songs (auto or hand-picked) */}
+        <TopTracksSection
+          tracks={topTracks}
+          mode={topTracksMode}
+          isOwnProfile={isOwnProfile}
+          isVisitor={isVisitor}
+        />
 
         {/* Compact match block on someone else's profile (signed-in viewers only) */}
         {!isOwnProfile && !isVisitor && matchSummary ? (

@@ -195,6 +195,12 @@ export async function deleteTrackRatingAction(
     return { ok: false, error: t('errTrackRemoveGeneric') };
   }
 
+  await supabase
+    .from('profile_top_tracks')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('track_id', input.trackId);
+
   await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId, input.trackId);
 
   revalidatePath(`/album/${input.albumId}`);
