@@ -147,11 +147,13 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       }
 
       // After the last card finishes flipping, status changes to "Lado B aberto",
-      // cards give way to the single unified reviews list (F9), and stats appear.
+      // revealed cards stay on screen face-up, the reviews list appears below, and stats appear.
       await expect(revealSection).toHaveAttribute('data-reveal-mode', 'static');
       await expect(revealSection.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
-      await expect(revealSection.getByTestId('round-reveal-cards')).toHaveCount(0);
+      await expect(revealSection.getByTestId('round-reveal-cards')).toBeVisible();
+      await expect(revealSection.locator('[data-flip-animated="true"]')).toHaveCount(0);
       await expect(revealSection.getByTestId('round-reviews-list')).toBeVisible();
+      await expect(revealSection.getByRole('button', { name: 'Ver de novo' })).toBeVisible();
 
       // All 5 scores, dot plot, and reviews are now visible
       await expect(page.getByTestId('group-dot-plot')).toBeVisible();
@@ -162,8 +164,12 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await page.reload();
       await expect(page.getByTestId('round-reveal')).toHaveAttribute('data-reveal-mode', 'static');
       await expect(page.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
-      await expect(page.getByTestId('round-reveal-cards')).toHaveCount(0);
+      await expect(page.getByTestId('round-reveal-cards')).toBeVisible();
+      await expect(
+        page.getByTestId('round-reveal').locator('[data-flip-animated="true"]'),
+      ).toHaveCount(0);
       await expect(page.getByTestId('round-reviews-list')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Ver de novo' })).toBeVisible();
 
       // F32: ?avaliar=1 is ignored when the viewer has already rated the open round
       await page.goto(`${groupHref}/rodadas/5?avaliar=1`);
@@ -242,7 +248,7 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
 
     // Open Round 5 (Nina has already rated Acabou Chorare)
     await page.goto(`${groupHref}/rodadas/5`);
-    await scrollRevealIntoView(page);
+    await scrollRevealIntoView(page, { skip: true });
     await expect(page.getByTestId('round-reveal')).toBeVisible();
     await expect(page.getByTestId('group-dot-plot')).toBeVisible();
     await expect(page.getByText('4 de 6 avaliaram')).toBeVisible();
@@ -267,8 +273,9 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await expect(revealSection).toHaveAttribute('data-reveal-mode', 'static');
       await expect(revealSection.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
       await expect(revealSection.locator('[data-flip-animated="true"]')).toHaveCount(0);
-      await expect(revealSection.getByTestId('round-reveal-cards')).toHaveCount(0);
+      await expect(revealSection.getByTestId('round-reveal-cards')).toBeVisible();
       await expect(revealSection.getByTestId('round-reviews-list')).toBeVisible();
+      await expect(revealSection.getByRole('button', { name: 'Ver de novo' })).toHaveCount(0);
 
       // Group score and polêmica block are visible immediately without animation,
       // and duplicate "Polêmica" pill is hidden on the round page (F2, F26).
@@ -325,17 +332,25 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
         );
       expect(flipScores).toEqual([3.5, 5, 5.5, 7, 7.5, 9.5]);
 
-      // Skip with "Virar tudo" -> immediately transitions to "Lado B aberto", unified list, and finale
+      // Skip with "Virar tudo" -> immediately transitions to "Lado B aberto", keeping cards visible with finale + list below
       await revealSection.getByRole('button', { name: 'Virar tudo' }).click();
       await expect(revealSection).toHaveAttribute('data-reveal-mode', 'static');
       await expect(revealSection.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
-      await expect(revealSection.getByTestId('round-reveal-cards')).toHaveCount(0);
+      await expect(revealSection.getByTestId('round-reveal-cards')).toBeVisible();
+      await expect(revealSection.locator('[data-flip-animated="true"]')).toHaveCount(0);
       await expect(revealSection.getByTestId('round-reviews-list')).toBeVisible();
       await expect(page.getByTestId('group-score-badge')).toBeVisible();
       await expect(page.getByTestId('round-polemica')).toBeVisible();
 
+      // Replay with "Ver de novo" -> restarts animation, and "Virar tudo" skips back cleanly
+      await revealSection.getByRole('button', { name: 'Ver de novo' }).click();
+      await expect(revealSection).toHaveAttribute('data-reveal-mode', 'animating');
+      await expect(revealSection.getByTestId('round-reveal-status')).toHaveText('Virando o disco');
+      await revealSection.getByRole('button', { name: 'Virar tudo' }).click();
+      await expect(revealSection).toHaveAttribute('data-reveal-mode', 'static');
+
       // 2. Round 4 (In Rainbows, picked by Bia): let the animation finish naturally;
-      // Nota do grupo enters ONLY after the last card finishes flipping, below the reviews list.
+      // Nota do grupo enters ONLY after the last card finishes flipping, below the revealed cards and above the reviews list.
       await page.goto(`${groupHref}/rodadas/4`);
       await scrollRevealIntoView(page);
       await expect(page.getByTestId('round-picker-label')).toHaveText('Escolhido por Bia');
@@ -344,17 +359,20 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await expect(r4Reveal).toHaveAttribute('data-reveal-mode', 'animating');
       await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
 
-      // Wait for natural completion (~2.3s)
+      // Wait for natural completion (~7.6s for 6 members)
       await expect(r4Reveal).toHaveAttribute('data-reveal-mode', 'static');
       await expect(r4Reveal.getByTestId('round-reveal-status')).toHaveText('Lado B aberto');
       await expect(page.getByTestId('group-score-badge')).toBeVisible();
 
-      // Finale (Nota do grupo) is positioned BELOW the reviews list in DOM order (F2)
-      const listBox = await page.getByTestId('round-reviews-list').boundingBox();
+      // Finale (Nota do grupo) sits below the revealed cards and above the full reviews list
+      const cardsBox = await page.getByTestId('round-reveal-cards').boundingBox();
       const badgeBox = await page.getByTestId('group-score-badge').boundingBox();
-      expect(listBox).not.toBeNull();
+      const listBox = await page.getByTestId('round-reviews-list').boundingBox();
+      expect(cardsBox).not.toBeNull();
       expect(badgeBox).not.toBeNull();
-      expect(badgeBox!.y).toBeGreaterThanOrEqual(listBox!.y + listBox!.height - 2);
+      expect(listBox).not.toBeNull();
+      expect(badgeBox!.y).toBeGreaterThanOrEqual(cardsBox!.y + cardsBox!.height - 2);
+      expect(listBox!.y).toBeGreaterThanOrEqual(badgeBox!.y + badgeBox!.height - 2);
 
       // Bia's 5.0 against 8.6 mean is highlighted in conflict (coral) tone (F11)
       const biaItem = page.locator('[data-review-score="5"]');

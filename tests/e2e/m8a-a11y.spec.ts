@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import type { DiscoveryPoolCandidate } from '../../src/lib/domain/discovery';
 import type { Database, Json } from '../../src/lib/supabase/database.types';
+import { scrollRevealIntoView } from './support/round-reveal';
 
 const envFilePath = path.resolve(process.cwd(), '.env.local');
 if (process.env.SUPABASE_SERVICE_ROLE_KEY === undefined && fs.existsSync(envFilePath)) {
@@ -424,6 +425,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       // 4. Expanded comments panel passes axe (including author links & textarea)
       const { groupHref, albumHref } = await discoverSeedRoutes(page);
       await page.goto(`${groupHref}/rodadas/1`);
+      await scrollRevealIntoView(page, { skip: true });
       const commentsBtn = page.getByTestId('review-comments-toggle').first();
       await expect(commentsBtn).toBeVisible();
       await commentsBtn.click();

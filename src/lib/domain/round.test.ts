@@ -23,6 +23,10 @@ import {
   resolveRoundScoreTone,
   REVEAL_CARD_DURATION_MS,
   REVEAL_CARD_STEP_MS,
+  REVEAL_FINALE_DELAY_MS,
+  REVEAL_INITIAL_DELAY_MS,
+  REVEAL_LAST_CARD_EXTRA_PAUSE_MS,
+  REVEAL_LIST_DELAY_MS,
   sortRevealEntriesAscending,
 } from './round';
 
@@ -122,28 +126,72 @@ describe('round domain helpers', () => {
       expect(computeRevealTotalDurationMs([])).toBe(0);
     });
 
-    it('uses deliberate 350–450ms card flips and 300–500ms step between cards', () => {
-      expect(REVEAL_CARD_DURATION_MS).toBeGreaterThanOrEqual(350);
-      expect(REVEAL_CARD_DURATION_MS).toBeLessThanOrEqual(450);
-      expect(REVEAL_CARD_STEP_MS).toBeGreaterThanOrEqual(300);
-      expect(REVEAL_CARD_STEP_MS).toBeLessThanOrEqual(500);
+    it('uses deliberate 700–900ms flips, 900–1200ms steps, initial beat, and extra pause before the last card', () => {
+      expect(REVEAL_INITIAL_DELAY_MS).toBeGreaterThanOrEqual(250);
+      expect(REVEAL_CARD_DURATION_MS).toBeGreaterThanOrEqual(700);
+      expect(REVEAL_CARD_DURATION_MS).toBeLessThanOrEqual(900);
+      expect(REVEAL_CARD_STEP_MS).toBeGreaterThanOrEqual(900);
+      expect(REVEAL_CARD_STEP_MS).toBeLessThanOrEqual(1200);
+      expect(REVEAL_LAST_CARD_EXTRA_PAUSE_MS).toBeGreaterThanOrEqual(400);
+      expect(REVEAL_FINALE_DELAY_MS).toBeGreaterThanOrEqual(400);
+      expect(REVEAL_LIST_DELAY_MS).toBeGreaterThanOrEqual(400);
 
+      // Single card: uses initial delay with no extra last-card pause.
       const single = computeRevealStagger(1);
-      expect(single).toEqual([{ index: 0, delayMs: 0, durationMs: REVEAL_CARD_DURATION_MS }]);
-      expect(computeRevealTotalDurationMs(single)).toBe(REVEAL_CARD_DURATION_MS);
+      expect(single).toEqual([
+        { index: 0, delayMs: REVEAL_INITIAL_DELAY_MS, durationMs: REVEAL_CARD_DURATION_MS },
+      ]);
+      expect(computeRevealTotalDurationMs(single)).toBe(
+        REVEAL_INITIAL_DELAY_MS + REVEAL_CARD_DURATION_MS,
+      );
 
+      // Five animated cards (6-member round): steady stagger + longer suspense pause before the last card.
       const five = computeRevealStagger(5);
       expect(five).toHaveLength(5);
-      expect(five[0]).toEqual({ index: 0, delayMs: 0, durationMs: REVEAL_CARD_DURATION_MS });
+      expect(five[0]).toEqual({
+        index: 0,
+        delayMs: REVEAL_INITIAL_DELAY_MS,
+        durationMs: REVEAL_CARD_DURATION_MS,
+      });
 
-      for (let i = 1; i < five.length; i += 1) {
+      for (let i = 1; i < five.length - 1; i += 1) {
         expect(five[i]!.delayMs - five[i - 1]!.delayMs).toBe(REVEAL_CARD_STEP_MS);
         expect(five[i]!.durationMs).toBe(REVEAL_CARD_DURATION_MS);
       }
 
-      expect(computeRevealTotalDurationMs(five)).toBe(
-        4 * REVEAL_CARD_STEP_MS + REVEAL_CARD_DURATION_MS,
+      const lastGap = five[4]!.delayMs - five[3]!.delayMs;
+      expect(lastGap).toBe(REVEAL_CARD_STEP_MS + REVEAL_LAST_CARD_EXTRA_PAUSE_MS);
+      expect(five[4]!.durationMs).toBe(REVEAL_CARD_DURATION_MS);
+
+      const totalFiveMs = computeRevealTotalDurationMs(five);
+      expect(totalFiveMs).toBe(
+        REVEAL_INITIAL_DELAY_MS +
+          4 * REVEAL_CARD_STEP_MS +
+          REVEAL_LAST_CARD_EXTRA_PAUSE_MS +
+          REVEAL_CARD_DURATION_MS,
       );
+      // Feels like a deliberate moment (~6-10s with finale & list), never a blink.
+      expect(totalFiveMs + REVEAL_FINALE_DELAY_MS + REVEAL_LIST_DELAY_MS).toBeGreaterThanOrEqual(
+        6000,
+      );
+      expect(totalFiveMs + REVEAL_FINALE_DELAY_MS + REVEAL_LIST_DELAY_MS).toBeLessThanOrEqual(
+        10_000,
+      );
+    });
+
+    it('supports custom stagger options for compact previews', () => {
+      const custom = computeRevealStagger(3, {
+        initialDelayMs: 200,
+        stepMs: 500,
+        cardDurationMs: 650,
+        lastCardExtraPauseMs: 300,
+      });
+      expect(custom).toEqual([
+        { index: 0, delayMs: 200, durationMs: 650 },
+        { index: 1, delayMs: 700, durationMs: 650 },
+        { index: 2, delayMs: 1500, durationMs: 650 },
+      ]);
+      expect(computeRevealTotalDurationMs(custom)).toBe(2150);
     });
 
     it('collapses all delays and durations to 0ms under prefers-reduced-motion', () => {

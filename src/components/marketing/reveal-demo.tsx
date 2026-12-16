@@ -60,8 +60,10 @@ const DEMO_FRIENDS: readonly DemoFriendScore[] = [
   },
 ] as const;
 
-const DEMO_CARD_STEP_MS = 100;
-const DEMO_CARD_DURATION_MS = 360;
+const DEMO_INITIAL_DELAY_MS = 220;
+const DEMO_CARD_STEP_MS = 520;
+const DEMO_CARD_DURATION_MS = 680;
+const DEMO_LAST_CARD_EXTRA_PAUSE_MS = 380;
 
 type DemoPhase = 'static' | 'animating' | 'revealed';
 
@@ -139,8 +141,10 @@ export function RevealDemo() {
   const timings = useMemo(
     () =>
       computeRevealStagger(DEMO_FRIENDS.length, {
+        initialDelayMs: DEMO_INITIAL_DELAY_MS,
         stepMs: DEMO_CARD_STEP_MS,
         cardDurationMs: DEMO_CARD_DURATION_MS,
+        lastCardExtraPauseMs: DEMO_LAST_CARD_EXTRA_PAUSE_MS,
         reducedMotion,
       }),
     [reducedMotion],
@@ -248,6 +252,8 @@ export function RevealDemo() {
               ratingCount: groupScore.ratedCount,
               isViewer: false,
             });
+            const cardScoreTone = tone === 'other' ? 'contraponto' : tone;
+            const isClimax = index === DEMO_FRIENDS.length - 1;
             const timing = timings[index];
             const cardStyle: CSSProperties | undefined =
               isAnimating && timing
@@ -268,14 +274,26 @@ export function RevealDemo() {
                   style={cardStyle}
                   data-flip-animated={isAnimating ? 'true' : 'false'}
                   className={[
-                    'vinyl-flip-card min-h-[8.5rem] rounded-control border bg-vinil',
-                    tone === 'conflict' ? 'border-atrito/60' : 'border-linha',
+                    'vinyl-flip-card min-h-[9.5rem] rounded-control border bg-vinil',
+                    tone === 'conflict'
+                      ? 'border-atrito/60'
+                      : isClimax
+                        ? 'border-contraponto/55'
+                        : 'border-linha',
                     isAnimating ? 'vinyl-flip-card--animate' : '',
+                    isAnimating && isClimax ? 'vinyl-flip-card--climax' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
                 >
-                  <div className="vinyl-flip-face flex h-full min-h-[8.5rem] flex-col justify-between p-3.5">
+                  <div className="vinyl-flip-face relative flex h-full min-h-[9.5rem] flex-col justify-between overflow-hidden rounded-control p-3.5">
+                    {isClimax ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 top-0 h-0.5 bg-contraponto"
+                      />
+                    ) : null}
+
                     <div className="flex items-center gap-2.5">
                       <Avatar name={friend.name} color={friend.color} size="sm" decorative />
                       <div className="min-w-0">
@@ -295,8 +313,8 @@ export function RevealDemo() {
                       <Score
                         value={friend.score}
                         size="md"
-                        tone={tone}
-                        className="shrink-0 text-[2.5rem] sm:text-[3rem]"
+                        tone={cardScoreTone}
+                        className="shrink-0 text-[2.75rem] sm:text-[3.25rem]"
                       />
                     </div>
                   </div>
@@ -304,12 +322,45 @@ export function RevealDemo() {
                   {isAnimating ? (
                     <div
                       aria-hidden="true"
-                      className="vinyl-flip-face vinyl-flip-face--back absolute inset-0 flex items-center justify-center rounded-control border border-linha bg-vinil p-4"
+                      className={[
+                        'vinyl-flip-face vinyl-flip-face--back absolute inset-0 flex items-center justify-center rounded-control border bg-vinil p-4',
+                        isClimax ? 'border-contraponto/55' : 'border-borda-controle/60',
+                      ].join(' ')}
                     >
-                      <span className="relative flex h-16 w-16 items-center justify-center rounded-pill border border-linha bg-capa">
-                        <span className="h-10 w-10 rounded-pill border border-linha/80" />
-                        <span className="absolute h-4 w-4 rounded-pill border border-linha bg-vinil" />
-                      </span>
+                      <div className="relative flex h-20 w-20 items-center justify-center">
+                        {isClimax ? (
+                          <span className="vinyl-flip-climax-pulse absolute -inset-1 rounded-pill border border-contraponto/70" />
+                        ) : null}
+                        <svg viewBox="0 0 96 96" className="h-full w-full" fill="none">
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r="45"
+                            fill="#141412"
+                            stroke="#2A2A26"
+                            strokeWidth="1.5"
+                          />
+                          <circle cx="48" cy="48" r="37" stroke="#2A2A26" strokeWidth="1" />
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r="29"
+                            stroke="#6D6B64"
+                            strokeOpacity="0.32"
+                            strokeWidth="0.9"
+                          />
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r="16"
+                            fill="#1A1A18"
+                            stroke={isClimax ? '#B9A6FF' : '#6D6B64'}
+                            strokeOpacity={isClimax ? '0.8' : '0.45'}
+                            strokeWidth="1.2"
+                          />
+                          <circle cx="48" cy="48" r="4" fill="#0F0F0E" stroke="#2A2A26" />
+                        </svg>
+                      </div>
                     </div>
                   ) : null}
                 </div>

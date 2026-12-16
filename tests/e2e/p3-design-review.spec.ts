@@ -162,7 +162,7 @@ test.describe
     expect(domingoHref).toMatch(/^\/grupos\/[0-9a-f-]+$/);
 
     await page.goto(`${domingoHref}/rodadas/1`);
-    await scrollRevealIntoView(page);
+    await scrollRevealIntoView(page, { skip: true });
 
     const bars = page.getByTestId('review-social-bar');
     await expect(bars.first()).toBeVisible();

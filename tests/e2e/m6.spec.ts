@@ -50,7 +50,7 @@ test.describe
       domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
       await page.goto(`${domingoHref}/rodadas/2`);
-      await scrollRevealIntoView(page);
+      await scrollRevealIntoView(page, { skip: true });
       await expect(page.getByRole('heading', { name: 'Rodada 2' })).toBeVisible();
 
       const reviewsList = page.getByRole('list', { name: 'Avaliações da Rodada 2' });
@@ -108,7 +108,7 @@ test.describe
       // Clicking the notification navigates to Round 2 and shows Nina's comment.
       await commentNotifLink.click();
       await expect(rafaPage).toHaveURL(new RegExp(`${domingoHref}/rodadas/2`));
-      await scrollRevealIntoView(rafaPage);
+      await scrollRevealIntoView(rafaPage, { skip: true });
       const rafaOnRoundItem = rafaPage
         .getByRole('list', { name: 'Avaliações da Rodada 2' })
         .locator('> li')
@@ -252,7 +252,7 @@ test.describe
 
     // Closed Round 3 reveal page shows round_polemica block
     await page.goto(`${domingoHref}/rodadas/3`);
-    await scrollRevealIntoView(page);
+    await scrollRevealIntoView(page, { skip: true });
     const roundPolemica = page.getByTestId('round-polemica');
     await expect(roundPolemica).toBeVisible();
     await expect(roundPolemica).toContainText('Polêmica na rodada');
