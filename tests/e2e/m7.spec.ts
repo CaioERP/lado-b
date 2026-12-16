@@ -153,7 +153,7 @@ test.describe
       const clubeId = clubeHref.split('/').pop()!;
 
       await ninaPage.goto(`${domingoHref}/rodadas/5`);
-      await scrollRevealIntoView(ninaPage);
+      await scrollRevealIntoView(ninaPage, { skip: true });
       const ninaRound5Item = ninaPage
         .getByRole('list', { name: 'Avaliações da Rodada 5' })
         .locator('> li')
@@ -185,7 +185,7 @@ test.describe
 
       // Find Você's own visible review ID on closed Round 1 (Clube Da Esquina)
       await page.goto(`${domingoHref}/rodadas/1`);
-      await scrollRevealIntoView(page);
+      await scrollRevealIntoView(page, { skip: true });
       const voceRound1Item = page
         .getByRole('list', { name: 'Avaliações da Rodada 1' })
         .locator('> li')

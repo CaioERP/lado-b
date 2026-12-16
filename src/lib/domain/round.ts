@@ -11,9 +11,12 @@ export interface RoundTimestamps {
   closedEarlyBy?: string | null;
 }
 
-export const REVEAL_CARD_DURATION_MS = 400;
-export const REVEAL_CARD_STEP_MS = 380;
-export const REVEAL_FINALE_DELAY_MS = 350;
+export const REVEAL_INITIAL_DELAY_MS = 450;
+export const REVEAL_CARD_DURATION_MS = 800;
+export const REVEAL_CARD_STEP_MS = 1050;
+export const REVEAL_LAST_CARD_EXTRA_PAUSE_MS = 700;
+export const REVEAL_FINALE_DELAY_MS = 650;
+export const REVEAL_LIST_DELAY_MS = 750;
 export const POLEMICA_MIN_RATINGS = 3;
 export const POLEMICA_STDDEV_THRESHOLD = 1.8;
 
@@ -213,15 +216,19 @@ export function sortRevealEntriesAscending<T extends { score: number }>(
 }
 
 /**
- * Computes deliberate staggered flip timings for "virar o disco" (400ms per card,
- * 380ms between cards by default). Under reduced motion, all delays and durations
- * collapse to 0ms.
+ * Computes deliberate staggered flip timings for "virar o disco":
+ * - a short beat before the first card flips (`REVEAL_INITIAL_DELAY_MS`),
+ * - unhurried per-card flips (`REVEAL_CARD_DURATION_MS`, spaced by `REVEAL_CARD_STEP_MS`),
+ * - an extra suspense pause before the last (highest) card when 2+ cards flip.
+ * Under reduced motion, all delays and durations collapse to 0ms.
  */
 export function computeRevealStagger(
   count: number,
   options?: {
+    initialDelayMs?: number;
     stepMs?: number;
     cardDurationMs?: number;
+    lastCardExtraPauseMs?: number;
     reducedMotion?: boolean;
   },
 ): RevealTimingItem[] {
@@ -238,14 +245,27 @@ export function computeRevealStagger(
     }));
   }
 
+  const initialDelayMs = Math.max(
+    0,
+    Math.trunc(options?.initialDelayMs ?? REVEAL_INITIAL_DELAY_MS),
+  );
   const stepMs = Math.max(0, Math.trunc(options?.stepMs ?? REVEAL_CARD_STEP_MS));
   const durationMs = Math.max(100, Math.trunc(options?.cardDurationMs ?? REVEAL_CARD_DURATION_MS));
+  const lastCardExtraPauseMs = Math.max(
+    0,
+    Math.trunc(options?.lastCardExtraPauseMs ?? REVEAL_LAST_CARD_EXTRA_PAUSE_MS),
+  );
 
-  return Array.from({ length: safeCount }, (_, index) => ({
-    index,
-    delayMs: index * stepMs,
-    durationMs,
-  }));
+  return Array.from({ length: safeCount }, (_, index) => {
+    const isClimaxCard = safeCount >= 2 && index === safeCount - 1;
+    const extraPause = isClimaxCard ? lastCardExtraPauseMs : 0;
+
+    return {
+      index,
+      delayMs: initialDelayMs + index * stepMs + extraPause,
+      durationMs,
+    };
+  });
 }
 
 /**

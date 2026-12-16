@@ -28,6 +28,9 @@ import {
   REVEAL_CARD_DURATION_MS,
   REVEAL_CARD_STEP_MS,
   REVEAL_FINALE_DELAY_MS,
+  REVEAL_INITIAL_DELAY_MS,
+  REVEAL_LAST_CARD_EXTRA_PAUSE_MS,
+  REVEAL_LIST_DELAY_MS,
   sortRevealEntriesAscending,
   type RevealTimingItem,
 } from '@/lib/domain/round';
@@ -66,7 +69,7 @@ interface RoundRevealProps {
 }
 
 type RevealPreference = 'static' | 'unseen' | 'reduced';
-type RevealPhase = 'ready' | 'animating' | 'done';
+type RevealPhase = 'ready' | 'animating' | 'finale' | 'done';
 
 /**
  * Keeps the first-view decision stable during a single visit while localStorage is updated
@@ -118,12 +121,47 @@ function getServerRevealPreference(): RevealPreference {
   return 'unseen';
 }
 
+function VinylDiscBack({ isClimax, isAnimating }: { isClimax: boolean; isAnimating: boolean }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={[
+        'vinyl-flip-face vinyl-flip-face--back absolute inset-0 flex flex-col items-center justify-center rounded-control border bg-vinil p-4',
+        isClimax && isAnimating ? 'border-contraponto/55' : 'border-borda-controle/60',
+      ].join(' ')}
+    >
+      <div className="relative flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
+        {isClimax && isAnimating ? (
+          <span className="vinyl-flip-climax-pulse absolute -inset-1.5 rounded-pill border border-contraponto/70" />
+        ) : null}
+        <svg viewBox="0 0 112 112" className="h-full w-full" fill="none">
+          <circle cx="56" cy="56" r="53" fill="#141412" stroke="#2A2A26" strokeWidth="1.5" />
+          <circle cx="56" cy="56" r="45" stroke="#2A2A26" strokeWidth="1" />
+          <circle cx="56" cy="56" r="37" stroke="#6D6B64" strokeOpacity="0.32" strokeWidth="0.9" />
+          <circle cx="56" cy="56" r="29" stroke="#2A2A26" strokeWidth="1" />
+          <circle
+            cx="56"
+            cy="56"
+            r="19"
+            fill="#1A1A18"
+            stroke={isClimax && isAnimating ? '#B9A6FF' : '#6D6B64'}
+            strokeOpacity={isClimax && isAnimating ? '0.8' : '0.45'}
+            strokeWidth="1.25"
+          />
+          <circle cx="56" cy="56" r="5" fill="#0F0F0E" stroke="#2A2A26" strokeWidth="1.2" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Principle 2 (docs/DESIGN.md): "virar o disco" — hidden scores flip one by one
- * along the Y axis in ascending score order (400ms flip, 380ms stagger), starting
- * when visible (IntersectionObserver) or on tap ("Virar o disco"), with "Virar tudo"
- * to skip. Once the last card finishes, the cards give way to the single unified review
- * list and "Nota do grupo" + polêmica enter last as the finale.
+ * along the Y axis in ascending score order with suspenseful pacing and an extra beat
+ * before the highest card. Revealed cards stay on screen as the scoreboard result,
+ * followed by the group-score/polêmica finale directly below them and then the full
+ * reviews list underneath. First view auto-plays once visible; later visits render
+ * statically with a "Ver de novo" replay control.
  */
 export function RoundReveal({
   roundId,
@@ -150,6 +188,31 @@ export function RoundReveal({
     [orderedEntries, viewerId],
   );
 
+  const scoreExtremes = useMemo(() => {
+    if (orderedEntries.length < 2) {
+      return { min: null as number | null, max: null as number | null };
+    }
+    const min = orderedEntries[0]!.score;
+    const max = orderedEntries[orderedEntries.length - 1]!.score;
+    if (max <= min) {
+      return { min: null, max: null };
+    }
+    return { min, max };
+  }, [orderedEntries]);
+
+  const climaxReviewId = useMemo(() => {
+    if (otherEntriesCount < 2) {
+      return null;
+    }
+    for (let i = orderedEntries.length - 1; i >= 0; i -= 1) {
+      const entry = orderedEntries[i];
+      if (entry && entry.userId !== viewerId) {
+        return entry.reviewId;
+      }
+    }
+    return null;
+  }, [orderedEntries, otherEntriesCount, viewerId]);
+
   const preference = useSyncExternalStore<RevealPreference>(
     subscribeReducedMotion,
     () => {
@@ -172,7 +235,10 @@ export function RoundReveal({
   );
 
   const [phase, setPhase] = useState<RevealPhase>('ready');
-  const [justFinishedReveal, setJustFinishedReveal] = useState(false);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const [replayNonce, setReplayNonce] = useState(0);
+  const [animateFinale, setAnimateFinale] = useState(false);
+  const [animateList, setAnimateList] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -180,14 +246,25 @@ export function RoundReveal({
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   const reducedMotion = preference === 'reduced';
-  const effectivePhase: RevealPhase = preference === 'unseen' ? phase : 'done';
-  const revealMode = effectivePhase === 'done' ? 'static' : effectivePhase;
+  const hasFinale = Boolean(groupScoreSummary || roundPolemica);
+
+  const effectivePhase: RevealPhase =
+    reducedMotion || otherEntriesCount === 0
+      ? 'done'
+      : preference === 'unseen' || isReplaying
+        ? phase
+        : 'done';
+
+  const revealMode =
+    effectivePhase === 'done' ? 'static' : effectivePhase === 'ready' ? 'ready' : 'animating';
 
   const staggerTimings = useMemo(
     () =>
       computeRevealStagger(otherEntriesCount, {
+        initialDelayMs: REVEAL_INITIAL_DELAY_MS,
         stepMs: REVEAL_CARD_STEP_MS,
         cardDurationMs: REVEAL_CARD_DURATION_MS,
+        lastCardExtraPauseMs: REVEAL_LAST_CARD_EXTRA_PAUSE_MS,
         reducedMotion,
       }),
     [otherEntriesCount, reducedMotion],
@@ -221,12 +298,16 @@ export function RoundReveal({
 
   const startReveal = useCallback(() => {
     persistRevealSeen(storageKey);
+    setAnimateFinale(false);
+    setAnimateList(false);
     setPhase((current) => (current === 'ready' ? 'animating' : current));
   }, [storageKey]);
 
   const skipReveal = useCallback(() => {
     persistRevealSeen(storageKey);
-    setJustFinishedReveal(false);
+    setAnimateFinale(false);
+    setAnimateList(false);
+    setIsReplaying(false);
     setPhase('done');
     setLiveAnnouncement(buildRevealAnnouncement());
     if (typeof window !== 'undefined') {
@@ -236,6 +317,19 @@ export function RoundReveal({
     }
   }, [buildRevealAnnouncement, storageKey]);
 
+  const replayReveal = useCallback(() => {
+    if (reducedMotion || otherEntriesCount === 0) {
+      return;
+    }
+    persistRevealSeen(storageKey);
+    setAnimateFinale(false);
+    setAnimateList(false);
+    setReplayNonce((count) => count + 1);
+    setIsReplaying(true);
+    setPhase('animating');
+    cardsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [otherEntriesCount, reducedMotion, storageKey]);
+
   // Persist seen state for reduced-motion or single-rating views too.
   useEffect(() => {
     if (preference !== 'unseen') {
@@ -243,7 +337,7 @@ export function RoundReveal({
     }
   }, [preference, storageKey]);
 
-  // Start the flip sequence automatically when the reveal section enters the viewport.
+  // Start the flip sequence automatically when the reveal cards enter the viewport.
   useEffect(() => {
     if (effectivePhase !== 'ready') {
       return;
@@ -282,7 +376,8 @@ export function RoundReveal({
     };
   }, [effectivePhase, startReveal]);
 
-  // Transition to final unified list + finale right after the last card finishes flipping.
+  // Step 1 -> Step 2: once the last card finishes flipping, hold a beat and bring in the finale
+  // (or go straight to 'done' when the round has no finale yet).
   useEffect(() => {
     if (effectivePhase !== 'animating') {
       return;
@@ -290,15 +385,39 @@ export function RoundReveal({
 
     const totalFlipMs = computeRevealTotalDurationMs(staggerTimings);
     const timeoutId = window.setTimeout(() => {
-      setJustFinishedReveal(true);
-      setPhase('done');
-      setLiveAnnouncement(buildRevealAnnouncement());
+      if (hasFinale) {
+        setAnimateFinale(true);
+        setPhase('finale');
+      } else {
+        setAnimateList(true);
+        setIsReplaying(false);
+        setPhase('done');
+        setLiveAnnouncement(buildRevealAnnouncement());
+      }
     }, totalFlipMs + REVEAL_FINALE_DELAY_MS);
 
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [buildRevealAnnouncement, effectivePhase, staggerTimings]);
+  }, [buildRevealAnnouncement, effectivePhase, hasFinale, replayNonce, staggerTimings]);
+
+  // Step 2 -> Step 3: after the finale lands and finishes counting up, reveal the full reviews list below.
+  useEffect(() => {
+    if (effectivePhase !== 'finale') {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setAnimateList(true);
+      setIsReplaying(false);
+      setPhase('done');
+      setLiveAnnouncement(buildRevealAnnouncement());
+    }, REVEAL_LIST_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [buildRevealAnnouncement, effectivePhase, replayNonce]);
 
   // If navigated via a review deep-link (#review-<id>), scroll to it once the list is mounted.
   useEffect(() => {
@@ -316,11 +435,16 @@ export function RoundReveal({
   }, [effectivePhase, reducedMotion]);
 
   const statusText =
-    effectivePhase === 'animating'
+    effectivePhase === 'animating' || effectivePhase === 'finale'
       ? t('statusAnimating')
       : effectivePhase === 'ready'
         ? t('statusReady')
         : t('statusDone');
+
+  const showFinale = (effectivePhase === 'finale' || effectivePhase === 'done') && hasFinale;
+  const showReviewsList = effectivePhase === 'done';
+  const canReplay = effectivePhase === 'done' && !reducedMotion && otherEntriesCount > 0;
+  const useThreeColumnsDesktop = orderedEntries.length === 3 || orderedEntries.length >= 5;
 
   return (
     <div className="space-y-8">
@@ -330,7 +454,7 @@ export function RoundReveal({
         data-testid="round-reveal"
         data-reveal-mode={revealMode}
         data-reduced-motion={reducedMotion ? 'true' : 'false'}
-        className="space-y-4"
+        className="space-y-6"
       >
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {liveAnnouncement}
@@ -355,235 +479,323 @@ export function RoundReveal({
             <Button variant="primary" onClick={startReveal} className="px-3.5 py-2 text-caption">
               {t('startButton')}
             </Button>
-          ) : effectivePhase === 'animating' ? (
+          ) : effectivePhase === 'animating' || effectivePhase === 'finale' ? (
             <Button variant="secondary" onClick={skipReveal} className="px-3.5 py-2 text-caption">
               {t('skipButton')}
+            </Button>
+          ) : canReplay ? (
+            <Button variant="secondary" onClick={replayReveal} className="px-3.5 py-2 text-caption">
+              {t('replayButton')}
             </Button>
           ) : null}
         </div>
 
-        {effectivePhase !== 'done' ? (
-          <ul
-            ref={cardsRef}
-            aria-label={t('cardsListAria')}
-            data-testid="round-reveal-cards"
-            className="grid grid-cols-2 gap-3"
-          >
-            {orderedEntries.map((entry) => {
-              const isViewer = entry.userId === viewerId;
-              const isAnimatingCard = effectivePhase === 'animating' && !reducedMotion && !isViewer;
-              const isFaceDownCard = effectivePhase === 'ready' && !reducedMotion && !isViewer;
-              const timing = timingByReviewId.get(entry.reviewId) ?? null;
+        {/* Scoreboard cards: flip face-up in ascending score order and remain on screen as the result */}
+        <ul
+          ref={cardsRef}
+          aria-label={t('cardsListAria')}
+          data-testid="round-reveal-cards"
+          className={[
+            'grid grid-cols-2 gap-3 sm:gap-3.5',
+            useThreeColumnsDesktop ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
+          ].join(' ')}
+        >
+          {orderedEntries.map((entry) => {
+            const isViewer = entry.userId === viewerId;
+            const isAnimatingCard = effectivePhase === 'animating' && !reducedMotion && !isViewer;
+            const isFaceDownCard = effectivePhase === 'ready' && !reducedMotion && !isViewer;
+            const isClimaxCard = entry.reviewId === climaxReviewId;
+            const timing = timingByReviewId.get(entry.reviewId) ?? null;
 
-              const tone = resolveRoundScoreTone({
-                score: entry.score,
-                mean,
-                ratingCount,
-                isViewer,
-              });
+            const tone = resolveRoundScoreTone({
+              score: entry.score,
+              mean,
+              ratingCount,
+              isViewer,
+            });
+            const cardScoreTone = tone === 'other' ? 'contraponto' : tone;
 
-              const cardStyle: CSSProperties | undefined =
-                isAnimatingCard && timing
-                  ? ({
-                      '--flip-delay': `${timing.delayMs}ms`,
-                      '--flip-duration': `${timing.durationMs}ms`,
-                    } as CSSProperties)
-                  : undefined;
+            const isHighest = scoreExtremes.max !== null && entry.score === scoreExtremes.max;
+            const isLowest = scoreExtremes.min !== null && entry.score === scoreExtremes.min;
 
-              return (
-                <li
-                  key={entry.reviewId}
-                  data-reveal-score={entry.score}
-                  data-score-tone={tone}
-                  className="vinyl-flip-scene"
+            const cardBorderClass = isHighest
+              ? isViewer
+                ? 'border-agulha/55'
+                : tone === 'conflict'
+                  ? 'border-atrito/65'
+                  : 'border-contraponto/55'
+              : tone === 'conflict'
+                ? 'border-atrito/50'
+                : isViewer
+                  ? 'border-agulha/35'
+                  : 'border-linha';
+
+            const highlightAccentBarClass = isViewer
+              ? 'bg-agulha'
+              : tone === 'conflict'
+                ? 'bg-atrito'
+                : 'bg-contraponto';
+
+            const highestLabelColorClass = isViewer
+              ? 'text-agulha'
+              : tone === 'conflict'
+                ? 'text-atrito'
+                : 'text-contraponto';
+
+            const lowestLabelColorClass = tone === 'conflict' ? 'text-atrito' : 'text-encarte';
+
+            const cardStyle: CSSProperties | undefined =
+              isAnimatingCard && timing
+                ? ({
+                    '--flip-delay': `${timing.delayMs}ms`,
+                    '--flip-duration': `${timing.durationMs}ms`,
+                    '--climax-land-delay': `${timing.delayMs + Math.round(timing.durationMs * 0.55)}ms`,
+                  } as CSSProperties)
+                : undefined;
+
+            return (
+              <li
+                key={`${entry.reviewId}-${replayNonce}`}
+                data-reveal-score={entry.score}
+                data-score-tone={tone}
+                data-reveal-highlight={isHighest ? 'highest' : isLowest ? 'lowest' : undefined}
+                className="vinyl-flip-scene"
+              >
+                <div
+                  style={cardStyle}
+                  data-reveal-card={isViewer ? 'viewer' : 'other'}
+                  data-flip-animated={isAnimatingCard ? 'true' : 'false'}
+                  className={[
+                    'vinyl-flip-card min-h-[10.5rem] rounded-control border bg-capa sm:min-h-[12.5rem]',
+                    cardBorderClass,
+                    isAnimatingCard ? 'vinyl-flip-card--animate' : '',
+                    isAnimatingCard && isClimaxCard ? 'vinyl-flip-card--climax' : '',
+                    isFaceDownCard ? 'vinyl-flip-card--facedown' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 >
-                  <div
-                    style={cardStyle}
-                    data-reveal-card={isViewer ? 'viewer' : 'other'}
-                    data-flip-animated={isAnimatingCard ? 'true' : 'false'}
-                    className={[
-                      'vinyl-flip-card min-h-[8.5rem] rounded-control border border-linha bg-capa sm:min-h-[11.5rem]',
-                      isAnimatingCard ? 'vinyl-flip-card--animate' : '',
-                      isFaceDownCard ? 'vinyl-flip-card--facedown' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    {/* Face-up Side B: revealed score (always accessible in the DOM for screen readers) */}
-                    <div className="vinyl-flip-face flex h-full min-h-[8.5rem] flex-col justify-between p-3 sm:min-h-[11.5rem] sm:p-4">
-                      <Link
-                        href={`/u/${entry.username}`}
-                        className="group flex min-h-11 items-center gap-2.5 rounded-control"
-                      >
-                        <Avatar
-                          name={entry.displayName}
-                          src={entry.avatarUrl}
-                          color={entry.avatarColor}
-                          size="sm"
-                          decorative
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                            {entry.displayName}
-                            {isViewer ? (
-                              <span className="ml-1.5 text-caption font-normal text-agulha">
-                                {t('youParen')}
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="truncate text-caption text-encarte">@{entry.username}</p>
-                        </div>
-                      </Link>
-
-                      <div className="flex items-end justify-end pt-2">
-                        <Score
-                          value={entry.score}
-                          size="lg"
-                          tone={tone}
-                          className="sm:text-score-xl"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Face-down Side A: vinyl record back seen during Y-axis rotation */}
-                    {isAnimatingCard || isFaceDownCard ? (
-                      <div
+                  {/* Face-up Side B: revealed score (always accessible in the DOM for screen readers) */}
+                  <div className="vinyl-flip-face relative flex h-full min-h-[10.5rem] flex-col justify-between overflow-hidden rounded-control p-3.5 sm:min-h-[12.5rem] sm:p-4">
+                    {isHighest ? (
+                      <span
                         aria-hidden="true"
-                        className="vinyl-flip-face vinyl-flip-face--back absolute inset-0 flex flex-col items-center justify-center rounded-control bg-vinil p-4"
-                      >
-                        <span className="relative flex h-24 w-24 items-center justify-center rounded-pill border border-linha bg-capa">
-                          <span className="h-16 w-16 rounded-pill border border-linha/70" />
-                          <span className="absolute h-6 w-6 rounded-pill border border-linha bg-vinil" />
-                        </span>
-                      </div>
+                        className={`absolute inset-x-0 top-0 h-0.5 ${highlightAccentBarClass}`}
+                      />
                     ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <List
-            aria-label={t('reviewsListAria', { number: roundNumber })}
-            data-testid="round-reviews-list"
-          >
-            {orderedEntries.map((review) => {
-              const isViewer = review.userId === viewerId;
-              const tone = resolveRoundScoreTone({
-                score: review.score,
-                mean,
-                ratingCount,
-                isViewer,
-              });
 
-              return (
-                <li
-                  key={review.reviewId}
-                  id={`review-${review.reviewId}`}
-                  data-review-score={review.score}
-                  data-score-tone={tone}
-                  className="space-y-2.5 py-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
+                    {isAnimatingCard && isClimaxCard ? (
+                      <span
+                        aria-hidden="true"
+                        className={[
+                          'vinyl-flip-climax-sheen absolute inset-0 rounded-control border-2',
+                          isViewer
+                            ? 'border-agulha'
+                            : tone === 'conflict'
+                              ? 'border-atrito'
+                              : 'border-contraponto',
+                        ].join(' ')}
+                      />
+                    ) : null}
+
                     <Link
-                      href={`/u/${review.username}`}
-                      className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
+                      href={`/u/${entry.username}`}
+                      className="group flex min-h-11 items-center gap-2.5 rounded-control"
                     >
                       <Avatar
-                        name={review.displayName}
-                        src={review.avatarUrl}
-                        color={review.avatarColor}
+                        name={entry.displayName}
+                        src={entry.avatarUrl}
+                        color={entry.avatarColor}
                         size="sm"
+                        className="h-8 w-8 sm:h-10 sm:w-10"
                         decorative
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                          {review.displayName}
+                        <p className="truncate text-body font-semibold leading-snug text-papel group-hover:text-agulha">
+                          {entry.displayName}
                           {isViewer ? (
                             <span className="ml-1.5 text-caption font-normal text-agulha">
                               {t('youParen')}
                             </span>
                           ) : null}
                         </p>
-                        <p className="truncate text-caption text-encarte">@{review.username}</p>
-                        <p className="text-caption text-encarte/80">
-                          {formatReviewDatePtBr(review.createdAt, undefined, locale)}
-                        </p>
+                        <p className="truncate text-caption text-encarte">@{entry.username}</p>
                       </div>
                     </Link>
 
-                    <Score value={review.score} size="md" tone={tone} className="shrink-0" />
+                    <div className="flex items-end justify-between gap-2 pt-3">
+                      <div className="min-w-0 pb-1">
+                        {isHighest ? (
+                          <span
+                            className={`block text-caption font-semibold leading-tight ${highestLabelColorClass}`}
+                          >
+                            {t('highestScoreLabel')}
+                          </span>
+                        ) : isLowest ? (
+                          <span
+                            className={`block text-caption font-medium leading-tight ${lowestLabelColorClass}`}
+                          >
+                            {t('lowestScoreLabel')}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <Score
+                        value={entry.score}
+                        size="lg"
+                        tone={cardScoreTone}
+                        className="shrink-0 text-[3.25rem] sm:text-score-lg"
+                      />
+                    </div>
                   </div>
 
-                  {review.favoriteTrackTitle ? (
-                    <p className="text-caption text-encarte">
-                      {t('favoriteTrackLabel')}{' '}
-                      <span className="text-papel">
-                        {formatTrackDisplayTitle(review.favoriteTrackTitle)}
-                      </span>
-                    </p>
+                  {/* Face-down Side A: vinyl record back seen before and during Y-axis rotation */}
+                  {isAnimatingCard || isFaceDownCard ? (
+                    <VinylDiscBack isClimax={isClimaxCard} isAnimating={isAnimatingCard} />
                   ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
 
-                  {review.tags.length > 0 ? (
-                    <ul aria-label={t('tagsAria')} className="flex flex-wrap gap-1.5">
-                      {review.tags.map((tag) => (
-                        <li
-                          key={tag}
-                          className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                        >
-                          {formatReviewTag(tag, locale)}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
+        {/* Finale: "Nota do grupo" / "Group score" + polêmica enter right below the revealed cards */}
+        {showFinale ? (
+          <div
+            data-testid="round-reveal-finale"
+            className={[
+              'space-y-4 border-t border-linha pt-6',
+              animateFinale && !reducedMotion ? 'round-reveal-finale--enter' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {groupScoreSummary ? (
+              <GroupScoreBadge
+                key={`finale-score-${replayNonce}`}
+                groupScore={groupScoreSummary}
+                variant="prominent"
+                showPolemicaBadge={false}
+                animateCountUp={animateFinale && !reducedMotion}
+                className="border-contraponto/50 px-5 py-4"
+              />
+            ) : null}
 
-                  {review.body ? (
-                    <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                      {review.body}
-                    </p>
-                  ) : null}
+            {roundPolemica ? (
+              <PolemicaBlock polemica={roundPolemica} groupId={groupId} variant="round" />
+            ) : null}
+          </div>
+        ) : null}
 
-                  <ReviewSocialBar
-                    key={`${groupId}-${review.reviewId}`}
-                    groupId={groupId}
-                    reviewId={review.reviewId}
-                    viewerId={viewerId}
-                    canModerate={canModerate}
-                    albumId={albumId}
-                    roundNumber={roundNumber}
-                    initialSocial={review.social}
-                  />
-                </li>
-              );
-            })}
-          </List>
-        )}
+        {/* Full reviews list (bodies, tags, favorite tracks, reactions & comments) enters below */}
+        {showReviewsList ? (
+          <div
+            className={[
+              'space-y-2 border-t border-linha pt-6',
+              animateList && !reducedMotion ? 'round-reveal-list--enter' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            <p className="text-caption font-semibold text-encarte">{t('reviewsSubheading')}</p>
+
+            <List
+              aria-label={t('reviewsListAria', { number: roundNumber })}
+              data-testid="round-reviews-list"
+            >
+              {orderedEntries.map((review) => {
+                const isViewer = review.userId === viewerId;
+                const tone = resolveRoundScoreTone({
+                  score: review.score,
+                  mean,
+                  ratingCount,
+                  isViewer,
+                });
+
+                return (
+                  <li
+                    key={review.reviewId}
+                    id={`review-${review.reviewId}`}
+                    data-review-score={review.score}
+                    data-score-tone={tone}
+                    className="space-y-2.5 py-4"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <Link
+                        href={`/u/${review.username}`}
+                        className="group flex min-h-11 min-w-0 items-center gap-3 rounded-control"
+                      >
+                        <Avatar
+                          name={review.displayName}
+                          src={review.avatarUrl}
+                          color={review.avatarColor}
+                          size="sm"
+                          decorative
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                            {review.displayName}
+                            {isViewer ? (
+                              <span className="ml-1.5 text-caption font-normal text-agulha">
+                                {t('youParen')}
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="truncate text-caption text-encarte">@{review.username}</p>
+                          <p className="text-caption text-encarte/80">
+                            {formatReviewDatePtBr(review.createdAt, undefined, locale)}
+                          </p>
+                        </div>
+                      </Link>
+
+                      <Score value={review.score} size="md" tone={tone} className="shrink-0" />
+                    </div>
+
+                    {review.favoriteTrackTitle ? (
+                      <p className="text-caption text-encarte">
+                        {t('favoriteTrackLabel')}{' '}
+                        <span className="text-papel">
+                          {formatTrackDisplayTitle(review.favoriteTrackTitle)}
+                        </span>
+                      </p>
+                    ) : null}
+
+                    {review.tags.length > 0 ? (
+                      <ul aria-label={t('tagsAria')} className="flex flex-wrap gap-1.5">
+                        {review.tags.map((tag) => (
+                          <li
+                            key={tag}
+                            className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
+                          >
+                            {formatReviewTag(tag, locale)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+
+                    {review.body ? (
+                      <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
+                        {review.body}
+                      </p>
+                    ) : null}
+
+                    <ReviewSocialBar
+                      key={`${groupId}-${review.reviewId}`}
+                      groupId={groupId}
+                      reviewId={review.reviewId}
+                      viewerId={viewerId}
+                      canModerate={canModerate}
+                      albumId={albumId}
+                      roundNumber={roundNumber}
+                      initialSocial={review.social}
+                    />
+                  </li>
+                );
+              })}
+            </List>
+          </div>
+        ) : null}
       </section>
-
-      {/* Finale: "Nota do grupo" / "Group score" + polêmica enter LAST, only after the final card flips */}
-      {effectivePhase === 'done' && (groupScoreSummary || roundPolemica) ? (
-        <div
-          data-testid="round-reveal-finale"
-          className={[
-            'space-y-4 border-t border-linha pt-6',
-            justFinishedReveal && !reducedMotion ? 'round-reveal-finale--enter' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          {groupScoreSummary ? (
-            <GroupScoreBadge
-              groupScore={groupScoreSummary}
-              variant="prominent"
-              showPolemicaBadge={false}
-            />
-          ) : null}
-
-          {roundPolemica ? (
-            <PolemicaBlock polemica={roundPolemica} groupId={groupId} variant="round" />
-          ) : null}
-        </div>
-      ) : null}
 
       {effectivePhase === 'done' ? afterReveal : null}
     </div>
