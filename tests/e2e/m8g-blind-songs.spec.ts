@@ -73,12 +73,17 @@ test.describe.serial('M8g blind rule for song ratings on open rounds', () => {
       expect(trackTitle.length).toBeGreaterThan(0);
 
       await firstTrackRow.getByTestId(`track-rate-trigger-${ratedTrackId}`).click();
+      // The trigger text updates optimistically; wait for the save before navigating away.
+      const ratingSaved = page.waitForResponse(
+        (response) => response.request().method() === 'POST' && response.url().includes('/album/'),
+      );
       await firstTrackRow
         .getByTestId(`track-picker-${ratedTrackId}`)
         .getByRole('button', { name: /^Nota 10 para /i })
         .click();
+      await ratingSaved;
       await expect(firstTrackRow.getByTestId(`track-rate-trigger-${ratedTrackId}`)).toHaveText(
-        '10.0',
+        '10',
       );
 
       // Confirm Léo sees his own rated song on his own profile Top 5.

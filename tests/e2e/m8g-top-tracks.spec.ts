@@ -1,4 +1,25 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { expect, test, type Page } from '@playwright/test';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../../src/lib/supabase/database.types';
+
+const envFilePath = path.resolve(process.cwd(), '.env.local');
+if (process.env.SUPABASE_SERVICE_ROLE_KEY === undefined && fs.existsSync(envFilePath)) {
+  process.loadEnvFile(envFilePath);
+}
+
+function createServiceClient(): SupabaseClient<Database> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) {
+    throw new Error('Missing Supabase admin env vars for m8g-top-tracks e2e cleanup.');
+  }
+  return createClient<Database>(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 async function openTracklist(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: /^Faixas/ });
@@ -72,7 +93,19 @@ test.describe.serial('M8g Top 5 songs on profile (auto and manual)', () => {
         .getByTestId(`track-picker-${track2Id}`)
         .getByRole('button', { name: /^Nota 10 para /i })
         .click();
-      await expect(row2.getByTestId(`track-rate-trigger-${track2Id}`)).toHaveText('10.0');
+      await expect(row2.getByTestId(`track-rate-trigger-${track2Id}`)).toHaveText('10');
+
+      // Ratings update optimistically; wait until both are saved before leaving the page.
+      const admin = createServiceClient();
+      await expect
+        .poll(async () => {
+          const { count } = await admin
+            .from('track_ratings')
+            .select('track_id', { count: 'exact', head: true })
+            .in('track_id', [track1Id, track2Id]);
+          return count;
+        })
+        .toBe(2);
 
       // Check Nina's profile: Top 5 songs lists track 2 (10.0) before track 1 (8.0).
       await page.goto('/u/nina');
@@ -118,38 +151,24 @@ test.describe.serial('M8g Top 5 songs on profile (auto and manual)', () => {
       const visitorList = visitorPage.getByRole('list', { name: 'Top 5 músicas' });
       await expect(visitorList.locator(`li[data-track-id="${track1Id}"]`)).toBeVisible();
     } finally {
-      // Restore: remove both track ratings (which also unpins) and restore auto mode.
-      try {
-        if (albumUrl && track1Id && track2Id) {
-          await page.goto(albumUrl);
-          await openTracklist(page);
-          for (const tid of [track1Id, track2Id]) {
-            const row = page.locator(`li[data-track-id="${tid}"]`);
-            const trigger = row.getByTestId(`track-rate-trigger-${tid}`);
-            if (
-              (await trigger.isVisible({ timeout: 2000 })) &&
-              (await trigger.textContent())?.trim() !== 'Nota'
-            ) {
-              await trigger.click();
-              await row.getByRole('button', { name: /Remover nota de/i }).click();
-              await expect(trigger).toHaveText('Nota', { timeout: 5000 });
-            }
-          }
+      // Restore through the service client: UI clicks here race with navigation.
+      const admin = createServiceClient();
+      const { data: ninaProfile } = await admin
+        .from('profiles')
+        .select('id')
+        .eq('username', 'nina')
+        .single();
+      if (ninaProfile) {
+        const trackIds = [track1Id, track2Id].filter((id): id is string => Boolean(id));
+        await admin.from('profile_top_tracks').delete().eq('user_id', ninaProfile.id);
+        if (trackIds.length > 0) {
+          await admin
+            .from('track_ratings')
+            .delete()
+            .eq('user_id', ninaProfile.id)
+            .in('track_id', trackIds);
         }
-
-        await page.goto('/u/nina');
-        const autoBtn = page
-          .getByRole('group', { name: 'Modo do Top 5 músicas' })
-          .getByRole('button', { name: 'Automático' });
-        if (
-          (await autoBtn.isVisible({ timeout: 2000 })) &&
-          (await autoBtn.getAttribute('aria-pressed')) !== 'true'
-        ) {
-          await autoBtn.click();
-          await expect(autoBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
-        }
-      } catch {
-        // Best-effort cleanup
+        await admin.from('profiles').update({ top_tracks_mode: 'auto' }).eq('id', ninaProfile.id);
       }
 
       await visitorContext.close();

@@ -1,4 +1,25 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { expect, test, type Page } from '@playwright/test';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '../../src/lib/supabase/database.types';
+
+const envFilePath = path.resolve(process.cwd(), '.env.local');
+if (process.env.SUPABASE_SERVICE_ROLE_KEY === undefined && fs.existsSync(envFilePath)) {
+  process.loadEnvFile(envFilePath);
+}
+
+function createServiceClient(): SupabaseClient<Database> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) {
+    throw new Error('Missing Supabase admin env vars for m8g-feed-tracks e2e cleanup.');
+  }
+  return createClient<Database>(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 async function openTracklist(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: /^Faixas/ });
@@ -74,25 +95,16 @@ test.describe.serial('M8g song ratings in home feed', () => {
       await expect(theoTrackItems).toHaveCount(1);
       await expect(theoTrackItems.first()).toContainText('9.0');
     } finally {
-      try {
-        if (albumUrl && track1Id && track2Id) {
-          await page.goto(albumUrl);
-          await openTracklist(page);
-          for (const tid of [track1Id, track2Id]) {
-            const row = page.locator(`li[data-track-id="${tid}"]`);
-            const trigger = row.getByTestId(`track-rate-trigger-${tid}`);
-            if (
-              (await trigger.isVisible({ timeout: 2000 })) &&
-              (await trigger.textContent())?.trim() !== 'Nota'
-            ) {
-              await trigger.click();
-              await row.getByRole('button', { name: /Remover nota de/i }).click();
-              await expect(trigger).toHaveText('Nota', { timeout: 5000 });
-            }
-          }
-        }
-      } catch {
-        // Best-effort cleanup
+      // Restore through the service client: UI clicks here race with navigation.
+      const admin = createServiceClient();
+      const trackIds = [track1Id, track2Id].filter((id): id is string => Boolean(id));
+      const { data: theo } = await admin
+        .from('profiles')
+        .select('id')
+        .eq('username', 'theo')
+        .single();
+      if (theo && trackIds.length > 0) {
+        await admin.from('track_ratings').delete().eq('user_id', theo.id).in('track_id', trackIds);
       }
 
       await ninaContext.close();

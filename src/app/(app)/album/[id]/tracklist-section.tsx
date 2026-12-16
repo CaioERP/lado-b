@@ -47,6 +47,7 @@ export function TracklistSection({
   canRate,
   embedded = false,
   onFavoriteChange,
+  highlightTrackId = null,
 }: TracklistSectionProps) {
   const router = useRouter();
   const t = useTranslations('album');
@@ -60,8 +61,15 @@ export function TracklistSection({
     return initial;
   });
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
+  // A song picked in search arrives as ?faixa=<track id>: open the list on that row with its picker ready.
+  const highlightedId =
+    highlightTrackId && tracks.some((track) => track.id === highlightTrackId)
+      ? highlightTrackId
+      : null;
+  const [isOpen, setIsOpen] = useState(highlightedId !== null);
+  const [expandedTrackId, setExpandedTrackId] = useState<string | null>(
+    canRate ? highlightedId : null,
+  );
   const [pinnedTrackIds, setPinnedTrackIds] = useState<Set<string>>(
     () => new Set(initialPinnedTrackIds),
   );
@@ -71,6 +79,22 @@ export function TracklistSection({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    if (!highlightedId) {
+      return;
+    }
+    const row = document.querySelector<HTMLElement>(`li[data-track-id="${highlightedId}"]`);
+    if (!row) {
+      return;
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    const firstChoice = row.querySelector<HTMLElement>(`#track-picker-${highlightedId} button`);
+    (firstChoice ?? triggerRefs.current[highlightedId])?.focus({ preventScroll: true });
+    // Run once for the song that came from search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
     (a, b) => a - b,
@@ -345,7 +369,16 @@ export function TracklistSection({
                     const hasHalfStep = viewerScore !== null && viewerScore % 1 !== 0;
 
                     return (
-                      <li key={track.id} data-track-id={track.id} className="py-2">
+                      <li
+                        key={track.id}
+                        data-track-id={track.id}
+                        data-highlighted={track.id === highlightedId ? 'true' : undefined}
+                        className={
+                          track.id === highlightedId
+                            ? '-mx-2 rounded-control border border-agulha/70 px-2 py-2'
+                            : 'py-2'
+                        }
+                      >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
                             <span className="w-6 shrink-0 text-right text-caption tabular-nums text-encarte">

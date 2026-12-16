@@ -20,11 +20,13 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
     try {
       // Ensure clean seeded starting point in case a previous interrupted run left dirty settings.
       await page.goto('/perfil/editar');
-      const manualRadio = page.getByRole('radio', { name: '4 discos que eu escolho' });
+      const manualRadio = page.getByRole('radio', { name: 'Discos que eu escolho' });
       const autoRadio = page.getByRole('radio', { name: 'Minhas maiores notas' });
       const publicSwitch = page.getByRole('switch', { name: 'Perfil público' });
 
-      await expect(page.getByRole('group', { name: 'O que aparece no seu Top 4' })).toBeVisible();
+      await expect(
+        page.getByRole('group', { name: 'O que aparece no seu Top de discos' }),
+      ).toBeVisible();
       await expect(
         page.getByText(
           'Quando ativado, qualquer pessoa com o link (e buscadores) pode ver seu perfil e suas avaliações. Reviews de rodadas às cegas abertas e seus grupos nunca aparecem para visitantes.',
@@ -137,7 +139,7 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       // Guaranteed best-effort restoration so seed data always ends in its initial state.
       try {
         await page.goto('/perfil/editar');
-        const manualRadio = page.getByRole('radio', { name: '4 discos que eu escolho' });
+        const manualRadio = page.getByRole('radio', { name: 'Discos que eu escolho' });
         const publicSwitch = page.getByRole('switch', { name: 'Perfil público' });
 
         if ((await manualRadio.isVisible({ timeout: 3000 })) && !(await manualRadio.isChecked())) {

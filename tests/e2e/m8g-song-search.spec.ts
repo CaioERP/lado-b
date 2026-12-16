@@ -1,0 +1,37 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function devLoginAsNina(page: Page): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Nina/i }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+}
+
+test.describe('M8g song search lands on the album with the song ready to rate', () => {
+  test('Nina searches a song on the Músicas tab and the album opens on that song with its rating picker', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+
+    // Discovery (Daft Punk) is seeded in the dev catalog, like in m8a-tracks.
+    await page.goto('/buscar?tipo=musicas&q=Aerodynamic+Daft+Punk');
+    const results = page.getByRole('list', { name: 'Resultados da busca de músicas' });
+    await expect(results).toBeVisible();
+    const songLink = results.getByRole('link', { name: /Aerodynamic/i }).first();
+    await expect(songLink).toBeVisible();
+    await songLink.click();
+
+    await expect(page).toHaveURL(/\/album\/[0-9a-f-]{36}\?faixa=/);
+    const highlighted = page.locator('li[data-highlighted="true"]');
+    await expect(highlighted).toHaveCount(1);
+    await expect(highlighted).toContainText(/Aerodynamic/i);
+
+    const trackId = await highlighted.getAttribute('data-track-id');
+    expect(trackId).toBeTruthy();
+    await expect(page.getByTestId(`track-picker-${trackId}`)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Faixas/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+});
