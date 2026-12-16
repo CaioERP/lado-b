@@ -44,7 +44,6 @@ test.describe.serial('M8g song ratings in home feed', () => {
     const ninaContext = await browser.newContext();
     const ninaPage = await ninaContext.newPage();
 
-    let albumUrl = '';
     let track1Id = '';
     let track2Id = '';
 
@@ -59,7 +58,6 @@ test.describe.serial('M8g song ratings in home feed', () => {
         .first()
         .click();
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
-      albumUrl = page.url();
 
       await openTracklist(page);
       const rows = page.locator('section:has(h2:has-text("Faixas")) ol li[data-track-id]');
