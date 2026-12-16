@@ -37,7 +37,7 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
         await manualRadio.click();
         await expect(manualRadio).toBeChecked();
         await expect(
-          page.getByText('Seu perfil agora mostra os 4 discos que você escolher.'),
+          page.getByText('Seu perfil agora mostra os discos que você escolher.'),
         ).toBeVisible();
       }
       if (!(await publicSwitch.isChecked())) {
@@ -124,7 +124,7 @@ test.describe.serial('M8a profile settings: Top 4 mode and public profile toggle
       await manualRadio.click();
       await expect(manualRadio).toBeChecked();
       await expect(
-        page.getByText('Seu perfil agora mostra os 4 discos que você escolher.'),
+        page.getByText('Seu perfil agora mostra os discos que você escolher.'),
       ).toBeVisible();
 
       await publicSwitch.click();
