@@ -264,6 +264,15 @@ Tour curto em `/como-funciona` para quem acabou de criar a conta, explicando o q
 - **Etapas:** A = estrutura de tradução + menu, rodapé, login, cadastro, tour, convite, home, landing, privacidade, editar perfil e push. Depois, em paralelo: B = discos, avaliação, busca, fila, Descobrir; C = grupos, rodadas, revelação, notificações; D = perfil, match, retrospectiva, cards, admin.
 - **Status:** no ar em 14/12, etapas A a D. Ficam só em português a página interna `/dev/ui` e a descrição do app instalado (manifest do PWA). As tags das avaliações continuam salvas em português e são traduzidas na hora de mostrar.
 
+### M8g — Músicas e tops no perfil *(pedido em 15/12)*
+- **Nota só da música:** a busca ganha a aba Músicas. Tocar numa faixa abre a página do disco com ela em destaque e o seletor de nota aberto.
+- **Home:** notas por faixa aparecem no feed, uma linha por pessoa, disco e dia ("Nina deu nota a 3 faixas de …").
+- **Top 5 músicas no perfil:** automático pelas maiores notas ou escolhido à mão, em lista numerada com barra de nota (estilo Last.fm).
+- **Top de álbuns em grade:** capas com nome e nota por cima (estilo Last.fm), com 4, 8 ou 10 discos à escolha do dono.
+- **Às cegas:** faixas de discos em rodada aberta não aparecem para quem não pode ver, nem para visitantes.
+- **Entrega:** primeiro no ambiente de desenvolvimento, para revisão, antes de ir ao ar.
+- **Detalhes:** `docs/superpowers/specs/2026-12-15-musicas-e-tops-design.md`.
+
 ### M8 — Robustez e lançamento
 Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite, review, rodada, revelação), performance, exportar dados/excluir conta, criação do Supabase de produção + Vercel, Vercel Cron (ping, rodadas, retrospectiva), Web Push (PWA + chaves VAPID), backup semanal, Google OAuth publicado, convite aos amigos.
 **Pronto quando:** app no ar em produção e o primeiro grupo de amigos usando.
