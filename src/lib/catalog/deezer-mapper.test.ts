@@ -13,6 +13,7 @@ import {
   mapDeezerGenres,
   mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
+  mapDeezerTrackSearchResponse,
   parseReleaseYear,
 } from './deezer-types';
 
@@ -54,9 +55,21 @@ describe('Deezer response mappers (saved JSON fixtures)', () => {
 
     // Tracks sorted by (discNumber, position), duplicate slot (1,1) bumped to (1,2)
     expect(bundle?.tracks).toEqual([
-      { discNumber: 1, position: 1, title: 'Tudo Que Você Podia Ser', durationS: 177 },
-      { discNumber: 1, position: 2, title: 'Cais', durationS: 165 },
-      { discNumber: 2, position: 1, title: 'Paisagem Da Janela', durationS: 178 },
+      {
+        deezerId: 1001,
+        discNumber: 1,
+        position: 1,
+        title: 'Tudo Que Você Podia Ser',
+        durationS: 177,
+      },
+      { deezerId: 1002, discNumber: 1, position: 2, title: 'Cais', durationS: 165 },
+      {
+        deezerId: 1003,
+        discNumber: 2,
+        position: 1,
+        title: 'Paisagem Da Janela',
+        durationS: 178,
+      },
     ]);
 
     expect(bundle?.genres).toEqual([
@@ -251,5 +264,74 @@ describe('mapDeezerArtistSearchResponse', () => {
   it('returns an empty list for malformed payloads', () => {
     expect(mapDeezerArtistSearchResponse(null)).toEqual([]);
     expect(mapDeezerArtistSearchResponse({ data: 'nope' })).toEqual([]);
+  });
+  it('maps /search/track payloads, deduplicates track ids, and skips rows without id or album', () => {
+    const items = mapDeezerTrackSearchResponse({
+      data: [
+        {
+          id: 5001,
+          title: 'Tudo Que Você Podia Ser',
+          duration: 177,
+          artist: { id: 15917, name: 'Milton Nascimento' },
+          album: {
+            id: 104485932,
+            title: 'Clube Da Esquina',
+            cover_medium: 'http://cdn-images.dzcdn.net/images/cover/clube/250x250.jpg',
+          },
+        },
+        {
+          id: 5001,
+          title: 'Duplicate Track',
+          duration: 177,
+          artist: { id: 15917, name: 'Milton Nascimento' },
+          album: { id: 104485932, title: 'Clube Da Esquina' },
+        },
+        {
+          id: 0,
+          title: 'Missing ID',
+          duration: 100,
+          artist: { name: 'Artista' },
+          album: { id: 99, title: 'Album' },
+        },
+        {
+          id: 5002,
+          title: 'Missing Album',
+          duration: 100,
+          artist: { name: 'Artista' },
+        },
+        {
+          id: 5003,
+          title: 'Nights',
+          duration: '307',
+          artist: { name: 'Frank Ocean' },
+          album: {
+            id: 344137457,
+            title: 'Blonde',
+            cover_big: 'https://cdn-images.dzcdn.net/images/cover/blonde/500x500.jpg',
+          },
+        },
+      ],
+    });
+
+    expect(items).toEqual([
+      {
+        deezerTrackId: 5001,
+        title: 'Tudo Que Você Podia Ser',
+        durationS: 177,
+        artist: 'Milton Nascimento',
+        albumDeezerId: 104485932,
+        albumTitle: 'Clube Da Esquina',
+        coverUrl: 'https://cdn-images.dzcdn.net/images/cover/clube/250x250.jpg',
+      },
+      {
+        deezerTrackId: 5003,
+        title: 'Nights',
+        durationS: 307,
+        artist: 'Frank Ocean',
+        albumDeezerId: 344137457,
+        albumTitle: 'Blonde',
+        coverUrl: 'https://cdn-images.dzcdn.net/images/cover/blonde/500x500.jpg',
+      },
+    ]);
   });
 });

@@ -20,6 +20,7 @@ import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { buildAlbumGroupComparisonFromReviews } from '@/lib/data/match';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
 import { getGroupReviewsSocial } from '@/lib/data/social';
+import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import { getSessionIdentity } from '@/lib/supabase/server';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { canManageGroup } from '@/lib/domain/group';
@@ -32,6 +33,7 @@ import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { REACTION_KINDS } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
+import { matchTrackForHint, parseTrackHintParams } from '@/lib/domain/track-match';
 import { deriveViewerFavoriteTrack, formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { intlLocale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -250,6 +252,49 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     viewerTrackScores,
   );
 
+  // Resolve optional song-search landing hint (`?faixa=<deezerTrackId|uuid>&t=<title>&d=<durationS>`).
+  const rawFaixaParam = firstParam(query.faixa).trim();
+  let highlightTrackId: string | null = null;
+  if (rawFaixaParam && isUuid(rawFaixaParam) && tracks.some((tr) => tr.id === rawFaixaParam)) {
+    highlightTrackId = rawFaixaParam;
+  } else {
+    const trackHint = parseTrackHintParams({
+      faixa: rawFaixaParam,
+      t: firstParam(query.t),
+      d: firstParam(query.d),
+    });
+    if (trackHint) {
+      const matchedId = matchTrackForHint(
+        tracks.map((tr) => ({
+          id: tr.id,
+          deezerId: tr.deezer_id,
+          title: tr.title,
+          durationS: tr.duration_s,
+        })),
+        trackHint,
+      );
+      highlightTrackId = matchedId;
+
+      if (matchedId && trackHint.deezerTrackId !== null) {
+        const matchedTrack = tracks.find((tr) => tr.id === matchedId);
+        if (matchedTrack && matchedTrack.deezer_id === null) {
+          try {
+            const admin = createCatalogAdminClient();
+            if (admin) {
+              await admin
+                .from('tracks')
+                .update({ deezer_id: trackHint.deezerTrackId })
+                .eq('id', matchedTrack.id)
+                .is('deezer_id', null);
+            }
+          } catch {
+            // Lazy deezer_id backfill is best-effort and must never fail page render.
+          }
+        }
+      }
+    }
+  }
+
   const selectedOpenRound = selectedGroup
     ? (openRounds.find((round) => round.groupId === selectedGroup.id) ?? null)
     : null;
@@ -340,6 +385,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           tracks={tracks}
           initialRatings={trackRatings}
           canRate
+          highlightTrackId={highlightTrackId}
         />
 
         {/* Viewer review composer */}

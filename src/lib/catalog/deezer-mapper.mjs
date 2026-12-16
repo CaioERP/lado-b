@@ -158,6 +158,83 @@ export function mapDeezerSearchResponse(payload) {
 }
 
 /**
+ * Maps a Deezer `/search/track` payload to clean track search items.
+ * @param {unknown} payload
+ */
+export function mapDeezerTrackSearchResponse(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = /** @type {Record<string, unknown>} */ (payload).data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const seenIds = new Set();
+  const items = [];
+
+  for (const entry of data) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const row = /** @type {Record<string, unknown>} */ (entry);
+    const deezerTrackId = typeof row.id === 'number' ? row.id : Number(row.id);
+    if (!Number.isSafeInteger(deezerTrackId) || deezerTrackId <= 0 || seenIds.has(deezerTrackId)) {
+      continue;
+    }
+
+    const title = typeof row.title === 'string' ? row.title.trim() : '';
+    const artistObj =
+      row.artist && typeof row.artist === 'object'
+        ? /** @type {Record<string, unknown>} */ (row.artist)
+        : null;
+    const artist = artistObj && typeof artistObj.name === 'string' ? artistObj.name.trim() : '';
+
+    const albumObj =
+      row.album && typeof row.album === 'object'
+        ? /** @type {Record<string, unknown>} */ (row.album)
+        : null;
+    const albumDeezerId = albumObj
+      ? typeof albumObj.id === 'number'
+        ? albumObj.id
+        : Number(albumObj.id)
+      : NaN;
+    const albumTitle = albumObj && typeof albumObj.title === 'string' ? albumObj.title.trim() : '';
+
+    if (
+      !title ||
+      !artist ||
+      !albumObj ||
+      !Number.isSafeInteger(albumDeezerId) ||
+      albumDeezerId <= 0 ||
+      !albumTitle
+    ) {
+      continue;
+    }
+
+    seenIds.add(deezerTrackId);
+
+    const rawDuration = typeof row.duration === 'number' ? row.duration : Number(row.duration);
+    const durationS =
+      Number.isFinite(rawDuration) && rawDuration >= 0 ? Math.round(rawDuration) : null;
+
+    items.push({
+      deezerTrackId,
+      title,
+      durationS,
+      artist,
+      albumDeezerId,
+      albumTitle,
+      coverUrl: pickDeezerCoverUrl(albumObj),
+    });
+  }
+
+  return items;
+}
+
+/**
  * Maps Deezer `/album/{id}` + `/album/{id}/tracks?limit=500` payloads into a normalized album bundle.
  * @param {unknown} albumPayload
  * @param {unknown} tracksPayload
@@ -206,6 +283,8 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
   const usedSlots = new Map();
   /** @type {Map<number, number>} */
   const maxPosByDisc = new Map();
+  /** @type {Set<number>} */
+  const seenTrackDeezerIds = new Set();
   const tracks = [];
 
   for (let i = 0; i < tracksRoot.length; i += 1) {
@@ -218,6 +297,15 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
     const trackTitle = typeof t.title === 'string' ? t.title.trim() : '';
     if (!trackTitle) {
       continue;
+    }
+
+    const rawTrackId = typeof t.id === 'number' ? t.id : Number(t.id);
+    const trackDeezerId =
+      Number.isSafeInteger(rawTrackId) && rawTrackId > 0 && !seenTrackDeezerIds.has(rawTrackId)
+        ? rawTrackId
+        : null;
+    if (trackDeezerId !== null) {
+      seenTrackDeezerIds.add(trackDeezerId);
     }
 
     const rawDisc = typeof t.disk_number === 'number' ? t.disk_number : Number(t.disk_number);
@@ -241,6 +329,7 @@ export function mapDeezerAlbumBundle(albumPayload, tracksPayload) {
       Number.isFinite(rawDuration) && rawDuration >= 0 ? Math.round(rawDuration) : null;
 
     tracks.push({
+      deezerId: trackDeezerId,
       discNumber,
       position,
       title: trackTitle,

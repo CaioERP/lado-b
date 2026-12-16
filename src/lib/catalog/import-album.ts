@@ -180,6 +180,7 @@ export async function importOrGetAlbumByDeezerId(deezerId: number): Promise<Impo
       ? admin.from('tracks').upsert(
           bundle.tracks.map((track) => ({
             album_id: albumId,
+            deezer_id: track.deezerId,
             disc_number: track.discNumber,
             position: track.position,
             title: track.title,

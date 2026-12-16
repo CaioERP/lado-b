@@ -13,8 +13,10 @@ import {
   mapDeezerGenres,
   mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
+  mapDeezerTrackSearchResponse,
   type DeezerAlbumBundle,
   type DeezerAlbumSearchItem,
+  type DeezerTrackSearchItem,
   type DeezerAlbumSummary,
   type DeezerArtist,
   type DeezerArtistAlbum,
@@ -413,4 +415,34 @@ export async function fetchDeezerAlbumSummary(
   }
 
   return { ok: true, data: summary };
+}
+
+/**
+ * Searches tracks on Deezer in a single request (`/search/track`), cached briefly
+ * via Next's fetch cache.
+ */
+export async function searchDeezerTracks(
+  rawQuery: string,
+  limit = 15,
+): Promise<DeezerResult<DeezerTrackSearchItem[]>> {
+  const query = rawQuery.trim();
+  if (!query) {
+    return { ok: true, data: [] };
+  }
+
+  const boundedLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
+  const encodedQuery = encodeURIComponent(query);
+
+  const response = await fetchDeezerJson(`/search/track?q=${encodedQuery}&limit=${boundedLimit}`, {
+    revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  return {
+    ok: true,
+    data: mapDeezerTrackSearchResponse(response.data),
+  };
 }

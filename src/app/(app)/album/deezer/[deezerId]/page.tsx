@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { importOrGetAlbumByDeezerId, parseDeezerIdParam } from '@/lib/catalog/import-album';
+import { encodeTrackHintQuery, parseTrackHintParams } from '@/lib/domain/track-match';
 import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
@@ -16,12 +17,24 @@ export async function generateMetadata(): Promise<Metadata> {
 
 interface ImportDeezerAlbumPageProps {
   params: Promise<{ deezerId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function ImportDeezerAlbumPage({ params }: ImportDeezerAlbumPageProps) {
-  const [session, { deezerId: rawDeezerId }, t] = await Promise.all([
+function firstParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? '';
+  }
+  return value ?? '';
+}
+
+export default async function ImportDeezerAlbumPage({
+  params,
+  searchParams,
+}: ImportDeezerAlbumPageProps) {
+  const [session, { deezerId: rawDeezerId }, query, t] = await Promise.all([
     getSessionIdentity(),
     params,
+    searchParams,
     getTranslations('album'),
   ]);
   if (!session) {
@@ -34,9 +47,16 @@ export default async function ImportDeezerAlbumPage({ params }: ImportDeezerAlbu
     notFound();
   }
 
+  const hint = parseTrackHintParams({
+    faixa: firstParam(query.faixa),
+    t: firstParam(query.t),
+    d: firstParam(query.d),
+  });
+  const hintQuery = hint ? encodeTrackHintQuery(hint) : '';
+
   const result = await importOrGetAlbumByDeezerId(deezerId);
   if (result.ok) {
-    redirect(`/album/${result.albumId}`);
+    redirect(hintQuery ? `/album/${result.albumId}?${hintQuery}` : `/album/${result.albumId}`);
   }
 
   if (result.reason === 'not_found') {
@@ -54,7 +74,7 @@ export default async function ImportDeezerAlbumPage({ params }: ImportDeezerAlbu
 
       <div className="flex flex-wrap gap-3">
         <Link
-          href={`/album/deezer/${deezerId}`}
+          href={hintQuery ? `/album/deezer/${deezerId}?${hintQuery}` : `/album/deezer/${deezerId}`}
           className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
         >
           {t('importRetryCta')}

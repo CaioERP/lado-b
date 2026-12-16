@@ -34,6 +34,7 @@ interface TracklistSectionProps {
   embedded?: boolean;
   /** Notified whenever the viewer's derived favorite track changes (used by the round sheet). */
   onFavoriteChange?: (favorite: ViewerFavoriteTrack | null) => void;
+  highlightTrackId?: string | null;
 }
 
 export function TracklistSection({

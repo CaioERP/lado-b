@@ -12,13 +12,17 @@ const search = {
   subtitleRoundPick: '{groupName} · prazo em {time}',
   subtitleGroupAdd: 'Procure no catálogo do Deezer para adicionar à lista do grupo.',
   subtitleAlbums: 'Procure discos pelo nome ou artista para avaliar ou colocar na fila.',
+  subtitleSongs: 'Procure uma música pelo nome ou artista para abrir o disco e dar sua nota.',
   subtitlePeople: 'Encontre amigos pelo nome ou @username para seguir.',
   tabNavAria: 'Tipo de busca',
   tabAlbums: 'Álbuns',
+  tabSongs: 'Músicas',
   tabPeople: 'Pessoas',
   inputLabelAlbums: 'Buscar por álbum ou artista',
+  inputLabelSongs: 'Buscar por música ou artista',
   inputLabelPeople: 'Buscar por nome ou @username',
   inputPlaceholderAlbums: 'Álbum ou artista',
+  inputPlaceholderSongs: 'Música ou artista',
   inputPlaceholderPeople: 'Nome ou @username',
   submitCta: 'Buscar',
   emptyAlbumsPrompt:
@@ -35,6 +39,15 @@ const search = {
   artistResultsAria: 'Artistas encontrados',
   artistLabel: 'Artista',
   alreadyRated: 'Você já avaliou · {score}',
+  emptySongsPrompt:
+    'Digite o nome de uma música ou de um artista para buscar no catálogo do Deezer.',
+  noSongsFound:
+    'Nenhuma música encontrada para “{query}”. Confira a grafia ou tente buscar pelo nome do artista.',
+  songsFoundCount: {
+    one: '1 música encontrada',
+    other: '{count} músicas encontradas',
+  },
+  songResultsAria: 'Resultados da busca de músicas',
   emptyPeoplePrompt: 'Digite um nome ou @username acima para encontrar amigos no Lado B.',
   peopleError: 'Não foi possível concluir a busca agora. Tente novamente em instantes.',
   noPeopleFound: 'Nenhuma pessoa encontrada para “{query}”. Confira a grafia ou tente outro nome.',

@@ -6,8 +6,12 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
-import { searchDeezerAlbums, searchDeezerArtists } from '@/lib/catalog/deezer';
-import type { DeezerAlbumSearchItem, DeezerArtistSearchItem } from '@/lib/catalog/deezer-types';
+import { searchDeezerAlbums, searchDeezerArtists, searchDeezerTracks } from '@/lib/catalog/deezer';
+import type {
+  DeezerAlbumSearchItem,
+  DeezerArtistSearchItem,
+  DeezerTrackSearchItem,
+} from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
 import { getGroupExistingDeezerIds, getGroupRow, type GroupSearchContext } from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
@@ -17,9 +21,12 @@ import {
   type RoundPickContext,
 } from '@/lib/data/rounds';
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { formatTrackDuration } from '@/lib/domain/review';
 import { formatMembersAlreadyRatedLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
 import { normalizeSearchQuery, pickSearchArtistMatches } from '@/lib/domain/search';
+import { buildSongSearchAlbumHref } from '@/lib/domain/track-match';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
@@ -40,7 +47,7 @@ interface BuscarPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type SearchTab = 'albuns' | 'pessoas';
+type SearchTab = 'albuns' | 'musicas' | 'pessoas';
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
@@ -62,6 +69,8 @@ function buildSearchHref(
   const params = new URLSearchParams();
   if (tab === 'pessoas') {
     params.set('tipo', 'pessoas');
+  } else if (tab === 'musicas') {
+    params.set('tipo', 'musicas');
   }
   if (tab === 'albuns' && groupId) {
     params.set('grupo', groupId);
@@ -93,7 +102,14 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const rawRoundId = firstParam(params.rodada).trim();
   const candidateGroupId = isUuid(rawGroupId) ? rawGroupId : null;
   const candidateRoundId = isUuid(rawRoundId) ? rawRoundId : null;
-  const activeTab: SearchTab = rawTab === 'pessoas' ? 'pessoas' : 'albuns';
+  const activeTab: SearchTab =
+    candidateGroupId !== null
+      ? 'albuns'
+      : rawTab === 'pessoas'
+        ? 'pessoas'
+        : rawTab === 'musicas'
+          ? 'musicas'
+          : 'albuns';
   const rawQuery = firstParam(params.q);
   const query =
     activeTab === 'pessoas' ? normalizeSearchQuery(rawQuery) : normalizeAlbumQuery(rawQuery);
@@ -107,6 +123,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let albumErrorMessage: string | null = null;
   let groupContext: GroupSearchContext | null = null;
   let roundPickContext: RoundPickContext | null = null;
+
+  let songResults: DeezerTrackSearchItem[] = [];
+  let songErrorMessage: string | null = null;
 
   let peopleResults: {
     id: string;
@@ -180,6 +199,15 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         existingDeezerIds: new Set<number>(),
       };
     }
+  } else if (activeTab === 'musicas') {
+    if (query) {
+      const songRes = await searchDeezerTracks(query, 15);
+      if (!songRes.ok) {
+        songErrorMessage = songRes.message;
+      } else {
+        songResults = songRes.data;
+      }
+    }
   } else if (query) {
     const { data, error } = await session.supabase.rpc('search_profiles', {
       search_query: query,
@@ -203,6 +231,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const activeGroupId = groupContext?.id ?? null;
   const activeRoundId = roundPickContext?.roundId ?? null;
   const albumsTabHref = buildSearchHref('albuns', query, activeGroupId, activeRoundId);
+  const songsTabHref = buildSearchHref('musicas', query);
   const peopleTabHref = buildSearchHref('pessoas', query);
 
   return (
@@ -248,7 +277,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                 ? t('subtitleGroupAdd')
                 : activeTab === 'albuns'
                   ? t('subtitleAlbums')
-                  : t('subtitlePeople')}
+                  : activeTab === 'musicas'
+                    ? t('subtitleSongs')
+                    : t('subtitlePeople')}
           </p>
         </header>
 
@@ -270,6 +301,18 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               {t('tabAlbums')}
             </Link>
             <Link
+              href={songsTabHref}
+              aria-current={activeTab === 'musicas' ? 'page' : undefined}
+              className={[
+                'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+                activeTab === 'musicas'
+                  ? 'border-agulha text-papel'
+                  : 'border-transparent text-encarte hover:text-papel',
+              ].join(' ')}
+            >
+              {t('tabSongs')}
+            </Link>
+            <Link
               href={peopleTabHref}
               aria-current={activeTab === 'pessoas' ? 'page' : undefined}
               className={[
@@ -286,10 +329,15 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
 
         <form method="get" action="/buscar" role="search" className="flex items-stretch gap-2.5">
           {activeTab === 'pessoas' ? <input type="hidden" name="tipo" value="pessoas" /> : null}
+          {activeTab === 'musicas' ? <input type="hidden" name="tipo" value="musicas" /> : null}
           {activeGroupId ? <input type="hidden" name="grupo" value={activeGroupId} /> : null}
           {activeRoundId ? <input type="hidden" name="rodada" value={activeRoundId} /> : null}
           <label htmlFor="search-input" className="sr-only">
-            {activeTab === 'albuns' ? t('inputLabelAlbums') : t('inputLabelPeople')}
+            {activeTab === 'albuns'
+              ? t('inputLabelAlbums')
+              : activeTab === 'musicas'
+                ? t('inputLabelSongs')
+                : t('inputLabelPeople')}
           </label>
           <input
             id="search-input"
@@ -297,12 +345,16 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
             type="search"
             defaultValue={rawQuery}
             placeholder={
-              activeTab === 'albuns' ? t('inputPlaceholderAlbums') : t('inputPlaceholderPeople')
+              activeTab === 'albuns'
+                ? t('inputPlaceholderAlbums')
+                : activeTab === 'musicas'
+                  ? t('inputPlaceholderSongs')
+                  : t('inputPlaceholderPeople')
             }
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            maxLength={activeTab === 'albuns' ? 80 : 60}
+            maxLength={activeTab === 'pessoas' ? 60 : 80}
             className="min-h-11 min-w-0 flex-1 rounded-control border border-borda-controle bg-capa px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
           />
           <Button type="submit" variant="secondary">
@@ -469,6 +521,74 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                           {t('alreadyRated', { score: formatScore(match.score) })}
                         </p>
                       ) : null}
+                    </ListRow>
+                  );
+                })}
+              </List>
+            </section>
+          )
+        ) : activeTab === 'musicas' ? (
+          !query ? (
+            <section className="border-t border-linha pt-6">
+              <p className="max-w-[55ch] text-body text-encarte">{t('emptySongsPrompt')}</p>
+            </section>
+          ) : songErrorMessage ? (
+            <section className="space-y-3 border-t border-linha pt-6">
+              <p role="alert" className="text-body text-atrito">
+                {songErrorMessage}
+              </p>
+              <Link
+                href={buildSearchHref('musicas', query)}
+                className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
+              >
+                {t('retryCta')}
+              </Link>
+            </section>
+          ) : songResults.length === 0 ? (
+            <section className="space-y-3 border-t border-linha pt-6">
+              <p className="max-w-[55ch] text-body text-encarte">{t('noSongsFound', { query })}</p>
+              <Link
+                href="/buscar?tipo=musicas"
+                className="inline-flex min-h-11 items-center text-caption text-papel underline underline-offset-4 hover:text-agulha"
+              >
+                {t('clearSearchCta')}
+              </Link>
+            </section>
+          ) : (
+            <section className="space-y-2 border-t border-linha pt-4">
+              <p className="text-caption tabular-nums text-encarte">
+                {t('songsFoundCount', { count: songResults.length })}
+              </p>
+
+              <List aria-label={t('songResultsAria')}>
+                {songResults.map((track) => {
+                  const durationLabel = formatTrackDuration(track.durationS);
+                  return (
+                    <ListRow
+                      key={track.deezerTrackId}
+                      href={buildSongSearchAlbumHref(track)}
+                      leading={
+                        <Cover
+                          src={track.coverUrl}
+                          alt=""
+                          size="sm"
+                          seed={`${track.artist}-${track.albumTitle}`}
+                        />
+                      }
+                      trailing={
+                        durationLabel ? (
+                          <span className="shrink-0 text-caption tabular-nums text-encarte">
+                            {durationLabel}
+                          </span>
+                        ) : null
+                      }
+                    >
+                      <p className="truncate text-body font-semibold text-papel">
+                        {formatTrackDisplayTitle(track.title)}
+                      </p>
+                      <p className="truncate text-caption text-encarte">
+                        {track.artist} · {track.albumTitle}
+                      </p>
                     </ListRow>
                   );
                 })}

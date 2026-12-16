@@ -8,6 +8,7 @@ import {
   mapDeezerGenres as rawMapDeezerGenres,
   mapDeezerRelatedArtists as rawMapDeezerRelatedArtists,
   mapDeezerSearchResponse as rawMapDeezerSearchResponse,
+  mapDeezerTrackSearchResponse as rawMapDeezerTrackSearchResponse,
   parseReleaseYear as rawParseReleaseYear,
   pickDeezerCoverUrl as rawPickDeezerCoverUrl,
   slugifyDeezerGenre as rawSlugifyDeezerGenre,
@@ -30,10 +31,21 @@ export interface DeezerAlbumSearchItem {
 }
 
 export interface DeezerTrackItem {
+  deezerId: number | null;
   discNumber: number;
   position: number;
   title: string;
   durationS: number | null;
+}
+
+export interface DeezerTrackSearchItem {
+  deezerTrackId: number;
+  title: string;
+  durationS: number | null;
+  artist: string;
+  albumDeezerId: number;
+  albumTitle: string;
+  coverUrl: string | null;
 }
 
 export interface DeezerBroadGenreItem {
@@ -113,6 +125,10 @@ export function slugifyDeezerGenre(name: string): string {
 
 export function mapDeezerSearchResponse(payload: unknown): DeezerAlbumSearchItem[] {
   return rawMapDeezerSearchResponse(payload);
+}
+
+export function mapDeezerTrackSearchResponse(payload: unknown): DeezerTrackSearchItem[] {
+  return rawMapDeezerTrackSearchResponse(payload);
 }
 
 export function mapDeezerAlbumBundle(
