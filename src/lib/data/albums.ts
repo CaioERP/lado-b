@@ -281,3 +281,48 @@ export async function getAlbumPageData(
     topAlbumsCount: topAlbums.length,
   };
 }
+
+export interface RoundSheetTracks {
+  tracks: TrackRow[];
+  trackRatings: Record<string, TrackRatingSummary>;
+}
+
+/**
+ * Tracklist for the blind round rating sheet: the album's tracks plus ONLY the viewer's own
+ * track ratings (never other members'), so the blind round leaks no one else's scores.
+ */
+export async function getRoundSheetTracks(
+  supabase: SupabaseClient<Database>,
+  albumId: string,
+  viewerId: string,
+): Promise<RoundSheetTracks> {
+  if (!isUuid(albumId)) {
+    return { tracks: [], trackRatings: {} };
+  }
+
+  const [tracksRes, ratingsRes] = await Promise.all([
+    supabase
+      .from('tracks')
+      .select('id, album_id, disc_number, position, title, duration_s')
+      .eq('album_id', albumId)
+      .order('disc_number', { ascending: true })
+      .order('position', { ascending: true }),
+    supabase
+      .from('track_ratings')
+      .select('track_id, user_id, score')
+      .eq('album_id', albumId)
+      .eq('user_id', viewerId),
+  ]);
+
+  return {
+    tracks: tracksRes.data ?? [],
+    trackRatings: summarizeAlbumTrackRatings(
+      (ratingsRes.data ?? []).map((row) => ({
+        trackId: row.track_id,
+        userId: row.user_id,
+        score: Number(row.score),
+      })),
+      viewerId,
+    ),
+  };
+}

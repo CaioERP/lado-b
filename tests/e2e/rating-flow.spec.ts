@@ -80,6 +80,17 @@ test.describe('Rating flow design fixes (F4, F7, F8, F16, F23, F32 — read-only
     await expect(dialog.getByRole('heading', { name: /Avaliar Acabou Chorare/i })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
 
+    // The sheet also lists the tracks (collapsed), rateable, with no other member's track scores.
+    const tracksToggle = dialog.getByRole('button', { name: /^Faixas/ });
+    await expect(tracksToggle).toHaveAttribute('aria-expanded', 'false');
+    await tracksToggle.click();
+    await expect(tracksToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog.locator('li[data-track-id]').first()).toBeVisible();
+    await expect(
+      dialog.locator('button[data-testid^="track-rate-trigger-"]').first(),
+    ).toBeVisible();
+    await expect(dialog.locator('[data-testid^="track-average-"]')).toHaveCount(0);
+
     // Escape closes the sheet cleanly without leaking scores
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

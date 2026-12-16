@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { deleteTrackRatingAction, saveTrackRatingAction } from '@/lib/actions/track-rating';
 import type { TrackRow } from '@/lib/data/albums';
 import { formatTrackDuration } from '@/lib/domain/review';
@@ -17,6 +17,7 @@ import {
   deriveViewerFavoriteTrack,
   formatTrackDisplayTitle,
   type TrackRatingSummary,
+  type ViewerFavoriteTrack,
 } from '@/lib/domain/track-rating';
 import { useTranslations } from '@/lib/i18n/client';
 
@@ -29,6 +30,10 @@ interface TracklistSectionProps {
   tracks: TrackRow[];
   initialRatings: Record<string, TrackRatingSummary>;
   canRate: boolean;
+  /** Rendered inside a Sheet (round rating): no top rule, and no page refresh after each save. */
+  embedded?: boolean;
+  /** Notified whenever the viewer's derived favorite track changes (used by the round sheet). */
+  onFavoriteChange?: (favorite: ViewerFavoriteTrack | null) => void;
 }
 
 export function TracklistSection({
@@ -36,6 +41,8 @@ export function TracklistSection({
   tracks,
   initialRatings,
   canRate,
+  embedded = false,
+  onFavoriteChange,
 }: TracklistSectionProps) {
   const router = useRouter();
   const t = useTranslations('album');
@@ -76,6 +83,10 @@ export function TracklistSection({
       ),
     [tracks, viewerScores],
   );
+
+  useEffect(() => {
+    onFavoriteChange?.(derivedFavorite);
+  }, [derivedFavorite, onFavoriteChange]);
 
   const totalSeconds = tracks.reduce((sum, track) => sum + (track.duration_s ?? 0), 0);
   const viewerRatedCount = Object.values(viewerScores).filter((score) => score !== null).length;
@@ -144,7 +155,9 @@ export function TracklistSection({
     setLiveAnnouncement(
       t('trackSavedAnnouncement', { score: formatScore(result.score), title: displayTitle }),
     );
-    router.refresh();
+    if (!embedded) {
+      router.refresh();
+    }
   }
 
   async function handleRemove(track: TrackRow) {
@@ -181,13 +194,19 @@ export function TracklistSection({
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
     setLiveAnnouncement(t('trackRemovedAnnouncement', { title: displayTitle }));
     setExpandedTrackId((current) => (current === track.id ? null : current));
-    router.refresh();
+    if (!embedded) {
+      router.refresh();
+    }
   }
 
   return (
     <section
       aria-labelledby="album-tracks-heading"
-      className="space-y-4 border-t border-linha pt-2"
+      className={[
+        embedded ? 'border-b border-linha pb-2' : 'border-t border-linha pt-2',
+        // Only space children out when open, so the collapsed bar stays compact.
+        isOpen ? (embedded ? 'space-y-3' : 'space-y-4') : '',
+      ].join(' ')}
     >
       <div className="space-y-1">
         {tracks.length > 0 ? (
@@ -312,7 +331,8 @@ export function TracklistSection({
                               </span>
                             ) : null}
 
-                            {formattedAvg !== null && ratingCount > 0 ? (
+                            {/* Embedded (blind round sheet): the "average" would only echo the viewer's own score. */}
+                            {!embedded && formattedAvg !== null && ratingCount > 0 ? (
                               <span
                                 data-testid={`track-average-${track.id}`}
                                 className="inline-flex items-baseline gap-1 px-1 text-caption tabular-nums"

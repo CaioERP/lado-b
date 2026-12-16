@@ -32,6 +32,7 @@ import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { getRoundSheetTracks } from '@/lib/data/albums';
 import { CloseRoundEarlyButton } from './close-round-early-button';
 import { RoundRatingSheet } from './round-rating-sheet';
 import { RoundReveal } from './round-reveal';
@@ -217,9 +218,15 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
       ? roundPolemica
       : null;
 
+  // Blind state: the rating sheet also lists the tracks, with only the viewer's own track scores.
+  const sheetTracks =
+    !canSeeScores && round.album
+      ? await getRoundSheetTracks(session.supabase, round.album.id, session.user.id)
+      : null;
+
   const clientNamespaces = canSeeScores
     ? (['rounds', 'reveal', 'social', 'review'] as const)
-    : (['rounds', 'review'] as const);
+    : (['rounds', 'review', 'album'] as const);
 
   return (
     <TranslationsProvider namespaces={clientNamespaces}>
@@ -353,6 +360,8 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                       albumId={round.album.id}
                       albumTitle={round.album.title}
                       initialOpen={shouldOpenRatingSheet}
+                      tracks={sheetTracks?.tracks}
+                      trackRatings={sheetTracks?.trackRatings}
                     />
                     {canCloseEarly && closeConfirmationText ? (
                       <CloseRoundEarlyButton
