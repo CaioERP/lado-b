@@ -32,6 +32,8 @@ const search = {
     other: '{count} álbuns encontrados',
   },
   albumResultsAria: 'Resultados da busca de álbuns',
+  artistResultsAria: 'Artistas encontrados',
+  artistLabel: 'Artista',
   alreadyRated: 'Você já avaliou · {score}',
   emptyPeoplePrompt: 'Digite um nome ou @username acima para encontrar amigos no Lado B.',
   peopleError: 'Não foi possível concluir a busca agora. Tente novamente em instantes.',

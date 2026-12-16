@@ -9,6 +9,7 @@ import {
   mapDeezerAlbumSummary,
   mapDeezerArtist,
   mapDeezerArtistAlbums,
+  mapDeezerArtistSearchResponse,
   mapDeezerGenres,
   mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
@@ -216,5 +217,39 @@ describe('Deezer response mappers (saved JSON fixtures)', () => {
     expect(mapDeezerArtist({ id: -5, name: 'Negative' })).toBeNull();
     expect(mapDeezerArtist({ id: 42, name: '   ' })).toBeNull();
     expect(mapDeezerArtist(null)).toBeNull();
+  });
+});
+
+describe('mapDeezerArtistSearchResponse', () => {
+  it('maps id, name, picture and fans, dropping invalid rows and duplicates', () => {
+    const payload = {
+      data: [
+        {
+          id: 232,
+          name: ' Caetano Veloso ',
+          picture_xl: 'http://cdn-images.dzcdn.net/images/artist/x/1000x1000.jpg',
+          nb_fan: 2184144,
+        },
+        { id: 232, name: 'Caetano Veloso', nb_fan: 1 },
+        { id: 0, name: 'Bad id', nb_fan: 10 },
+        { id: 99, name: '   ', nb_fan: 10 },
+        { id: '4895294', name: 'Caetano', nb_fan: '556' },
+      ],
+    };
+
+    expect(mapDeezerArtistSearchResponse(payload)).toEqual([
+      {
+        id: 232,
+        name: 'Caetano Veloso',
+        pictureUrl: 'https://cdn-images.dzcdn.net/images/artist/x/1000x1000.jpg',
+        fans: 2184144,
+      },
+      { id: 4895294, name: 'Caetano', pictureUrl: null, fans: 556 },
+    ]);
+  });
+
+  it('returns an empty list for malformed payloads', () => {
+    expect(mapDeezerArtistSearchResponse(null)).toEqual([]);
+    expect(mapDeezerArtistSearchResponse({ data: 'nope' })).toEqual([]);
   });
 });

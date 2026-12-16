@@ -6,8 +6,8 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
-import { searchDeezerAlbums } from '@/lib/catalog/deezer';
-import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
+import { searchDeezerAlbums, searchDeezerArtists } from '@/lib/catalog/deezer';
+import type { DeezerAlbumSearchItem, DeezerArtistSearchItem } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
 import { getGroupExistingDeezerIds, getGroupRow, type GroupSearchContext } from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
@@ -19,7 +19,7 @@ import {
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { formatMembersAlreadyRatedLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
 import { formatScore } from '@/lib/domain/score';
-import { normalizeSearchQuery } from '@/lib/domain/search';
+import { normalizeSearchQuery, pickSearchArtistMatches } from '@/lib/domain/search';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
@@ -98,6 +98,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const query =
     activeTab === 'pessoas' ? normalizeSearchQuery(rawQuery) : normalizeAlbumQuery(rawQuery);
 
+  // Artists only surface in a plain search: picking for a round/group is about albums.
+  const showArtists = !candidateGroupId && !candidateRoundId;
+  let artistMatches: DeezerArtistSearchItem[] = [];
   let albumResults: DeezerAlbumSearchItem[] = [];
   let albumMatches = new Map<number, ViewerSearchMatch>();
   let membersWhoRated = new Map<number, string[]>();
@@ -118,12 +121,13 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
 
   if (activeTab === 'albuns') {
     // Wave 1: run Deezer search, group lookup, and round-pick validation concurrently.
-    const [searchRes, groupRow, loadedRoundPickContext] = await Promise.all([
+    const [searchRes, groupRow, loadedRoundPickContext, artistSearchRes] = await Promise.all([
       query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
       candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
       candidateGroupId && candidateRoundId
         ? getRoundPickContext(session.supabase, candidateGroupId, candidateRoundId, session.user.id)
         : Promise.resolve(null),
+      query && showArtists ? searchDeezerArtists(query, 5) : Promise.resolve(null),
     ]);
 
     roundPickContext = loadedRoundPickContext;
@@ -162,6 +166,11 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
           }
         }
       }
+    }
+
+    // Artist search failures are non-blocking: albums still render.
+    if (artistSearchRes?.ok) {
+      artistMatches = pickSearchArtistMatches(query, artistSearchRes.data, albumResults);
     }
 
     if (groupRow && !groupContext) {
@@ -300,6 +309,26 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
             {t('submitCta')}
           </Button>
         </form>
+
+        {/* Matching artists come first, above the album results. */}
+        {activeTab === 'albuns' && artistMatches.length > 0 ? (
+          <section className="border-t border-linha pt-2" data-testid="search-artist-results">
+            <List aria-label={t('artistResultsAria')}>
+              {artistMatches.map((artist) => (
+                <ListRow
+                  key={artist.id}
+                  href={`/artista/${artist.id}`}
+                  leading={
+                    <Avatar name={artist.name} src={artist.pictureUrl} size="md" decorative />
+                  }
+                >
+                  <p className="truncate text-body font-semibold text-papel">{artist.name}</p>
+                  <p className="text-caption text-encarte">{t('artistLabel')}</p>
+                </ListRow>
+              ))}
+            </List>
+          </section>
+        ) : null}
 
         {activeTab === 'albuns' ? (
           !query ? (

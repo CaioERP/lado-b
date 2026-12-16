@@ -32,6 +32,8 @@ const search = {
     other: '{count} albums found',
   },
   albumResultsAria: 'Album search results',
+  artistResultsAria: 'Artists found',
+  artistLabel: 'Artist',
   alreadyRated: 'You already rated · {score}',
   emptyPeoplePrompt: 'Type a name or @username above to find friends on Lado B.',
   peopleError: 'Couldn’t complete the search right now. Please try again shortly.',

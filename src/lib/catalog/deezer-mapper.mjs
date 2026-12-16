@@ -385,6 +385,41 @@ export function mapDeezerArtist(payload) {
 }
 
 /**
+ * Maps Deezer `/search/artist` payload to `{ id, name, pictureUrl, fans }[]` (deduped by id,
+ * Deezer relevance order preserved).
+ * @param {unknown} payload
+ */
+export function mapDeezerArtistSearchResponse(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return [];
+  }
+
+  const data = /** @type {Record<string, unknown>} */ (payload).data;
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const seenIds = new Set();
+  const items = [];
+
+  for (const entry of data) {
+    const artist = mapDeezerArtist(entry);
+    if (!artist || seenIds.has(artist.id)) {
+      continue;
+    }
+    seenIds.add(artist.id);
+
+    const row = /** @type {Record<string, unknown>} */ (entry);
+    const rawFans = typeof row.nb_fan === 'number' ? row.nb_fan : Number(row.nb_fan);
+    const fans = Number.isFinite(rawFans) && rawFans >= 0 ? Math.trunc(rawFans) : 0;
+
+    items.push({ ...artist, fans });
+  }
+
+  return items;
+}
+
+/**
  * Maps Deezer `/artist/{id}/related` payload to clean related artist entries.
  * @param {unknown} payload
  */

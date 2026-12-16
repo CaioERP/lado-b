@@ -46,3 +46,32 @@ test('artist page: opening Caetano Veloso from Tropicália shows No Lado B and D
   await expect(discographyLinks.first()).toBeVisible();
   expect(await discographyLinks.count()).toBeGreaterThanOrEqual(1);
 });
+
+test('search: a matching artist is listed before the album results and opens its page', async ({
+  page,
+}) => {
+  await devLoginAsNina(page);
+
+  await page.goto('/buscar?q=caetano');
+  const artistResults = page.getByRole('list', { name: 'Artistas encontrados' });
+  const albumResults = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
+  await expect(artistResults).toBeVisible();
+  await expect(albumResults).toBeVisible();
+
+  // The artist block comes first in the document, above the albums.
+  const artistTop = (await artistResults.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  const albumsTop = (await albumResults.boundingBox())?.y ?? 0;
+  expect(artistTop).toBeLessThan(albumsTop);
+
+  await artistResults
+    .getByRole('link', { name: /Caetano Veloso/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/artista\/232$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Caetano Veloso' })).toBeVisible();
+
+  // Searching an album title owned by someone else does not push a namesake artist on top.
+  await page.goto('/buscar?q=Blonde');
+  await expect(page.getByRole('list', { name: /Resultados da busca de álbuns/i })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Artistas encontrados' })).toHaveCount(0);
+});

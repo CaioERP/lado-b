@@ -9,6 +9,7 @@ import {
   mapDeezerAlbumSummary,
   mapDeezerArtist,
   mapDeezerArtistAlbums,
+  mapDeezerArtistSearchResponse,
   mapDeezerGenres,
   mapDeezerRelatedArtists,
   mapDeezerSearchResponse,
@@ -17,6 +18,7 @@ import {
   type DeezerAlbumSummary,
   type DeezerArtist,
   type DeezerArtistAlbum,
+  type DeezerArtistSearchItem,
   type DeezerGenreEntry,
   type DeezerRelatedArtist,
 } from './deezer-types';
@@ -159,6 +161,36 @@ export async function searchDeezerAlbums(
   return {
     ok: true,
     data: mapDeezerSearchResponse(response.data),
+  };
+}
+
+/**
+ * Searches artists on Deezer (`/search/artist`) in a single request, cached briefly like album
+ * search. Used to surface a matching artist above album results.
+ */
+export async function searchDeezerArtists(
+  rawQuery: string,
+  limit = 5,
+): Promise<DeezerResult<DeezerArtistSearchItem[]>> {
+  const query = rawQuery.trim();
+  if (!query) {
+    return { ok: true, data: [] };
+  }
+
+  const boundedLimit = Math.min(10, Math.max(1, Math.trunc(limit)));
+  const encodedQuery = encodeURIComponent(query);
+
+  const response = await fetchDeezerJson(`/search/artist?q=${encodedQuery}&limit=${boundedLimit}`, {
+    revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  return {
+    ok: true,
+    data: mapDeezerArtistSearchResponse(response.data),
   };
 }
 

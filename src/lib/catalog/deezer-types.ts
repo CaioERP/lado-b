@@ -3,6 +3,7 @@ import {
   mapDeezerAlbumBundle as rawMapDeezerAlbumBundle,
   mapDeezerAlbumSummary as rawMapDeezerAlbumSummary,
   mapDeezerArtist as rawMapDeezerArtist,
+  mapDeezerArtistSearchResponse as rawMapDeezerArtistSearchResponse,
   mapDeezerArtistAlbums as rawMapDeezerArtistAlbums,
   mapDeezerGenres as rawMapDeezerGenres,
   mapDeezerRelatedArtists as rawMapDeezerRelatedArtists,
@@ -123,6 +124,14 @@ export function mapDeezerAlbumBundle(
 
 export function mapDeezerArtist(payload: unknown): DeezerArtist | null {
   return rawMapDeezerArtist(payload);
+}
+
+export interface DeezerArtistSearchItem extends DeezerArtist {
+  fans: number;
+}
+
+export function mapDeezerArtistSearchResponse(payload: unknown): DeezerArtistSearchItem[] {
+  return rawMapDeezerArtistSearchResponse(payload);
 }
 
 export function mapDeezerRelatedArtists(payload: unknown): DeezerRelatedArtist[] {
