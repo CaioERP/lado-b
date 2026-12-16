@@ -135,7 +135,9 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
       await impersonateAuthenticated(db, ninaId);
 
       // Authenticated can read catalog tables
-      const readAlbum = await db.query(`select id from public.albums where id = $1`, [cat.albumAId]);
+      const readAlbum = await db.query(`select id from public.albums where id = $1`, [
+        cat.albumAId,
+      ]);
       expect(readAlbum.rowCount).toBe(1);
       const readTracks = await db.query(`select id from public.tracks where album_id = $1`, [
         cat.albumAId,
@@ -163,7 +165,9 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
 
       for (const [idx, [sql, params]] of writeQueries.entries()) {
         await db.query(`savepoint sp_cat_${idx}`);
-        await expect(db.query(sql, params)).rejects.toThrow(/permission denied|row-level security/i);
+        await expect(db.query(sql, params)).rejects.toThrow(
+          /permission denied|row-level security/i,
+        );
         await db.query(`rollback to savepoint sp_cat_${idx}`);
       }
     });
@@ -209,7 +213,9 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
       ]);
       expect(updateOther.rowCount).toBe(0);
 
-      const deleteOther = await db.query(`delete from public.reviews where id = $1`, [rafaReviewId]);
+      const deleteOther = await db.query(`delete from public.reviews where id = $1`, [
+        rafaReviewId,
+      ]);
       expect(deleteOther.rowCount).toBe(0);
 
       await db.query('savepoint sp_tag_other');
@@ -220,10 +226,9 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
       ).rejects.toThrow(/row-level security/i);
       await db.query('rollback to savepoint sp_tag_other');
 
-      const deleteOtherTag = await db.query(
-        `delete from public.review_tags where review_id = $1`,
-        [rafaReviewId],
-      );
+      const deleteOtherTag = await db.query(`delete from public.review_tags where review_id = $1`, [
+        rafaReviewId,
+      ]);
       expect(deleteOtherTag.rowCount).toBe(0);
 
       // Nina creates, updates, and deletes her own review
@@ -318,7 +323,7 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
     });
   });
 
-  it('enforces Top 4 position range (1..4) and per-user uniqueness', async () => {
+  it('enforces Top albums position range (1..10) and per-user uniqueness', async () => {
     await withRollback(client, async (db) => {
       const cat = await insertSyntheticCatalog(db);
       await impersonateAuthenticated(db, ninaId);
@@ -326,8 +331,8 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
       // Clear Nina's existing top albums inside transaction for deterministic slot test
       await db.query(`delete from public.profile_top_albums where user_id = $1`, [ninaId]);
 
-      // Positions 0 and 5 rejected
-      for (const badPos of [0, 5]) {
+      // Positions 0 and 11 rejected (range widened to 1..10 in M8g)
+      for (const badPos of [0, 11]) {
         await db.query('savepoint sp_bad_pos');
         await expect(
           db.query(
@@ -504,10 +509,9 @@ describe.skipIf(!DB_URL)('M2 catalog, reviews, tags, Top 4, queue, and stats RLS
       const afterLeoProfileStats = await db.query<{
         review_count: number;
         average_score: string | null;
-      }>(
-        `select review_count, average_score from public.profile_review_stats where user_id = $1`,
-        [leoId],
-      );
+      }>(`select review_count, average_score from public.profile_review_stats where user_id = $1`, [
+        leoId,
+      ]);
       expect(afterLeoProfileStats.rows[0]?.review_count).toBe(0);
       expect(afterLeoProfileStats.rows[0]?.average_score).toBeNull();
 

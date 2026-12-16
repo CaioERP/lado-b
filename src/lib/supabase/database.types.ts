@@ -777,6 +777,74 @@ export type Database = {
           },
         ];
       };
+      profile_top_tracks: {
+        Row: {
+          album_id: string;
+          created_at: string;
+          position: number;
+          track_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          album_id: string;
+          created_at?: string;
+          position: number;
+          track_id: string;
+          user_id: string;
+        };
+        Update: {
+          album_id?: string;
+          created_at?: string;
+          position?: number;
+          track_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'profile_top_tracks_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'album_review_stats';
+            referencedColumns: ['album_id'];
+          },
+          {
+            foreignKeyName: 'profile_top_tracks_album_id_fkey';
+            columns: ['album_id'];
+            isOneToOne: false;
+            referencedRelation: 'albums';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'profile_top_tracks_track_same_album_fkey';
+            columns: ['track_id', 'album_id'];
+            isOneToOne: false;
+            referencedRelation: 'tracks';
+            referencedColumns: ['id', 'album_id'];
+          },
+          {
+            foreignKeyName: 'profile_top_tracks_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_follow_counts';
+            referencedColumns: ['profile_id'];
+          },
+          {
+            foreignKeyName: 'profile_top_tracks_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profile_review_stats';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'profile_top_tracks_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       profiles: {
         Row: {
           avatar_color: string;
@@ -788,6 +856,8 @@ export type Database = {
           is_public: boolean;
           locale: string | null;
           top_albums_mode: string;
+          top_albums_size: number;
+          top_tracks_mode: string;
           updated_at: string;
           username: string | null;
         };
@@ -802,6 +872,8 @@ export type Database = {
           is_public?: boolean;
           locale?: string | null;
           top_albums_mode?: string;
+          top_albums_size?: number;
+          top_tracks_mode?: string;
           updated_at?: string;
           username?: string | null;
         };
@@ -815,6 +887,8 @@ export type Database = {
           is_public?: boolean;
           locale?: string | null;
           top_albums_mode?: string;
+          top_albums_size?: number;
+          top_tracks_mode?: string;
           updated_at?: string;
           username?: string | null;
         };
@@ -1263,6 +1337,7 @@ export type Database = {
       tracks: {
         Row: {
           album_id: string;
+          deezer_id: number | null;
           disc_number: number;
           duration_s: number | null;
           id: string;
@@ -1272,6 +1347,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           album_id: string;
+          deezer_id?: number | null;
           disc_number?: number;
           duration_s?: number | null;
           id?: string;
@@ -1280,6 +1356,7 @@ export type Database = {
         };
         Update: {
           album_id?: string;
+          deezer_id?: number | null;
           disc_number?: number;
           duration_s?: number | null;
           id?: string;
@@ -1756,6 +1833,10 @@ export type Database = {
       smoothed_mean: { Args: { target_user_id: string }; Returns: number };
       start_rounds: { Args: { group_id: string }; Returns: string };
       stop_rounds: { Args: { group_id: string }; Returns: undefined };
+      track_rating_visible_to: {
+        Args: { album_id: string; author_id: string; reader_id: string };
+        Returns: boolean;
+      };
       transfer_ownership: { Args: { group_id: string; new_owner_id: string }; Returns: undefined };
     };
     Enums: {

@@ -197,7 +197,7 @@ export async function getAlbumPageData(
     getAlbumRow(supabase, albumId),
     supabase
       .from('tracks')
-      .select('id, album_id, disc_number, position, title, duration_s')
+      .select('id, album_id, deezer_id, disc_number, position, title, duration_s')
       .eq('album_id', albumId)
       .order('disc_number', { ascending: true })
       .order('position', { ascending: true }),

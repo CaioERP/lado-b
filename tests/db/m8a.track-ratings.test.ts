@@ -278,13 +278,14 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
         /track_ratings_track_same_album_fkey/i,
       );
 
-      // Anon has no permission on track_ratings.
+      // Anon has read-only access (gated by track_rating_visible_to in M8g) and no write permission.
       await resetRole(db);
       await impersonateAnon(db);
       await expectQueryError(
         db,
-        `select * from public.track_ratings`,
-        [],
+        `insert into public.track_ratings (user_id, track_id, album_id, score)
+         values ($1, $2, $3, 5.0)`,
+        [alice, albumA.trackIds[0]!, albumA.albumId],
         /permission denied/i,
       );
     });
@@ -322,10 +323,10 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
 
       // Alice writes an album review AND rates track 1.
       await impersonateAuthenticated(db, alice);
-      await db.query(
-        `insert into public.reviews (user_id, album_id, score) values ($1, $2, 9.0)`,
-        [alice, albumId],
-      );
+      await db.query(`insert into public.reviews (user_id, album_id, score) values ($1, $2, 9.0)`, [
+        alice,
+        albumId,
+      ]);
       await db.query(
         `insert into public.track_ratings (user_id, track_id, album_id, score)
          values ($1, $2, $3, 9.5)`,
@@ -366,10 +367,10 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
       // Once Bob publishes his album review, Alice's track rating becomes visible to Bob!
       await resetRole(db);
       await impersonateAuthenticated(db, bob);
-      await db.query(
-        `insert into public.reviews (user_id, album_id, score) values ($1, $2, 8.5)`,
-        [bob, albumId],
-      );
+      await db.query(`insert into public.reviews (user_id, album_id, score) values ($1, $2, 8.5)`, [
+        bob,
+        albumId,
+      ]);
       const { rows: bobAfterReview } = await db.query<{ user_id: string; score: string }>(
         `select user_id, score from public.track_ratings where album_id = $1 order by score desc`,
         [albumId],

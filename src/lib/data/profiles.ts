@@ -44,7 +44,7 @@ export const getCurrentSession = cache(async (): Promise<CurrentSessionContext |
     const { data } = await supabase
       .from('profiles')
       .select(
-        'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, created_at, updated_at',
+        'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, top_albums_size, top_tracks_mode, created_at, updated_at',
       )
       .eq('id', user.id)
       .maybeSingle();
@@ -68,7 +68,7 @@ export async function getProfileByUsername(
   const { data, error } = await supabase
     .from('profiles')
     .select(
-      'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, created_at, updated_at',
+      'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, top_albums_size, top_tracks_mode, created_at, updated_at',
     )
     .eq('username', cleaned)
     .maybeSingle();
