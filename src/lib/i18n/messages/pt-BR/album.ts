@@ -82,6 +82,13 @@ const album = {
   tracksHeading: 'Faixas',
   tracksHint: 'Notas por faixa são opcionais. A maior nota define sua faixa favorita.',
   tracksDerivedFavorite: 'Sua faixa favorita:',
+  tracksTotalMinutes: '{minutes} min',
+  tracksRatedByViewer: {
+    one: '1 com sua nota',
+    other: '{count} com sua nota',
+  },
+  tracksShow: 'Mostrar',
+  tracksHide: 'Esconder',
   tracksEmpty: 'Nenhuma faixa disponível para este disco.',
   discHeading: 'Disco {number}',
   trackSaved: 'Salvo',

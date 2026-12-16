@@ -464,6 +464,8 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       ).toEqual([]);
 
       // Verify per-track rating trigger & expanded chip picker pass axe and keyboard focus
+      // (the tracklist starts collapsed, so open it first).
+      await page.getByRole('button', { name: /^Faixas/ }).click();
       const firstTrackTrigger = page
         .locator('section ol li[data-track-id] button[data-testid^="track-rate-trigger-"]')
         .first();

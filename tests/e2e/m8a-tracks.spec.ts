@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// The tracklist starts collapsed on the album page; open it before touching rows.
+async function openTracklist(page: Page): Promise<void> {
+  const toggle = page.getByRole('button', { name: /^Faixas/ });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
 async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
@@ -29,6 +38,12 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
       has: page.getByRole('heading', { name: 'Faixas' }),
     });
     await expect(tracksSection).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Faixas/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(tracksSection.locator('ol li[data-track-id]').first()).toBeHidden();
+    await openTracklist(page);
 
     // F17: compact chips instead of <select> dropdowns
     await expect(tracksSection.locator('select')).toHaveCount(0);
@@ -80,6 +95,7 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
 
       // Reload page to verify persistence from Supabase.
       await page.reload();
+      await openTracklist(page);
 
       const reloadedTracksSection = page.locator('section', {
         has: page.getByRole('heading', { name: 'Faixas' }),
@@ -103,11 +119,13 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
 
       // Reload once more to verify deletion persisted in DB (leaving demo data unchanged).
       await page.reload();
+      await openTracklist(page);
       const finalRow = page.locator(`li[data-track-id="${trackId}"]`);
       await expect(finalRow.getByTestId(`track-rate-trigger-${trackId}`)).toHaveText('Nota');
       await expect(finalRow.getByTestId(`track-average-${trackId}`)).toHaveCount(0);
     } finally {
       if (ratedTrack) {
+        await openTracklist(page).catch(() => undefined);
         const cleanupSection = page.locator('section', {
           has: page.getByRole('heading', { name: 'Faixas' }),
         });

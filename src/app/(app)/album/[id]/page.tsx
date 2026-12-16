@@ -280,6 +280,15 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           />
         </header>
 
+        {/* Tracklist (collapsed by default) with optional per-track ratings */}
+        <TracklistSection
+          key={`tracklist-${album.id}`}
+          albumId={album.id}
+          tracks={tracks}
+          initialRatings={trackRatings}
+          canRate
+        />
+
         {/* Viewer review composer */}
         <ReviewComposer
           key={`composer-${album.id}`}
@@ -636,15 +645,6 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
             </section>
           ) : null}
         </FriendsScoresGate>
-
-        {/* Tracklist with optional per-track ratings */}
-        <TracklistSection
-          key={`tracklist-${album.id}`}
-          albumId={album.id}
-          tracks={tracks}
-          initialRatings={trackRatings}
-          canRate
-        />
       </div>
     </TranslationsProvider>
   );

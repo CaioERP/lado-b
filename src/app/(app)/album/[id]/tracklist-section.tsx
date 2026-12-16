@@ -49,6 +49,7 @@ export function TracklistSection({
     return initial;
   });
 
+  const [isOpen, setIsOpen] = useState(false);
   const [expandedTrackId, setExpandedTrackId] = useState<string | null>(null);
   const [pendingTrackIds, setPendingTrackIds] = useState<Record<string, boolean>>({});
   const [rowFeedback, setRowFeedback] = useState<Record<string, RowFeedback>>({});
@@ -75,6 +76,16 @@ export function TracklistSection({
       ),
     [tracks, viewerScores],
   );
+
+  const totalSeconds = tracks.reduce((sum, track) => sum + (track.duration_s ?? 0), 0);
+  const viewerRatedCount = Object.values(viewerScores).filter((score) => score !== null).length;
+  // Track count already sits under the album title, so the bar only adds duration + viewer progress.
+  const collapsedSummary = [
+    totalSeconds >= 60 ? t('tracksTotalMinutes', { minutes: Math.round(totalSeconds / 60) }) : null,
+    canRate && viewerRatedCount > 0 ? t('tracksRatedByViewer', { count: viewerRatedCount }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   function setTrackPending(trackId: string, pending: boolean) {
     setPendingTrackIds((prev) => {
@@ -176,15 +187,40 @@ export function TracklistSection({
   return (
     <section
       aria-labelledby="album-tracks-heading"
-      className="space-y-4 border-t border-linha pt-6"
+      className="space-y-4 border-t border-linha pt-2"
     >
       <div className="space-y-1">
-        <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
-          {t('tracksHeading')}
-        </h2>
-        {canRate && tracks.length > 0 ? (
-          <p className="text-caption text-encarte">{t('tracksHint')}</p>
-        ) : null}
+        {tracks.length > 0 ? (
+          <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls="album-tracks-panel"
+              onClick={() => setIsOpen((open) => !open)}
+              className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-control text-left"
+            >
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                <span>{t('tracksHeading')}</span>
+                <span className="text-caption font-normal tabular-nums text-encarte">
+                  {collapsedSummary}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="inline-flex shrink-0 items-center gap-1.5 text-caption font-semibold text-encarte transition-colors group-hover:text-papel"
+              >
+                {isOpen ? t('tracksHide') : t('tracksShow')}
+                <span className={['transition-transform', isOpen ? 'rotate-180' : ''].join(' ')}>
+                  ▾
+                </span>
+              </span>
+            </button>
+          </h2>
+        ) : (
+          <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
+            {t('tracksHeading')}
+          </h2>
+        )}
         {canRate && derivedFavorite ? (
           <p data-testid="derived-favorite-track" className="text-caption text-encarte">
             {t('tracksDerivedFavorite')}{' '}
@@ -210,7 +246,8 @@ export function TracklistSection({
       {tracks.length === 0 ? (
         <p className="text-body text-encarte">{t('tracksEmpty')}</p>
       ) : (
-        <div className="space-y-5">
+        <div id="album-tracks-panel" hidden={!isOpen} className="space-y-5">
+          {canRate ? <p className="text-caption text-encarte">{t('tracksHint')}</p> : null}
           {discNumbers.map((discNumber) => {
             const discTracks = tracks.filter((track) => track.disc_number === discNumber);
             return (

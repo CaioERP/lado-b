@@ -51,6 +51,8 @@ test.describe('Rating flow design fixes (F4, F7, F8, F16, F23, F32 — read-only
       has: page.getByRole('heading', { name: 'Faixas' }),
     });
     await expect(tracksSection).toBeVisible();
+    // Tracklist starts collapsed; open it to read the titles.
+    await page.getByRole('button', { name: /^Faixas/ }).click();
     const tracksText = await tracksSection.innerText();
     expect(tracksText).not.toContain('(Remastered)');
     await expect(tracksSection.getByText('Miserere Nobis', { exact: true })).toBeVisible();

@@ -81,6 +81,13 @@ const album = {
   tracksHeading: 'Tracks',
   tracksHint: 'Track scores are optional. Your highest-rated track sets your favorite track.',
   tracksDerivedFavorite: 'Your favorite track:',
+  tracksTotalMinutes: '{minutes} min',
+  tracksRatedByViewer: {
+    one: '1 rated by you',
+    other: '{count} rated by you',
+  },
+  tracksShow: 'Show',
+  tracksHide: 'Hide',
   tracksEmpty: 'No tracks available for this album.',
   discHeading: 'Disc {number}',
   trackSaved: 'Saved',
