@@ -18,7 +18,7 @@ export async function HomeTrendingSection({ preview }: HomeTrendingSectionProps)
   const t = getTranslator(locale, 'home');
 
   return (
-    <section aria-labelledby="home-trending-heading" className="space-y-3">
+    <section aria-labelledby="home-trending-heading" className="space-y-3 xl:hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="home-trending-heading" className="text-sub font-semibold text-papel">
           {t('trendingHeading')}

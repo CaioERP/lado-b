@@ -1,12 +1,14 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
+import { TrendingRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
+import { TrendingRailVisibility } from '@/components/trending/trending-rail-visibility';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -63,11 +65,12 @@ export default async function AppShellLayout({ children }: { children: ReactNode
     return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
-  const [session, unreadNotifications, activeRounds, t] = await Promise.all([
+  const [session, unreadNotifications, activeRounds, t, tTrending] = await Promise.all([
     getCurrentSession(),
     getUnreadNotificationCount(identity.supabase, identity.user.id),
     getViewerActiveRounds(identity.supabase, identity.user.id),
     getTranslations('shell'),
+    getTranslations('trending'),
   ]);
   if (!session) {
     redirect('/login');
@@ -90,7 +93,7 @@ export default async function AppShellLayout({ children }: { children: ReactNode
   const isAdmin = isAdminUser(session.user.id);
 
   return (
-    <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1080px] lg:grid-cols-[240px_minmax(0,680px)] lg:gap-10 lg:px-6">
+    <div className="min-h-dvh bg-vinil text-papel lg:mx-auto lg:grid lg:max-w-[1080px] lg:grid-cols-[240px_minmax(0,680px)] lg:gap-10 lg:px-6 xl:max-w-[1348px] xl:grid-cols-[240px_minmax(0,680px)_300px]">
       <ServiceWorkerRegistrar />
       <SkipLink />
 
@@ -182,6 +185,18 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         {children}
         <AppFooter isAdmin={isAdmin} />
       </main>
+
+      {/* Desktop right rail (xl+): weekly trending albums and who to follow */}
+      <aside
+        aria-label={tTrending('railAria')}
+        className="hidden xl:sticky xl:top-0 xl:block xl:h-dvh xl:overflow-y-auto xl:py-10"
+      >
+        <TrendingRailVisibility>
+          <Suspense fallback={<TrendingRailSkeleton />}>
+            <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+          </Suspense>
+        </TrendingRailVisibility>
+      </aside>
 
       {/* Mobile bottom navigation */}
       <AppNav username={username} variant="bottom" pendingRoundRatings={pendingRoundRatings} />

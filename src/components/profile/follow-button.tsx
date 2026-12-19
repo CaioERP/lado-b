@@ -11,6 +11,8 @@ interface FollowButtonProps {
   targetUsername: string;
   targetDisplayName: string;
   initialFollowing: boolean;
+  /** Appends the person’s name to the accessible name (“Seguir Rafa”) when several buttons share a page. */
+  labelWithName?: boolean;
 }
 
 export function FollowButton({
@@ -18,6 +20,7 @@ export function FollowButton({
   targetUsername,
   targetDisplayName,
   initialFollowing,
+  labelWithName = false,
 }: FollowButtonProps) {
   const t = useTranslations('profile');
   const tCommon = useTranslations('common');
@@ -57,11 +60,17 @@ export function FollowButton({
           onClick={() => setConfirmOpen(true)}
           disabled={isPending}
           aria-expanded={confirmOpen}
+          aria-label={labelWithName ? `${t('followingButton')} ${targetDisplayName}` : undefined}
         >
           {t('followingButton')}
         </Button>
       ) : (
-        <Button variant="primary" onClick={handleFollow} loading={isPending}>
+        <Button
+          variant="primary"
+          onClick={handleFollow}
+          loading={isPending}
+          aria-label={labelWithName ? `${t('followButton')} ${targetDisplayName}` : undefined}
+        >
           {t('followButton')}
         </Button>
       )}

@@ -260,6 +260,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
                       targetUsername={person.author.username}
                       targetDisplayName={person.author.displayName}
                       initialFollowing={person.isFollowing}
+                      labelWithName
                     />
                   }
                 >

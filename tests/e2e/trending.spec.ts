@@ -9,7 +9,12 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Léo'): Promise<void> 
 
 async function deleteOwnReviewIfPresent(page: Page): Promise<void> {
   const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-  if (await deleteBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+  // isVisible() does not wait, and right after goto() the composer may not be rendered yet.
+  const present = await deleteBtn
+    .waitFor({ state: 'visible', timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (present) {
     await deleteBtn.click();
     await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible({
@@ -87,7 +92,7 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       const ninaPersonRow = peopleSection.getByRole('listitem').filter({ hasText: /@nina/i });
       await expect(ninaPersonRow).toBeVisible();
       await expect(
-        ninaPersonRow.getByRole('button', { name: /^(Seguir|Seguindo)$/ }),
+        ninaPersonRow.getByRole('button', { name: /^(Seguir|Seguindo) Nina$/ }),
       ).toBeVisible();
 
       // Sort toggle sets aria-current and updates the URL.
@@ -107,26 +112,45 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       await expect(leoPage).toHaveURL(/\/em-alta$/);
       await expect(mostReviewedLink).toHaveAttribute('aria-current', 'page');
 
-      // Home displays "Em alta na semana" linking to /em-alta.
+      // Desktop (Desktop Chrome is 1280px = xl): the right rail shows the weekly top and
+      // "Quem seguir"; the in-feed home block is hidden at this width.
       await leoPage.goto('/');
-      const homeTrendingSection = leoPage.locator('section', {
-        has: leoPage.getByRole('heading', { name: 'Em alta na semana' }),
-      });
-      await expect(homeTrendingSection).toBeVisible();
+      const rail = leoPage.getByTestId('trending-rail');
+      await expect(rail).toBeVisible();
+      await expect(
+        leoPage.locator('section', {
+          has: leoPage.locator('#home-trending-heading'),
+        }),
+      ).toBeHidden();
 
-      const homeTrendingList = homeTrendingSection.getByRole('list', {
-        name: 'Em alta na semana',
-      });
-      await expect(homeTrendingList.getByRole('listitem').first()).toBeVisible();
-      const homeTrendingCount = await homeTrendingList.getByRole('listitem').count();
-      expect(homeTrendingCount).toBeGreaterThanOrEqual(1);
-      expect(homeTrendingCount).toBeLessThanOrEqual(3);
+      const railList = rail.getByRole('list', { name: 'Discos mais avaliados na semana' });
+      await expect(railList.getByRole('listitem').first()).toBeVisible();
+      const railCount = await railList.getByRole('listitem').count();
+      expect(railCount).toBeGreaterThanOrEqual(1);
+      expect(railCount).toBeLessThanOrEqual(5);
 
-      const seeAllLink = homeTrendingSection.getByRole('link', { name: 'Ver tudo' });
+      const seeAllLink = rail.getByRole('link', { name: 'Ver tudo' });
       await expect(seeAllLink).toHaveAttribute('href', '/em-alta');
       await seeAllLink.click();
       await expect(leoPage).toHaveURL(/\/em-alta$/);
       await expect(leoPage.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
+      // The rail is redundant on /em-alta itself.
+      await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
+
+      // Mobile width: no rail, the home block shows the top 3 instead.
+      await leoPage.setViewportSize({ width: 390, height: 844 });
+      await leoPage.goto('/');
+      const homeTrendingSection = leoPage.locator('section', {
+        has: leoPage.locator('#home-trending-heading'),
+      });
+      await expect(homeTrendingSection).toBeVisible();
+      await expect(leoPage.getByTestId('trending-rail')).toBeHidden();
+      const homeTrendingCount = await homeTrendingSection
+        .getByRole('list', { name: 'Em alta na semana' })
+        .getByRole('listitem')
+        .count();
+      expect(homeTrendingCount).toBeGreaterThanOrEqual(1);
+      expect(homeTrendingCount).toBeLessThanOrEqual(3);
     } finally {
       await leoContext.close().catch(() => undefined);
       if (reviewPublished && albumUrl) {

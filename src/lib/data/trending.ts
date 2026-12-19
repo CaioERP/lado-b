@@ -211,3 +211,36 @@ export async function getHomeTrendingPreview(
 
   return { items };
 }
+
+const RAIL_ALBUMS_LIMIT = 5;
+const RAIL_PEOPLE_LIMIT = 3;
+
+export interface TrendingRailData {
+  albums: RankedTrendingAlbum[];
+  /** Active reviewers this week the viewer does not follow yet ("Quem seguir"). */
+  people: TrendingReviewerItem[];
+}
+
+/** Desktop right rail: top albums of the week plus active reviewers to follow. */
+export async function getTrendingRailData(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+): Promise<TrendingRailData> {
+  const rows = await fetchWeeklyReviews(supabase, false);
+  const albums = rankTrendingAlbums(rows, {
+    sort: 'avaliados',
+    limit: RAIL_ALBUMS_LIMIT,
+    viewerId,
+  });
+  const candidates = pickTrendingReviewers(rows, viewerId, TRENDING_DEFAULT_REVIEWERS_LIMIT * 2);
+  const followingSet = await getFollowingIdSet(
+    supabase,
+    viewerId,
+    candidates.map((item) => item.author.id),
+  );
+  const people = candidates
+    .filter((item) => !followingSet.has(item.author.id))
+    .slice(0, RAIL_PEOPLE_LIMIT);
+
+  return { albums, people };
+}
