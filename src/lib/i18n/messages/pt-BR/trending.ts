@@ -10,8 +10,8 @@ const trending = {
   sortNota: 'Melhor nota',
   rankedListAria: 'Discos em alta na semana',
   albumMeta: {
-    one: '1 avaliação · média {score}',
-    other: '{count} avaliações · média {score}',
+    one: '1 avaliação na semana',
+    other: '{count} avaliações na semana',
   },
   yourScore: 'Sua nota {score}',
   coverAlt: 'Capa de {title}',

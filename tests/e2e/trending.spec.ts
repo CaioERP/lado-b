@@ -165,6 +165,14 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       );
 
       await devLoginAs(leoPage, 'Léo');
+      // The seeded round has a fixed closes_at: once it passes, the reviews are no longer blind.
+      const round5StillOpen = await leoPage
+        .getByTestId('home-round-card')
+        .filter({ hasText: /Acabou Chorare/i })
+        .isVisible({ timeout: 2000 })
+        .catch(() => false);
+      test.skip(!round5StillOpen, 'Seeded Round 5 (Acabou Chorare) is no longer open');
+
       await leoPage.goto('/em-alta');
       await expect(leoPage.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
       await expect(

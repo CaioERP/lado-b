@@ -11,8 +11,8 @@ const trending = {
   sortNota: 'Highest rated',
   rankedListAria: 'Trending albums this week',
   albumMeta: {
-    one: '1 review · avg {score}',
-    other: '{count} reviews · avg {score}',
+    one: '1 review this week',
+    other: '{count} reviews this week',
   },
   yourScore: 'Your score {score}',
   coverAlt: 'Cover of {title}',

@@ -146,10 +146,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
                             </p>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
                               <span className="text-caption tabular-nums text-encarte">
-                                {t('albumMeta', {
-                                  count: item.reviewCount,
-                                  score: item.formattedAverage,
-                                })}
+                                {t('albumMeta', { count: item.reviewCount })}
                               </span>
                               {item.viewerScore !== null ? (
                                 <span className="inline-flex items-center rounded-pill border border-agulha/35 bg-agulha/10 px-2 py-0.5 text-[0.75rem] font-semibold tabular-nums text-agulha">
