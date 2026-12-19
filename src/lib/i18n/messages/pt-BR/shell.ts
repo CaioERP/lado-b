@@ -9,6 +9,7 @@ const shell = {
   navGroups: 'Grupos',
   navSearch: 'Buscar',
   navDiscover: 'Descobrir',
+  navTrending: 'Em alta',
   navQueue: 'Fila',
   navRetro: 'Retrospectiva',
   navNotifications: 'Notificações',

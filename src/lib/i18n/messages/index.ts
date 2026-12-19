@@ -26,6 +26,7 @@ import enRetrospective from './en/retrospective';
 import enShell from './en/shell';
 import enSocial from './en/social';
 import enTour from './en/tour';
+import enTrending from './en/trending';
 import ptAlbum from './pt-BR/album';
 import ptArtist from './pt-BR/artist';
 import ptAdmin from './pt-BR/admin';
@@ -52,6 +53,7 @@ import ptRetrospective from './pt-BR/retrospective';
 import ptShell from './pt-BR/shell';
 import ptSocial from './pt-BR/social';
 import ptTour from './pt-BR/tour';
+import ptTrending from './pt-BR/trending';
 
 const ptBRMessages = {
   common: ptCommon,
@@ -70,6 +72,7 @@ const ptBRMessages = {
   search: ptSearch,
   queue: ptQueue,
   discover: ptDiscover,
+  trending: ptTrending,
   groups: ptGroups,
   rounds: ptRounds,
   reveal: ptReveal,
@@ -107,6 +110,7 @@ const enMessages: AllMessages = {
   search: enSearch,
   queue: enQueue,
   discover: enDiscover,
+  trending: enTrending,
   groups: enGroups,
   rounds: enRounds,
   reveal: enReveal,

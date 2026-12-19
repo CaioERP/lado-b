@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getTranslations } from '@/lib/i18n/server';
 
 interface ExploreMobileTabsProps {
-  active: 'buscar' | 'descobrir';
+  active: 'buscar' | 'descobrir' | 'em-alta';
 }
 
 export async function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
@@ -39,6 +39,18 @@ export async function ExploreMobileTabs({ active }: ExploreMobileTabsProps) {
         ].join(' ')}
       >
         {tShell('navDiscover')}
+      </Link>
+      <Link
+        href="/em-alta"
+        aria-current={active === 'em-alta' ? 'page' : undefined}
+        className={[
+          'inline-flex min-h-11 items-center border-b-2 px-3 text-body font-semibold transition-colors',
+          active === 'em-alta'
+            ? 'border-agulha text-papel'
+            : 'border-transparent text-encarte hover:text-papel',
+        ].join(' ')}
+      >
+        {tShell('navTrending')}
       </Link>
     </nav>
   );

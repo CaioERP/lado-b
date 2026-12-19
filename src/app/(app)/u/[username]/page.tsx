@@ -34,7 +34,7 @@ import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { getReadContext } from '@/lib/supabase/server';
-import { FollowButton } from './follow-button';
+import { FollowButton } from '@/components/profile/follow-button';
 import { TopAlbumsSection } from './top-albums-section';
 import { TopTracksSection } from './top-tracks-section';
 

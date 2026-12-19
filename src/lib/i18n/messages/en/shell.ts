@@ -10,6 +10,7 @@ const shell = {
   navGroups: 'Groups',
   navSearch: 'Search',
   navDiscover: 'Discover',
+  navTrending: 'Trending',
   navQueue: 'Queue',
   navRetro: 'Recap',
   navNotifications: 'Notifications',
