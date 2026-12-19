@@ -68,6 +68,12 @@ const home = {
   discoverReasonFor: 'to',
   discoverReasonVia: ', via {artist}',
   discoverFriendReason: '{name} ({pct}% match) gave {score}',
+  trendingHeading: 'Trending this week',
+  trendingSeeAll: 'See all',
+  trendingMeta: {
+    one: '1 review · avg {score}',
+    other: '{count} reviews · avg {score}',
+  },
 } as const satisfies MessageShape<typeof ptHome>;
 
 export default home;

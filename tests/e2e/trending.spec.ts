@@ -1,0 +1,177 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function devLoginAs(page: Page, userName: 'Nina' | 'Léo'): Promise<void> {
+  await page.goto('/login');
+  await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+}
+
+async function deleteOwnReviewIfPresent(page: Page): Promise<void> {
+  const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
+  if (await deleteBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+    await deleteBtn.click();
+    await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible({
+      timeout: 10_000,
+    });
+  }
+}
+
+test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
+  test('new review appears on /em-alta with reviewer avatar link, people section, sort toggle, and home preview', async ({
+    browser,
+    page,
+  }) => {
+    const leoContext = await browser.newContext();
+    const leoPage = await leoContext.newPage();
+
+    let albumUrl: string | null = null;
+    let reviewPublished = false;
+
+    try {
+      // Nina rates Rumours (seeded in catalog, left unreviewed by Nina for E2E).
+      await devLoginAs(page, 'Nina');
+      await page.goto('/buscar?q=Rumours+Fleetwood+Mac');
+
+      const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
+      await expect(resultsList).toBeVisible();
+      const rumoursRow = resultsList.getByRole('link', { name: /Rumours.*Fleetwood Mac/i }).first();
+      await expect(rumoursRow).toBeVisible();
+      await rumoursRow.click();
+
+      await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+      albumUrl = page.url();
+      await expect(page.getByRole('heading', { level: 1, name: /Rumours/i })).toBeVisible();
+
+      // Clean up any leftover review from an interrupted prior run.
+      await deleteOwnReviewIfPresent(page);
+
+      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
+      const scoreGroup = reviewRegion.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
+      await scoreGroup.getByRole('radio', { name: 'Nota 9', exact: true }).click();
+
+      const reviewBody = `Clássico absoluto do início ao fim, cada faixa brilha (e2e-trending ${Date.now()}).`;
+      await page.getByLabel('Comentário').fill(reviewBody);
+
+      const publishBtn = reviewRegion.getByRole('button', { name: 'Publicar nota' });
+      await expect(publishBtn).toBeEnabled();
+      await publishBtn.click();
+      reviewPublished = true;
+      await expect(reviewRegion.getByRole('status')).toContainText('Nota publicada');
+
+      // Another user (Léo) opens /em-alta and sees Rumours + Nina's avatar link + Nina in "Quem está avaliando".
+      await devLoginAs(leoPage, 'Léo');
+      await leoPage.goto('/em-alta');
+      await expect(leoPage.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
+
+      const rankedList = leoPage.getByRole('list', { name: 'Discos em alta na semana' });
+      await expect(rankedList).toBeVisible();
+
+      const rumoursTrendingRow = rankedList.locator('[data-testid="trending-album-row"]', {
+        hasText: /Rumours/i,
+      });
+      await expect(rumoursTrendingRow).toBeVisible();
+      await expect(
+        rumoursTrendingRow.getByRole('link', { name: /Rumours/i }).first(),
+      ).toHaveAttribute('href', /\/album\/[0-9a-f-]+$/);
+
+      const ninaAvatarLink = rumoursTrendingRow.getByRole('link', { name: 'Perfil de Nina' });
+      await expect(ninaAvatarLink).toBeVisible();
+      await expect(ninaAvatarLink).toHaveAttribute('href', '/u/nina');
+
+      const peopleSection = leoPage.locator('section', {
+        has: leoPage.getByRole('heading', { name: 'Quem está avaliando' }),
+      });
+      await expect(peopleSection).toBeVisible();
+      const ninaPersonRow = peopleSection.getByRole('listitem').filter({ hasText: /@nina/i });
+      await expect(ninaPersonRow).toBeVisible();
+      await expect(
+        ninaPersonRow.getByRole('button', { name: /^(Seguir|Seguindo)$/ }),
+      ).toBeVisible();
+
+      // Sort toggle sets aria-current and updates the URL.
+      const sortNav = leoPage.getByRole('navigation', { name: 'Ordenar discos em alta' });
+      const mostReviewedLink = sortNav.getByRole('link', { name: 'Mais avaliados' });
+      const topScoreLink = sortNav.getByRole('link', { name: 'Melhor nota' });
+
+      await expect(mostReviewedLink).toHaveAttribute('aria-current', 'page');
+      await expect(topScoreLink).not.toHaveAttribute('aria-current', 'page');
+
+      await topScoreLink.click();
+      await expect(leoPage).toHaveURL(/\/em-alta\?ordem=nota$/);
+      await expect(topScoreLink).toHaveAttribute('aria-current', 'page');
+      await expect(mostReviewedLink).not.toHaveAttribute('aria-current', 'page');
+
+      await mostReviewedLink.click();
+      await expect(leoPage).toHaveURL(/\/em-alta$/);
+      await expect(mostReviewedLink).toHaveAttribute('aria-current', 'page');
+
+      // Home displays "Em alta na semana" linking to /em-alta.
+      await leoPage.goto('/');
+      const homeTrendingSection = leoPage.locator('section', {
+        has: leoPage.getByRole('heading', { name: 'Em alta na semana' }),
+      });
+      await expect(homeTrendingSection).toBeVisible();
+
+      const homeTrendingList = homeTrendingSection.getByRole('list', {
+        name: 'Em alta na semana',
+      });
+      await expect(homeTrendingList.getByRole('listitem').first()).toBeVisible();
+      const homeTrendingCount = await homeTrendingList.getByRole('listitem').count();
+      expect(homeTrendingCount).toBeGreaterThanOrEqual(1);
+      expect(homeTrendingCount).toBeLessThanOrEqual(3);
+
+      const seeAllLink = homeTrendingSection.getByRole('link', { name: 'Ver tudo' });
+      await expect(seeAllLink).toHaveAttribute('href', '/em-alta');
+      await seeAllLink.click();
+      await expect(leoPage).toHaveURL(/\/em-alta$/);
+      await expect(leoPage.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
+    } finally {
+      await leoContext.close().catch(() => undefined);
+      if (reviewPublished && albumUrl) {
+        try {
+          await page.goto(albumUrl);
+          await deleteOwnReviewIfPresent(page);
+        } catch {
+          // Best-effort cleanup
+        }
+      }
+    }
+  });
+
+  test('open blind-round album reviews are hidden on /em-alta for a member who has not rated', async ({
+    browser,
+    page,
+  }) => {
+    const leoContext = await browser.newContext();
+    const leoPage = await leoContext.newPage();
+
+    try {
+      // In Domingo de Disco, Round 5 (Acabou Chorare) is open: Nina rated it, Léo has not.
+      await devLoginAs(page, 'Nina');
+      await page.goto('/em-alta');
+      await expect(page.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
+
+      const ninaSeesRound5Album = await page
+        .locator('[data-testid="trending-album-row"]', { hasText: /Acabou Chorare/i })
+        .isVisible({ timeout: 2000 })
+        .catch(() => false);
+
+      // Only assert differential visibility when the seeded Round 5 reviews fall inside the 7-day window.
+      test.skip(
+        !ninaSeesRound5Album,
+        'Seeded open Round 5 (Acabou Chorare) reviews are outside the rolling 7-day window',
+      );
+
+      await devLoginAs(leoPage, 'Léo');
+      await leoPage.goto('/em-alta');
+      await expect(leoPage.getByRole('heading', { level: 1, name: 'Em alta' })).toBeVisible();
+      await expect(
+        leoPage.locator('[data-testid="trending-album-row"]', { hasText: /Acabou Chorare/i }),
+      ).toHaveCount(0);
+    } finally {
+      await leoContext.close().catch(() => undefined);
+    }
+  });
+});

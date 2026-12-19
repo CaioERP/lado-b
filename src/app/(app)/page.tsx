@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { HomeDiscoverySection } from '@/components/discovery/home-discovery-section';
 import { HomeOpenRounds } from '@/components/rounds/home-open-rounds';
+import { HomeTrendingSection } from '@/components/trending/home-trending-section';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
@@ -12,6 +13,7 @@ import { getHomeDiscoveryPreview } from '@/lib/data/discovery';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
 import { getViewerActiveRounds } from '@/lib/data/rounds';
+import { getHomeTrendingPreview } from '@/lib/data/trending';
 import {
   decodeFeedCursor,
   groupHomeFeedItems,
@@ -91,13 +93,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     { key: 'seguindo', label: t('tabFollowing'), href: '/?aba=seguindo' },
   ];
 
-  const [session, feed, activeRounds, discoveryPreview] = await Promise.all([
+  const [session, feed, activeRounds, discoveryPreview, trendingPreview] = await Promise.all([
     getCurrentSession(),
     getTabbedHomeFeed(identity.supabase, identity.user.id, activeTab, cursor, FEED_PAGE_SIZE),
     cursor ? Promise.resolve([]) : getViewerActiveRounds(identity.supabase, identity.user.id),
     cursor
       ? Promise.resolve({ hasSnapshot: false, items: [] })
       : getHomeDiscoveryPreview(identity.supabase, identity.user.id),
+    cursor
+      ? Promise.resolve({ items: [] })
+      : getHomeTrendingPreview(identity.supabase, identity.user.id).catch(() => ({ items: [] })),
   ]);
 
   if (!session) {
@@ -231,6 +236,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       ) : null}
 
       {!needsOnboarding && !cursor ? <HomeDiscoverySection preview={discoveryPreview} /> : null}
+
+      {!cursor && trendingPreview.items.length > 0 ? (
+        <HomeTrendingSection preview={trendingPreview} />
+      ) : null}
 
       <section aria-labelledby="home-feed-heading" className="space-y-4">
         <h2 id="home-feed-heading" className="sr-only">

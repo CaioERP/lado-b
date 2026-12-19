@@ -67,6 +67,12 @@ const home = {
   discoverReasonFor: 'pro',
   discoverReasonVia: ', via {artist}',
   discoverFriendReason: '{name} ({pct}% de match) deu {score}',
+  trendingHeading: 'Em alta na semana',
+  trendingSeeAll: 'Ver tudo',
+  trendingMeta: {
+    one: '1 avaliação · média {score}',
+    other: '{count} avaliações · média {score}',
+  },
 } as const satisfies NamespaceCatalog;
 
 export default home;

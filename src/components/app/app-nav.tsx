@@ -13,7 +13,16 @@ interface AppNavProps {
 }
 
 interface NavItem {
-  key: 'home' | 'groups' | 'search' | 'discover' | 'queue' | 'retro' | 'notifications' | 'profile';
+  key:
+    | 'home'
+    | 'groups'
+    | 'search'
+    | 'discover'
+    | 'trending'
+    | 'queue'
+    | 'retro'
+    | 'notifications'
+    | 'profile';
   label: string;
   href: string;
   icon: ReactNode;
@@ -77,6 +86,27 @@ function DiscoverIcon() {
         d="M12.75 7.25L11.2 11.2L7.25 12.75L8.8 8.8L12.75 7.25Z"
         stroke="currentColor"
         strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TrendingIcon() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path
+        d="M3.25 14.25L8 9.5L11.25 12.75L16.75 6.25"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.75 6.25H16.75V10.25"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
     </svg>
@@ -169,11 +199,19 @@ function isNavItemActive(
     return normalizedPath === '/descobrir' || normalizedPath.startsWith('/descobrir/');
   }
 
+  if (key === 'trending') {
+    return normalizedPath === '/em-alta' || normalizedPath.startsWith('/em-alta/');
+  }
+
   if (key === 'search') {
     const isSearch = normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
     if (variant === 'bottom') {
       return (
-        isSearch || normalizedPath === '/descobrir' || normalizedPath.startsWith('/descobrir/')
+        isSearch ||
+        normalizedPath === '/descobrir' ||
+        normalizedPath.startsWith('/descobrir/') ||
+        normalizedPath === '/em-alta' ||
+        normalizedPath.startsWith('/em-alta/')
       );
     }
     return isSearch;
@@ -233,6 +271,7 @@ export function AppNav({
     },
     { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
     { key: 'discover', label: t('navDiscover'), href: '/descobrir', icon: <DiscoverIcon /> },
+    { key: 'trending', label: t('navTrending'), href: '/em-alta', icon: <TrendingIcon /> },
     { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
     { key: 'retro', label: t('navRetro'), href: '/retrospectiva', icon: <RetroIcon /> },
     {
