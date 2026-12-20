@@ -393,7 +393,7 @@ export function PersonalizeForm({
                 <label
                   key={mode}
                   className={[
-                    'inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-4 text-body font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
+                    'relative inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-4 text-body font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
                     selected
                       ? 'border-papel bg-capa text-papel'
                       : 'border-linha text-encarte hover:text-papel',
@@ -476,7 +476,7 @@ export function PersonalizeForm({
                     <label
                       key={pattern}
                       className={[
-                        'inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-4 text-body font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
+                        'relative inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-4 text-body font-semibold transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
                         selected
                           ? 'border-papel bg-capa text-papel'
                           : 'border-linha text-encarte hover:text-papel',

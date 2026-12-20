@@ -270,7 +270,8 @@ describe.skipIf(!DB_URL)('M1 follows, profile constraints, search, and avatars s
 
       expect(bucketRes.rows).toHaveLength(1);
       expect(bucketRes.rows[0]?.public).toBe(true);
-      expect(Number(bucketRes.rows[0]?.file_size_limit)).toBe(307200);
+      // 2 MB desde o rework do Perfil (foto do banner); o avatar continua comprimido no navegador.
+      expect(Number(bucketRes.rows[0]?.file_size_limit)).toBe(2097152);
       expect(bucketRes.rows[0]?.allowed_mime_types).toContain('image/webp');
 
       await impersonateAuthenticated(db, ninaId);

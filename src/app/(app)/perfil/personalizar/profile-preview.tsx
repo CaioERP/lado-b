@@ -53,7 +53,7 @@ export function ProfilePreview({
             size="lg"
             className="relative shrink-0 border-4 border-vinil"
           />
-          <div className="min-w-0 pb-1">
+          <div className="relative min-w-0 pb-1">
             <p className="display-condensed truncate text-title text-papel">{displayName}</p>
             <p className="truncate text-caption text-encarte">@{username}</p>
           </div>

@@ -73,8 +73,8 @@ const profile = {
   pinnedEmptyOwnCta: 'Pin a review',
   pinReview: 'Pin to profile',
   unpinReview: 'Unpin',
-  pinReviewAria: 'Pin the review of {title} to your profile',
-  unpinReviewAria: 'Unpin the review of {title}',
+  pinReviewAria: 'Pin to profile: review of {title}',
+  unpinReviewAria: 'Unpin: review of {title}',
   emptyReviewsHeading: 'No reviews yet',
   emptyReviewsBodyOwn:
     'Once you rate your first albums, your scores, stats, and top albums will appear here.',

@@ -72,8 +72,8 @@ const profile = {
   pinnedEmptyOwnCta: 'Fixe uma review',
   pinReview: 'Fixar no perfil',
   unpinReview: 'Desafixar',
-  pinReviewAria: 'Fixar a review de {title} no perfil',
-  unpinReviewAria: 'Desafixar a review de {title}',
+  pinReviewAria: 'Fixar no perfil: review de {title}',
+  unpinReviewAria: 'Desafixar: review de {title}',
   emptyReviewsHeading: 'Ainda sem avaliações',
   emptyReviewsBodyOwn:
     'Quando você avaliar seus primeiros discos, suas notas, estatísticas e Top de discos vão aparecer aqui.',

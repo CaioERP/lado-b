@@ -55,9 +55,12 @@ test.describe.serial('Profile appearance (Personalizar)', () => {
       ).toBeVisible();
 
       // Banner: color mode, a palette color and no grooves
-      await page.getByTestId('banner-mode-cor').check();
+      // The radios are sr-only inside their labels: click the label, as a person would.
+      await page.locator('label', { has: page.getByTestId('banner-mode-cor') }).click();
+      await expect(page.getByTestId('banner-mode-cor')).toBeChecked();
       await page.getByTestId('banner-color-7fb8ff').click();
-      await page.getByTestId('banner-pattern-liso').check();
+      await page.locator('label', { has: page.getByTestId('banner-pattern-liso') }).click();
+      await expect(page.getByTestId('banner-pattern-liso')).toBeChecked();
 
       // The live preview follows the form before anything is saved
       await expect(page.getByTestId('look-preview').getByTestId('profile-banner')).toHaveAttribute(

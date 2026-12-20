@@ -180,7 +180,7 @@ function PickerRow({ name, id, checked, onSelect, label, children }: PickerRowPr
     <label
       htmlFor={id}
       className={[
-        'flex min-h-11 cursor-pointer items-center gap-3 rounded-control border px-2 py-1.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
+        'relative flex min-h-11 cursor-pointer items-center gap-3 rounded-control border px-2 py-1.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-papel',
         checked ? 'border-papel bg-capa' : 'border-linha hover:bg-capa/60',
       ].join(' ')}
     >

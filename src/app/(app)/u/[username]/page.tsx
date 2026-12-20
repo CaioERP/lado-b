@@ -376,7 +376,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           </ProfileBanner>
 
           <header className="-mt-12 space-y-4 lg:-mt-[3.875rem] lg:px-6">
-            <div className="flex flex-col items-center gap-4 text-center lg:flex-row lg:items-end lg:gap-6 lg:text-left">
+            <div className="flex flex-col items-center gap-4 text-center lg:flex-row lg:flex-wrap lg:items-end lg:gap-x-6 lg:gap-y-4 lg:text-left">
               <Avatar
                 name={profile.display_name}
                 src={profile.avatar_url}
@@ -384,14 +384,14 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
                 size="hero"
                 className="relative shrink-0 border-4 border-vinil"
               />
-              <div className="min-w-0 max-w-full lg:flex-1 lg:pb-2">
+              <div className="min-w-0 max-w-full lg:min-w-[12rem] lg:flex-1 lg:pb-2">
                 <h1 className="display-condensed truncate text-headline text-papel">
                   {profile.display_name}
                 </h1>
                 <p className="mt-0.5 truncate text-caption text-encarte">@{profile.username}</p>
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 lg:pb-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 lg:justify-start lg:pb-2">
                 {isOwnProfile ? (
                   <>
                     <Link href="/perfil/personalizar" className={neutralButtonClass}>
