@@ -1,5 +1,6 @@
-import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
+import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from './score';
 
 export type RoundState = 'awaiting_pick' | 'open' | 'closed';
 
@@ -15,11 +16,10 @@ export const REVEAL_INITIAL_DELAY_MS = 450;
 export const REVEAL_CARD_DURATION_MS = 800;
 export const REVEAL_CARD_STEP_MS = 1050;
 export const REVEAL_LAST_CARD_EXTRA_PAUSE_MS = 700;
-export const REVEAL_FINALE_DELAY_MS = 650;
-// Long enough to scroll the finale into view on mobile and let the group score count up.
-export const REVEAL_LIST_DELAY_MS = 1400;
 export const POLEMICA_MIN_RATINGS = 3;
 export const POLEMICA_STDDEV_THRESHOLD = 1.8;
+export const ROUND_TRACKLIST_PREVIEW_COUNT = 3;
+export const ROUND_TRACKLIST_FULL_THRESHOLD = 6;
 
 /**
  * Derives the current state of a round from its timestamps and album pick.
@@ -207,13 +207,13 @@ export interface RevealTimingItem {
 }
 
 /**
- * Orders reveal entries in ascending score order (lowest first, highest last),
- * preserving input order on ties (stable sort).
+ * Orders revealed round reviews from highest score to lowest score,
+ * preserving input order on ties (stable sort) without mutating the input array.
  */
-export function sortRevealEntriesAscending<T extends { score: number }>(
+export function sortRoundReviewsDescending<T extends { score: number }>(
   entries: readonly T[],
 ): T[] {
-  return [...entries].sort((a, b) => a.score - b.score);
+  return [...entries].sort((a, b) => b.score - a.score);
 }
 
 /**
@@ -285,10 +285,6 @@ export function computeRevealTotalDurationMs(timings: readonly RevealTimingItem[
     }
   }
   return maxEndMs;
-}
-
-export function getRevealStorageKey(viewerId: string, roundId: string): string {
-  return `ladob:round-reveal:${viewerId}:${roundId}`;
 }
 
 export function isRoundControversial(ratingCount: number, stdDev: number | null): boolean {
@@ -480,4 +476,331 @@ export function formatClosedEarlyByLabel(
     return t('closedEarlyByOther', { name: cleanName });
   }
   return t('closedEarlyGeneric');
+}
+
+const ROUND_DETAIL_RAIL_PATH_RE = /^\/grupos\/[^/]+\/rodadas\/[1-9]\d*\/?$/;
+
+/** True only on `/grupos/[id]/rodadas/[number]` (with a positive integer round number). */
+export function isRoundDetailRailPath(pathname: string | null | undefined): boolean {
+  if (!pathname) {
+    return false;
+  }
+  return ROUND_DETAIL_RAIL_PATH_RE.test(pathname);
+}
+
+/**
+ * Formats the compact state chip rendered in the round hero:
+ * - awaiting_pick: "esperando escolha" / "awaiting pick"
+ * - open: "aberta · fecha em 2 dias" / "open · closes in 2 days" (or "aberta" / "open")
+ * - closed: "fechada" / "closed"
+ */
+export function formatRoundStatusChip(options: {
+  state: RoundState;
+  closesAt: string | null;
+  nowMs?: number;
+  locale?: Locale;
+}): string {
+  const locale = options.locale ?? DEFAULT_LOCALE;
+  const t = getTranslator(locale, 'rounds');
+  if (options.state === 'awaiting_pick') {
+    return t('chipAwaitingPick');
+  }
+  if (options.state === 'closed') {
+    return t('chipClosed');
+  }
+
+  if (options.closesAt) {
+    const tCommon = getTranslator(locale, 'common');
+    const timeLeft = formatTimeLeftPtBr(options.closesAt, options.nowMs ?? Date.now(), locale);
+    if (timeLeft !== tCommon('timeLeftNow') && timeLeft !== tCommon('timeLeftUnavailable')) {
+      return t('chipOpenClosesIn', { time: timeLeft });
+    }
+  }
+  return t('chipOpen');
+}
+
+/**
+ * Formats the pending-members list ("falta Rafa" / "faltam você e Rafa"),
+ * putting the signed-in viewer first as "você" / "you" when they are among the pending members.
+ */
+export function formatMissingMembersLabel(
+  pendingMembers: readonly { userId: string; displayName: string }[],
+  viewerId: string | null,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
+  if (pendingMembers.length === 0) {
+    return null;
+  }
+  const t = getTranslator(locale, 'rounds');
+  const names = [
+    ...pendingMembers
+      .filter((m) => viewerId !== null && m.userId === viewerId)
+      .map(() => t('youWord')),
+    ...pendingMembers
+      .filter((m) => viewerId === null || m.userId !== viewerId)
+      .map((m) => m.displayName.trim())
+      .filter((name) => name.length > 0),
+  ];
+  if (names.length === 0) {
+    return null;
+  }
+  return t('missingMembers', { count: names.length, names: formatNameList(names, locale) });
+}
+
+/**
+ * Round page tracklist preview: albums with <= 6 tracks appear in full; longer albums
+ * show 3 tracks until expanded with "Ver todas as N".
+ */
+export function getRoundPreviewTracks<T>(
+  tracks: readonly T[],
+  expanded: boolean,
+): { visible: T[]; hiddenCount: number; isTruncated: boolean } {
+  if (expanded || tracks.length <= ROUND_TRACKLIST_FULL_THRESHOLD) {
+    return {
+      visible: [...tracks],
+      hiddenCount: 0,
+      isTruncated: false,
+    };
+  }
+
+  return {
+    visible: tracks.slice(0, ROUND_TRACKLIST_PREVIEW_COUNT),
+    hiddenCount: tracks.length - ROUND_TRACKLIST_PREVIEW_COUNT,
+    isTruncated: true,
+  };
+}
+
+export interface FaceRulerInputPoint {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  score: number;
+  isViewer: boolean;
+}
+
+export interface FaceRulerPositionedPoint extends FaceRulerInputPoint {
+  /** Horizontal position along [axisMin, axisMax] as a percentage (0..100). */
+  xPercent: number;
+  /** Vertical stack index (0 = closest to the axis) when multiple members share a score. */
+  stackIndex: number;
+  /** Total faces stacked at this exact score. */
+  stackSize: number;
+}
+
+export interface FaceRulerLayout {
+  axisMin: number;
+  axisMax: number;
+  ticks: number[];
+  points: FaceRulerPositionedPoint[];
+  meanPercent: number | null;
+  maxStack: number;
+  summaryText: string;
+}
+
+/**
+ * Computes the dynamic relevant-range axis (e.g. 5..10), evenly spaced integer ticks,
+ * horizontal positions, vertical collision stacking (viewer closest to axis), mean marker
+ * position, and localized screen-reader summary for the round face ruler.
+ */
+export function computeFaceRulerLayout(
+  inputPoints: readonly FaceRulerInputPoint[],
+  mean: number | null,
+  stdDev: number | null = null,
+  locale: Locale = DEFAULT_LOCALE,
+): FaceRulerLayout {
+  const validPoints = inputPoints.filter((point) => isValidScore(point.score));
+  const collatorLocale = intlLocale(locale);
+  const tMatch = getTranslator(locale, 'match');
+
+  if (validPoints.length === 0) {
+    return {
+      axisMin: MIN_SCORE,
+      axisMax: MAX_SCORE,
+      ticks: [0, 2, 4, 6, 8, 10],
+      points: [],
+      meanPercent: null,
+      maxStack: 0,
+      summaryText: tMatch('dotPlotSummaryEmpty'),
+    };
+  }
+
+  let minScore = validPoints[0]!.score;
+  let maxScore = validPoints[0]!.score;
+  for (const point of validPoints) {
+    if (point.score < minScore) {
+      minScore = point.score;
+    }
+    if (point.score > maxScore) {
+      maxScore = point.score;
+    }
+  }
+
+  const rawMin = Math.floor(minScore);
+  const rawMax = Math.ceil(maxScore);
+  let axisMin: number;
+  let axisMax: number;
+
+  if (rawMax - rawMin < 2) {
+    axisMin = Math.max(MIN_SCORE, rawMin - 1);
+    axisMax = Math.min(MAX_SCORE, rawMax + 1);
+    if (axisMax - axisMin < 2) {
+      if (axisMin === MIN_SCORE) {
+        axisMax = Math.min(MAX_SCORE, axisMin + 2);
+      } else {
+        axisMin = Math.max(MIN_SCORE, axisMax - 2);
+      }
+    }
+  } else {
+    axisMin = Math.max(MIN_SCORE, rawMin);
+    axisMax = Math.min(MAX_SCORE, rawMax);
+  }
+
+  let span = axisMax - axisMin;
+  if (span > 6 && span % 2 === 1) {
+    if (axisMin > MIN_SCORE) {
+      axisMin -= 1;
+    } else if (axisMax < MAX_SCORE) {
+      axisMax += 1;
+    }
+    span = axisMax - axisMin;
+  }
+
+  const step = span > 6 ? 2 : 1;
+  const ticks: number[] = [];
+  for (let tick = axisMin; tick <= axisMax; tick += step) {
+    ticks.push(tick);
+  }
+  if (ticks[ticks.length - 1] !== axisMax) {
+    ticks.push(axisMax);
+  }
+
+  const toPercent = (value: number): number => {
+    const clamped = Math.min(axisMax, Math.max(axisMin, value));
+    return ((clamped - axisMin) / (axisMax - axisMin)) * 100;
+  };
+
+  const groupsByScore = new Map<number, FaceRulerInputPoint[]>();
+  for (const point of validPoints) {
+    const bucket = groupsByScore.get(point.score);
+    if (bucket) {
+      bucket.push(point);
+    } else {
+      groupsByScore.set(point.score, [point]);
+    }
+  }
+
+  const sortedScores = Array.from(groupsByScore.keys()).sort((a, b) => a - b);
+  const points: FaceRulerPositionedPoint[] = [];
+  let maxStack = 0;
+
+  for (const score of sortedScores) {
+    const group = groupsByScore.get(score) ?? [];
+    group.sort((a, b) => {
+      if (a.isViewer !== b.isViewer) {
+        return a.isViewer ? -1 : 1;
+      }
+      return a.displayName.localeCompare(b.displayName, collatorLocale);
+    });
+
+    const xPercent = toPercent(score);
+    const stackSize = group.length;
+    if (stackSize > maxStack) {
+      maxStack = stackSize;
+    }
+
+    for (let stackIndex = 0; stackIndex < group.length; stackIndex += 1) {
+      const point = group[stackIndex]!;
+      points.push({
+        ...point,
+        xPercent,
+        stackIndex,
+        stackSize,
+      });
+    }
+  }
+
+  const meanPercent = mean !== null && Number.isFinite(mean) ? toPercent(mean) : null;
+
+  const sortedByScoreDesc = [...points].sort(
+    (a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName, collatorLocale),
+  );
+  const parts = sortedByScoreDesc.map((point) => {
+    const formattedScore = formatScore(point.score);
+    const label = point.isViewer
+      ? tMatch('dotPlotViewerName', { name: point.displayName })
+      : point.displayName;
+    return `${label}: ${formattedScore}`;
+  });
+
+  const headerParts: string[] = [];
+  if (mean !== null && Number.isFinite(mean)) {
+    headerParts.push(tMatch('dotPlotSummaryMean', { mean: formatDecimal(mean) }));
+  }
+  if (stdDev !== null && Number.isFinite(stdDev) && stdDev >= 0 && points.length >= 2) {
+    const stdText =
+      stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
+        ? tMatch('stdDevDivided')
+        : stdDev < 1.0
+          ? tMatch('stdDevSimilar')
+          : tMatch('stdDevMixed');
+    headerParts.push(stdText);
+  }
+
+  const prefix = headerParts.length > 0 ? `${headerParts.join(', ')}. ` : '';
+  const summaryText = tMatch('dotPlotSummaryScores', { prefix, parts: parts.join('; ') });
+
+  return {
+    axisMin,
+    axisMax,
+    ticks,
+    points,
+    meanPercent,
+    maxStack,
+    summaryText,
+  };
+}
+
+export interface GroupTrackAverage {
+  averageScore: number;
+  ratingCount: number;
+}
+
+/**
+ * Aggregates per-track group averages strictly from current group members' valid ratings.
+ * Never called while a round is blind.
+ */
+export function summarizeGroupTrackAverages(
+  rows: readonly { userId: string; trackId: string; score: number }[],
+  memberIds: readonly string[],
+): Record<string, GroupTrackAverage> {
+  if (rows.length === 0 || memberIds.length === 0) {
+    return {};
+  }
+
+  const memberSet = new Set(memberIds);
+  const agg = new Map<string, { sum: number; count: number }>();
+
+  for (const row of rows) {
+    if (!memberSet.has(row.userId) || !isValidScore(row.score)) {
+      continue;
+    }
+    const current = agg.get(row.trackId) ?? { sum: 0, count: 0 };
+    current.sum += row.score;
+    current.count += 1;
+    agg.set(row.trackId, current);
+  }
+
+  const result: Record<string, GroupTrackAverage> = {};
+  for (const [trackId, { sum, count }] of agg.entries()) {
+    if (count > 0) {
+      result[trackId] = {
+        averageScore: sum / count,
+        ratingCount: count,
+      };
+    }
+  }
+  return result;
 }

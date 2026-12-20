@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canCloseRoundEarly,
+  computeFaceRulerLayout,
   computeRevealStagger,
   computeRevealTotalDurationMs,
   deriveRoundState,
@@ -10,24 +11,26 @@ import {
   formatClosedEarlyByLabel,
   formatCloseRoundEarlyConfirmation,
   formatMembersAlreadyRatedLabel,
+  formatMissingMembersLabel,
   formatPickerTurnHeadline,
   formatRoundClosesLabel,
   formatRoundPickerLabel,
   formatRoundProgressLabel,
+  formatRoundStatusChip,
   formatTimeLeftPtBr,
-  getRevealStorageKey,
+  getRoundPreviewTracks,
   isPickerDeadlineExpired,
   isRoundControversial,
+  isRoundDetailRailPath,
   isScoreStrongDisagreement,
   POLEMICA_STDDEV_THRESHOLD,
   resolveRoundScoreTone,
   REVEAL_CARD_DURATION_MS,
   REVEAL_CARD_STEP_MS,
-  REVEAL_FINALE_DELAY_MS,
   REVEAL_INITIAL_DELAY_MS,
   REVEAL_LAST_CARD_EXTRA_PAUSE_MS,
-  REVEAL_LIST_DELAY_MS,
-  sortRevealEntriesAscending,
+  sortRoundReviewsDescending,
+  summarizeGroupTrackAverages,
 } from './round';
 
 describe('round domain helpers', () => {
@@ -133,8 +136,6 @@ describe('round domain helpers', () => {
       expect(REVEAL_CARD_STEP_MS).toBeGreaterThanOrEqual(900);
       expect(REVEAL_CARD_STEP_MS).toBeLessThanOrEqual(1200);
       expect(REVEAL_LAST_CARD_EXTRA_PAUSE_MS).toBeGreaterThanOrEqual(400);
-      expect(REVEAL_FINALE_DELAY_MS).toBeGreaterThanOrEqual(400);
-      expect(REVEAL_LIST_DELAY_MS).toBeGreaterThanOrEqual(400);
 
       // Single card: uses initial delay with no extra last-card pause.
       const single = computeRevealStagger(1);
@@ -170,13 +171,6 @@ describe('round domain helpers', () => {
           REVEAL_LAST_CARD_EXTRA_PAUSE_MS +
           REVEAL_CARD_DURATION_MS,
       );
-      // Feels like a deliberate moment (~6-10s with finale & list), never a blink.
-      expect(totalFiveMs + REVEAL_FINALE_DELAY_MS + REVEAL_LIST_DELAY_MS).toBeGreaterThanOrEqual(
-        6000,
-      );
-      expect(totalFiveMs + REVEAL_FINALE_DELAY_MS + REVEAL_LIST_DELAY_MS).toBeLessThanOrEqual(
-        10_000,
-      );
     });
 
     it('supports custom stagger options for compact previews', () => {
@@ -206,28 +200,23 @@ describe('round domain helpers', () => {
       expect(computeRevealTotalDurationMs(timings)).toBe(0);
     });
 
-    it('sorts reveal entries in ascending score order while keeping ties stable', () => {
+    it('sorts round reviews highest score first while keeping ties stable', () => {
       const input = [
-        { id: 'nina', score: 9.5 },
-        { id: 'rafa', score: 9.5 },
-        { id: 'leo', score: 9.5 },
-        { id: 'theo', score: 9.0 },
-        { id: 'voce', score: 9.0 },
         { id: 'bia', score: 5.0 },
+        { id: 'theo', score: 9.0 },
+        { id: 'nina', score: 9.5 },
+        { id: 'voce', score: 9.0 },
+        { id: 'rafa', score: 9.5 },
       ];
 
-      const sorted = sortRevealEntriesAscending(input);
-      expect(sorted.map((item) => item.id)).toEqual(['bia', 'theo', 'voce', 'nina', 'rafa', 'leo']);
+      const sorted = sortRoundReviewsDescending(input);
+      expect(sorted.map((item) => item.id)).toEqual(['nina', 'rafa', 'theo', 'voce', 'bia']);
       // Does not mutate the original array.
-      expect(input[0]!.id).toBe('nina');
+      expect(input[0]!.id).toBe('bia');
     });
   });
 
-  describe('reveal storage key, controversy, and strong disagreement tone', () => {
-    it('namespaces reveal storage key per viewer and round', () => {
-      expect(getRevealStorageKey('user-a', 'round-1')).toBe('ladob:round-reveal:user-a:round-1');
-    });
-
+  describe('controversy and strong disagreement tone', () => {
     it('flags controversy only with >= 3 ratings and high spread', () => {
       expect(isRoundControversial(2, 3.0)).toBe(false);
       expect(isRoundControversial(4, 1.2)).toBe(false);
@@ -467,6 +456,269 @@ describe('round domain helpers', () => {
       );
       expect(formatClosedEarlyByLabel('Nina', false, 'en')).toBe('Closed early by Nina');
       expect(formatClosedEarlyByLabel('Nina', true, 'en')).toBe('Closed early by you');
+    });
+  });
+
+  describe('round rework helpers (rail path, status chip, missing members, preview tracks, face ruler, track averages)', () => {
+    it('matches only round detail paths for the desktop right rail', () => {
+      expect(isRoundDetailRailPath('/grupos/550e8400-e29b-41d4-a716-446655440000/rodadas/1')).toBe(
+        true,
+      );
+      expect(isRoundDetailRailPath('/grupos/abc/rodadas/13/')).toBe(true);
+      expect(isRoundDetailRailPath('/grupos/abc/rodadas/0')).toBe(false);
+      expect(isRoundDetailRailPath('/grupos/abc/rodadas/foo')).toBe(false);
+      expect(isRoundDetailRailPath('/grupos/abc/rodadas/1/extra')).toBe(false);
+      expect(isRoundDetailRailPath('/grupos/abc')).toBe(false);
+      expect(isRoundDetailRailPath('/grupos/abc/configuracoes')).toBe(false);
+      expect(isRoundDetailRailPath(null)).toBe(false);
+      expect(isRoundDetailRailPath(undefined)).toBe(false);
+    });
+
+    it('formats round status chips across states in pt-BR and en', () => {
+      expect(
+        formatRoundStatusChip({
+          state: 'open',
+          closesAt: '2026-12-15T12:00:00.000Z',
+          nowMs: BASE_MS,
+        }),
+      ).toBe('aberta · fecha em 2 dias');
+      expect(
+        formatRoundStatusChip({
+          state: 'open',
+          closesAt: '2026-12-13T11:00:00.000Z',
+          nowMs: BASE_MS,
+        }),
+      ).toBe('aberta');
+      expect(formatRoundStatusChip({ state: 'closed', closesAt: null, nowMs: BASE_MS })).toBe(
+        'fechada',
+      );
+      expect(
+        formatRoundStatusChip({ state: 'awaiting_pick', closesAt: null, nowMs: BASE_MS }),
+      ).toBe('esperando escolha');
+
+      expect(
+        formatRoundStatusChip({
+          state: 'open',
+          closesAt: '2026-12-15T12:00:00.000Z',
+          nowMs: BASE_MS,
+          locale: 'en',
+        }),
+      ).toBe('open · closes in 2 days');
+      expect(
+        formatRoundStatusChip({ state: 'closed', closesAt: null, nowMs: BASE_MS, locale: 'en' }),
+      ).toBe('closed');
+      expect(
+        formatRoundStatusChip({
+          state: 'awaiting_pick',
+          closesAt: null,
+          nowMs: BASE_MS,
+          locale: 'en',
+        }),
+      ).toBe('awaiting pick');
+    });
+
+    it('formats missing members placing the viewer first as você/you', () => {
+      expect(formatMissingMembersLabel([], 'u1')).toBeNull();
+      expect(formatMissingMembersLabel([{ userId: 'u2', displayName: 'Rafa' }], 'u1')).toBe(
+        'falta Rafa',
+      );
+      expect(
+        formatMissingMembersLabel(
+          [
+            { userId: 'u2', displayName: 'Rafa' },
+            { userId: 'u1', displayName: 'Nina' },
+          ],
+          'u1',
+        ),
+      ).toBe('faltam você e Rafa');
+      expect(
+        formatMissingMembersLabel(
+          [
+            { userId: 'u2', displayName: 'Rafa' },
+            { userId: 'u1', displayName: 'Nina' },
+          ],
+          'u1',
+          'en',
+        ),
+      ).toBe('waiting on you and Rafa');
+      expect(
+        formatMissingMembersLabel(
+          [
+            { userId: 'u2', displayName: 'Rafa' },
+            { userId: 'u3', displayName: 'Léo' },
+            { userId: 'u4', displayName: 'Bia' },
+            { userId: 'u5', displayName: 'Theo' },
+            { userId: 'u1', displayName: 'Nina' },
+          ],
+          'u1',
+        ),
+      ).toBe('faltam você, Rafa, Léo e mais 2');
+    });
+
+    it('previews 3 tracks when > 6 and shows full tracklist for <= 6', () => {
+      const sixTracks = Array.from({ length: 6 }, (_, i) => ({ id: `t${i + 1}` }));
+      expect(getRoundPreviewTracks(sixTracks, false)).toEqual({
+        visible: sixTracks,
+        hiddenCount: 0,
+        isTruncated: false,
+      });
+
+      const tenTracks = Array.from({ length: 10 }, (_, i) => ({ id: `t${i + 1}` }));
+      expect(getRoundPreviewTracks(tenTracks, false)).toEqual({
+        visible: tenTracks.slice(0, 3),
+        hiddenCount: 7,
+        isTruncated: true,
+      });
+      expect(getRoundPreviewTracks(tenTracks, true)).toEqual({
+        visible: tenTracks,
+        hiddenCount: 0,
+        isTruncated: false,
+      });
+    });
+
+    it('computes dynamic face ruler axis, ticks, stacking, and mean positioning', () => {
+      // Empty input
+      const empty = computeFaceRulerLayout([], null);
+      expect(empty.points).toEqual([]);
+      expect(empty.axisMin).toBe(0);
+      expect(empty.axisMax).toBe(10);
+      expect(empty.meanPercent).toBeNull();
+
+      // Single score (8.5) pads symmetrically to [7, 10]
+      const single = computeFaceRulerLayout(
+        [
+          {
+            id: 'r1',
+            userId: 'u1',
+            username: 'nina',
+            displayName: 'Nina',
+            avatarUrl: null,
+            avatarColor: '#B9A6FF',
+            score: 8.5,
+            isViewer: true,
+          },
+        ],
+        null,
+      );
+      expect(single.axisMin).toBe(7);
+      expect(single.axisMax).toBe(10);
+      expect(single.ticks).toEqual([7, 8, 9, 10]);
+      expect(single.points[0]!.xPercent).toBeCloseTo(50, 5);
+      expect(single.points[0]!.stackIndex).toBe(0);
+
+      // Single extreme score (10) pads to [8, 10]
+      const singleTen = computeFaceRulerLayout(
+        [
+          {
+            id: 'r1',
+            userId: 'u1',
+            username: 'nina',
+            displayName: 'Nina',
+            avatarUrl: null,
+            avatarColor: '#B9A6FF',
+            score: 10,
+            isViewer: true,
+          },
+        ],
+        null,
+      );
+      expect(singleTen.axisMin).toBe(8);
+      expect(singleTen.axisMax).toBe(10);
+      expect(singleTen.points[0]!.xPercent).toBe(100);
+
+      // In Rainbows example: scores 5.0..9.5 -> axis 5..10 with 1-point ticks and viewer at stackIndex 0
+      const inRainbows = computeFaceRulerLayout(
+        [
+          {
+            id: 'r1',
+            userId: 'u1',
+            username: 'bia',
+            displayName: 'Bia',
+            avatarUrl: null,
+            avatarColor: '#7EE0B8',
+            score: 5.0,
+            isViewer: false,
+          },
+          {
+            id: 'r2',
+            userId: 'u2',
+            username: 'rafa',
+            displayName: 'Rafa',
+            avatarUrl: null,
+            avatarColor: '#7FB8FF',
+            score: 9.5,
+            isViewer: false,
+          },
+          {
+            id: 'r3',
+            userId: 'u3',
+            username: 'nina',
+            displayName: 'Nina',
+            avatarUrl: null,
+            avatarColor: '#F4A6C6',
+            score: 9.5,
+            isViewer: true,
+          },
+        ],
+        8.0,
+        2.1,
+      );
+      expect(inRainbows.axisMin).toBe(5);
+      expect(inRainbows.axisMax).toBe(10);
+      expect(inRainbows.ticks).toEqual([5, 6, 7, 8, 9, 10]);
+      expect(inRainbows.meanPercent).toBeCloseTo(60, 5);
+      expect(inRainbows.maxStack).toBe(2);
+      const ninaPoint = inRainbows.points.find((p) => p.userId === 'u3')!;
+      const rafaPoint = inRainbows.points.find((p) => p.userId === 'u2')!;
+      expect(ninaPoint.xPercent).toBeCloseTo(90, 5);
+      expect(ninaPoint.stackIndex).toBe(0);
+      expect(rafaPoint.stackIndex).toBe(1);
+
+      // Wide spread (3.5..9.5) nudges odd span 7 to even span 8 -> axis 2..10, ticks [2, 4, 6, 8, 10]
+      const brat = computeFaceRulerLayout(
+        [
+          {
+            id: 'r1',
+            userId: 'u1',
+            username: 'leo',
+            displayName: 'Léo',
+            avatarUrl: null,
+            avatarColor: '#B9A6FF',
+            score: 3.5,
+            isViewer: false,
+          },
+          {
+            id: 'r2',
+            userId: 'u2',
+            username: 'bia',
+            displayName: 'Bia',
+            avatarUrl: null,
+            avatarColor: '#7EE0B8',
+            score: 9.5,
+            isViewer: false,
+          },
+        ],
+        6.5,
+      );
+      expect(brat.axisMin).toBe(2);
+      expect(brat.axisMax).toBe(10);
+      expect(brat.ticks).toEqual([2, 4, 6, 8, 10]);
+    });
+
+    it('summarizes per-track averages strictly from current group members', () => {
+      const averages = summarizeGroupTrackAverages(
+        [
+          { userId: 'u1', trackId: 't1', score: 9.0 },
+          { userId: 'u2', trackId: 't1', score: 8.0 },
+          { userId: 'outsider', trackId: 't1', score: 1.0 },
+          { userId: 'u1', trackId: 't2', score: 7.5 },
+        ],
+        ['u1', 'u2'],
+      );
+      expect(averages).toEqual({
+        t1: { averageScore: 8.5, ratingCount: 2 },
+        t2: { averageScore: 7.5, ratingCount: 1 },
+      });
     });
   });
 });

@@ -499,3 +499,15 @@ export function groupNotificationsByTime<T extends { createdAt: string }>(
 
   return sections;
 }
+
+/**
+ * Picks the rater farthest from the group mean for the compact "Polêmica: {name}" badge.
+ * Ties prefer `minRater` (the lowest dissenter).
+ */
+export function pickPolemicaOutlier(
+  polemica: Pick<PolemicaData, 'meanScore' | 'minScore' | 'maxScore' | 'minRater' | 'maxRater'>,
+): PolemicaData['minRater'] {
+  const minDistance = Math.abs(polemica.meanScore - polemica.minScore);
+  const maxDistance = Math.abs(polemica.maxScore - polemica.meanScore);
+  return maxDistance > minDistance + 1e-9 ? polemica.maxRater : polemica.minRater;
+}
