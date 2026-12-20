@@ -15,6 +15,7 @@ import {
   type TopTracksMode,
 } from '@/lib/domain/top-tracks';
 import { useTranslations } from '@/lib/i18n/client';
+import { TopTrackPickerModal } from './top-picker-modal';
 
 interface TopTracksSectionProps {
   tracks: ProfileTopTrackItem[];
@@ -37,11 +38,13 @@ export function TopTracksSection({
   );
   const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isAuto = activeMode === 'auto';
   const canEdit = !isAuto && isOwnProfile && tracks.length > 0;
+  const showAddButton = !isAuto && isOwnProfile && tracks.length < TOP_TRACKS_SIZE;
 
   function handleModeChange(nextMode: TopTracksMode) {
     if (nextMode === activeMode) {
@@ -167,95 +170,139 @@ export function TopTracksSection({
             >
               {t('topTracksSearchSongsCta')}
             </Link>
+          ) : showAddButton ? (
+            <button
+              type="button"
+              data-testid="top-tracks-add-button"
+              onClick={() => {
+                setError(null);
+                setPickerOpen(true);
+              }}
+              className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-borda-controle bg-capa/40 px-4 py-2.5 text-caption font-semibold text-encarte transition-colors hover:border-agulha hover:text-agulha"
+            >
+              <span aria-hidden="true" className="text-body leading-none font-normal">
+                +
+              </span>
+              <span>{t('topTracksAddButton')}</span>
+            </button>
           ) : null}
         </div>
       ) : (
-        <ol aria-label={t('topTracksListAria')} className="divide-y divide-linha">
-          {tracks.map((item, index) => {
-            const rank = index + 1;
-            const isRemovingThis = isPending && removingId === item.trackId;
-            const targetPath = `/album/${item.albumId}?faixa=${item.trackId}`;
-            const href = isVisitor ? buildLoginHref(targetPath) : targetPath;
-            const barPercent =
-              typeof item.score === 'number'
-                ? Math.max(0, Math.min(100, (item.score / 10) * 100))
-                : 0;
-            const formattedScore = typeof item.score === 'number' ? formatScore(item.score) : null;
+        <>
+          <ol aria-label={t('topTracksListAria')} className="divide-y divide-linha">
+            {tracks.map((item, index) => {
+              const rank = index + 1;
+              const isRemovingThis = isPending && removingId === item.trackId;
+              const targetPath = `/album/${item.albumId}?faixa=${item.trackId}`;
+              const href = isVisitor ? buildLoginHref(targetPath) : targetPath;
+              const barPercent =
+                typeof item.score === 'number'
+                  ? Math.max(0, Math.min(100, (item.score / 10) * 100))
+                  : 0;
+              const formattedScore =
+                typeof item.score === 'number' ? formatScore(item.score) : null;
 
-            return (
-              <li
-                key={item.trackId}
-                data-track-id={item.trackId}
-                className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3"
-              >
-                <Link
-                  href={href}
-                  className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
+              return (
+                <li
+                  key={item.trackId}
+                  data-track-id={item.trackId}
+                  className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:gap-3"
                 >
-                  <span className="w-5 shrink-0 text-right text-caption font-semibold tabular-nums text-encarte">
-                    {rank}
-                  </span>
+                  <Link
+                    href={href}
+                    className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
+                  >
+                    <span className="w-5 shrink-0 text-right text-caption font-semibold tabular-nums text-encarte">
+                      {rank}
+                    </span>
 
-                  <Cover
-                    src={item.coverUrl}
-                    alt=""
-                    size="sm"
-                    seed={`${item.artist}-${item.albumTitle}`}
-                    className="h-10 w-10 shrink-0"
-                  />
+                    <Cover
+                      src={item.coverUrl}
+                      alt=""
+                      size="sm"
+                      seed={`${item.artist}-${item.albumTitle}`}
+                      className="h-10 w-10 shrink-0"
+                    />
 
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                      {item.title}
-                    </p>
-                    <p className="truncate text-caption text-encarte">{item.artist}</p>
-                  </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+                        {item.title}
+                      </p>
+                      <p className="truncate text-caption text-encarte">{item.artist}</p>
+                    </div>
 
-                  {formattedScore !== null ? (
-                    <div className="flex w-28 shrink-0 items-center gap-2 sm:w-40">
-                      <div
-                        aria-hidden="true"
-                        className="h-2 flex-1 overflow-hidden rounded-cover bg-capa"
-                      >
+                    {formattedScore !== null ? (
+                      <div className="flex w-28 shrink-0 items-center gap-2 sm:w-40">
                         <div
+                          aria-hidden="true"
+                          className="h-2 flex-1 overflow-hidden rounded-cover bg-capa"
+                        >
+                          <div
+                            className={[
+                              'h-full rounded-cover',
+                              isOwnProfile ? 'bg-agulha/75' : 'bg-contraponto/75',
+                            ].join(' ')}
+                            style={{ width: `${barPercent}%` }}
+                          />
+                        </div>
+                        <span className="sr-only">
+                          {t('topTrackScoreSr', { score: formattedScore })}
+                        </span>
+                        <span
+                          aria-hidden="true"
                           className={[
-                            'h-full rounded-cover',
-                            isOwnProfile ? 'bg-agulha/75' : 'bg-contraponto/75',
+                            'display-condensed w-8 shrink-0 text-right text-body font-bold tabular-nums',
+                            isOwnProfile ? 'text-agulha' : 'text-papel',
                           ].join(' ')}
-                          style={{ width: `${barPercent}%` }}
-                        />
+                        >
+                          {formattedScore}
+                        </span>
                       </div>
-                      <span className="sr-only">
-                        {t('topTrackScoreSr', { score: formattedScore })}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          'display-condensed w-8 shrink-0 text-right text-body font-bold tabular-nums',
-                          isOwnProfile ? 'text-agulha' : 'text-papel',
-                        ].join(' ')}
-                      >
-                        {formattedScore}
-                      </span>
+                    ) : null}
+                  </Link>
+
+                  {editing && canEdit ? (
+                    <div className="flex justify-end sm:shrink-0">
+                      <RemoveItemButton
+                        disabled={isPending}
+                        loading={isRemovingThis}
+                        onClick={() => handleUnpin(item.trackId)}
+                        ariaLabel={t('topTracksRemoveAria', { title: item.title })}
+                      />
                     </div>
                   ) : null}
-                </Link>
+                </li>
+              );
+            })}
+          </ol>
 
-                {editing && canEdit ? (
-                  <div className="flex justify-end sm:shrink-0">
-                    <RemoveItemButton
-                      disabled={isPending}
-                      loading={isRemovingThis}
-                      onClick={() => handleUnpin(item.trackId)}
-                      ariaLabel={t('topTracksRemoveAria', { title: item.title })}
-                    />
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
+          {showAddButton ? (
+            <button
+              type="button"
+              data-testid="top-tracks-add-button"
+              onClick={() => {
+                setError(null);
+                setPickerOpen(true);
+              }}
+              className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-borda-controle bg-capa/40 px-4 py-2.5 text-caption font-semibold text-encarte transition-colors hover:border-agulha hover:text-agulha"
+            >
+              <span aria-hidden="true" className="text-body leading-none font-normal">
+                +
+              </span>
+              <span>{t('topTracksAddButton')}</span>
+            </button>
+          ) : null}
+        </>
       )}
+
+      {!isAuto && isOwnProfile ? (
+        <TopTrackPickerModal
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          pinnedTrackIds={tracks.map((item) => item.trackId)}
+          onPinned={() => router.refresh()}
+        />
+      ) : null}
     </section>
   );
 }

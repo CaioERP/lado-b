@@ -17,7 +17,8 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await page.goto('/u/rafa');
     await expect(page.getByRole('heading', { name: 'Rafa' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Match com você' })).toBeVisible();
-    await expect(page.getByText(/Match de \d+%/i)).toBeVisible();
+    // The phone/tablet copy of the match card is hidden on desktop, where it sits in the rail.
+    await expect(page.getByText(/Match de \d+%/i).filter({ visible: true })).toBeVisible();
 
     // Navigate to /match/rafa
     await page.getByRole('link', { name: 'Ver comparação' }).click();
@@ -46,7 +47,10 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await page.goto('/u/nina');
     await expect(page.getByRole('heading', { name: 'Gosto por gênero' })).toBeVisible();
     await expect(page.getByRole('list', { name: /Gêneros favoritos de Nina/i })).toBeHidden();
-    await page.locator('summary', { hasText: 'Gosto por gênero' }).click();
+    await page
+      .locator('summary', { hasText: 'Gosto por gênero' })
+      .filter({ visible: true })
+      .click();
     await expect(page.getByRole('list', { name: /Gêneros favoritos de Nina/i })).toBeVisible();
   });
 

@@ -66,8 +66,8 @@ test.describe('M8f phase D — profile and match pages in English (NEXT_LOCALE=e
       // The sidebar nav also has a 'Recap' link; target the profile one.
       await expect(page.locator('main').getByRole('link', { name: 'Recap' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Edit profile' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Stats' })).toBeVisible();
-      await expect(page.getByText('Score distribution')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Numbers' })).toBeVisible();
+      await expect(page.getByText('Score distribution').filter({ visible: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Taste by genre' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Reviews' })).toBeVisible();
 

@@ -200,6 +200,7 @@ export default async function AppShellLayout({
         homeLabel={t('homeRailAria')}
         trendingLabel={tTrending('railAria')}
         notificationsLabel={t('notificationsRailAria')}
+        profileLabel={t('profileRailAria')}
         contextLabel={t('sideRailAria')}
         home={
           <Suspense fallback={<TrendingRailSkeleton />}>

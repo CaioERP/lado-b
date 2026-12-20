@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { isGroupDetailRailPath } from '@/lib/domain/group-page';
 import { isNotificationsRailPath } from '@/lib/domain/notifications';
 import { isRoundDetailRailPath } from '@/lib/domain/round';
+import { isProfileRailPath } from '@/lib/ui/app-nav';
 
 interface RouteRailProps {
   /** Route-specific `@rail` parallel slot content. */
@@ -23,7 +24,8 @@ export function RouteRail({ slot, children }: RouteRailProps) {
   if (
     isGroupDetailRailPath(pathname) ||
     isRoundDetailRailPath(pathname) ||
-    isNotificationsRailPath(pathname)
+    isNotificationsRailPath(pathname) ||
+    isProfileRailPath(pathname)
   ) {
     return <>{slot}</>;
   }

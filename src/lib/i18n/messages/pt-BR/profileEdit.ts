@@ -6,6 +6,9 @@ const profileEdit = {
   heading: 'Editar perfil',
   subtitle:
     'Atualize seu nome, @username, bio, foto, idioma, Top de discos, privacidade, notificações e senha.',
+  appearanceLinkHeading: 'Aparência do perfil',
+  appearanceLinkDescription: 'Banner, review fixada, Ouvindo agora e a ordem das seções.',
+  appearanceLinkCta: 'Personalizar o perfil',
   selectPhotoAria: 'Selecionar foto de perfil',
   changePhoto: 'Trocar foto',
   uploadPhoto: 'Enviar foto',
@@ -82,7 +85,8 @@ const profileEdit = {
   deleteSheetTitle: 'Excluir conta permanentemente?',
   deleteSheetDescription:
     'Essa ação não pode ser desfeita. Digite @{username} abaixo para confirmar.',
-  deleteBullet1: 'Suas avaliações, tags, Top de discos, fila, comentários, reações e seguidores somem.',
+  deleteBullet1:
+    'Suas avaliações, tags, Top de discos, fila, comentários, reações e seguidores somem.',
   deleteBullet2:
     'Grupos criados por você passam para o membro mais antigo; grupos em que você está sozinho são excluídos.',
   deleteBullet3:

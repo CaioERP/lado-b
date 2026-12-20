@@ -16,7 +16,7 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
     await page.goto('/u/rafa');
     await expect(page.getByRole('heading', { name: 'Rafa' })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Estatísticas' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Números' })).toBeVisible();
     await expect(page.getByRole('list', { name: /Distribuição de notas de Rafa/i })).toBeVisible();
 
     await expect(page.getByRole('heading', { name: 'Top 4' })).toBeVisible();
@@ -93,7 +93,7 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       // Check Nina's current review count before publishing
       await page.goto('/u/nina');
       const statsSection = page.locator('section', {
-        has: page.getByRole('heading', { name: 'Estatísticas' }),
+        has: page.getByRole('heading', { name: 'Números' }),
       });
       const initialCountText =
         (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';

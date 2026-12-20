@@ -5,6 +5,8 @@ import { getTranslations } from '@/lib/i18n/server';
 export interface GenreProfileProps {
   genres: readonly GenreProfileItem[];
   ownerLabel: string;
+  /** Heading id; override when the block is rendered twice on one page (main column and rail). */
+  headingId?: string;
 }
 
 const MAX_POSITIVE = 6;
@@ -15,7 +17,11 @@ const PREVIEW_COUNT = 3;
  * Accessible horizontal bar list showing a user's top positive and negative genre affinities
  * ("Gosto por gênero" / "Taste by genre") on their own profile.
  */
-export async function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
+export async function GenreProfile({
+  genres,
+  ownerLabel,
+  headingId = 'genre-profile-heading',
+}: GenreProfileProps) {
   const t = await getTranslations('profile');
 
   const positive = genres
@@ -30,11 +36,8 @@ export async function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
 
   if (positive.length === 0 && negative.length === 0) {
     return (
-      <section
-        aria-labelledby="genre-profile-heading"
-        className="space-y-3 border-t border-linha pt-6"
-      >
-        <h2 id="genre-profile-heading" className="text-sub font-semibold text-papel">
+      <section aria-labelledby={headingId} className="space-y-3 border-t border-linha pt-6">
+        <h2 id={headingId} className="text-sub font-semibold text-papel">
           {t('genreProfileHeading')}
         </h2>
         <p className="max-w-[60ch] text-body text-encarte">{t('genreProfileEmpty')}</p>
@@ -79,10 +82,10 @@ export async function GenreProfile({ genres, ownerLabel }: GenreProfileProps) {
   // Collapsed by default (zero-JS <details>) so the profile stays short; the summary previews
   // the top genres so the gist is visible without expanding.
   return (
-    <section aria-labelledby="genre-profile-heading" className="border-t border-linha pt-4">
+    <section aria-labelledby={headingId} className="border-t border-linha pt-4">
       <details className="group">
         <summary className="grid min-h-11 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-control py-2 [&::-webkit-details-marker]:hidden">
-          <h2 id="genre-profile-heading" className="text-sub font-semibold text-papel">
+          <h2 id={headingId} className="text-sub font-semibold text-papel">
             {t('genreProfileHeading')}
           </h2>
           <span className="col-start-1 row-start-2 block truncate text-caption text-encarte">

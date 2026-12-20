@@ -896,12 +896,22 @@ export type Database = {
         Row: {
           avatar_color: string;
           avatar_url: string | null;
+          banner_album_id: string | null;
+          banner_color: string | null;
+          banner_mode: string;
+          banner_pattern: string;
+          banner_photo_path: string | null;
           bio: string | null;
           created_at: string;
           display_name: string;
+          hidden_sections: string[];
           id: string;
           is_public: boolean;
           locale: string | null;
+          now_playing_album_id: string | null;
+          now_playing_set_at: string | null;
+          pinned_review_id: string | null;
+          section_order: string[];
           top_albums_mode: string;
           top_albums_size: number;
           top_tracks_mode: string;
@@ -912,12 +922,22 @@ export type Database = {
         Insert: {
           avatar_color?: string;
           avatar_url?: string | null;
+          banner_album_id?: string | null;
+          banner_color?: string | null;
+          banner_mode?: string;
+          banner_pattern?: string;
+          banner_photo_path?: string | null;
           bio?: string | null;
           created_at?: string;
           display_name?: string;
+          hidden_sections?: string[];
           id: string;
           is_public?: boolean;
           locale?: string | null;
+          now_playing_album_id?: string | null;
+          now_playing_set_at?: string | null;
+          pinned_review_id?: string | null;
+          section_order?: string[];
           top_albums_mode?: string;
           top_albums_size?: number;
           top_tracks_mode?: string;
@@ -927,12 +947,22 @@ export type Database = {
         Update: {
           avatar_color?: string;
           avatar_url?: string | null;
+          banner_album_id?: string | null;
+          banner_color?: string | null;
+          banner_mode?: string;
+          banner_pattern?: string;
+          banner_photo_path?: string | null;
           bio?: string | null;
           created_at?: string;
           display_name?: string;
+          hidden_sections?: string[];
           id?: string;
           is_public?: boolean;
           locale?: string | null;
+          now_playing_album_id?: string | null;
+          now_playing_set_at?: string | null;
+          pinned_review_id?: string | null;
+          section_order?: string[];
           top_albums_mode?: string;
           top_albums_size?: number;
           top_tracks_mode?: string;

@@ -5,6 +5,7 @@ const shell = {
   homeAria: 'Lado B — Início',
   homeRailAria: 'Rodadas abertas e quem seguir',
   notificationsRailAria: 'Para fazer e avisos no celular',
+  profileRailAria: 'Nesta página, números, match e gêneros',
   sideRailAria: 'Coluna lateral',
   backToHome: 'Voltar ao Início',
   visitorSignInAria: 'Lado B — Entrar',

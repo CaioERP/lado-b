@@ -7,6 +7,9 @@ const profileEdit = {
   heading: 'Edit profile',
   subtitle:
     'Update your name, @username, bio, photo, language, top albums, privacy, notifications, and password.',
+  appearanceLinkHeading: 'Profile look',
+  appearanceLinkDescription: 'Banner, pinned review, Now playing and the order of sections.',
+  appearanceLinkCta: 'Customize your profile',
   selectPhotoAria: 'Choose profile photo',
   changePhoto: 'Change photo',
   uploadPhoto: 'Upload photo',
@@ -82,7 +85,8 @@ const profileEdit = {
   deleteButton: 'Delete account',
   deleteSheetTitle: 'Delete account permanently?',
   deleteSheetDescription: 'This action cannot be undone. Type @{username} below to confirm.',
-  deleteBullet1: 'Your reviews, tags, top albums, queue, comments, reactions, and follows are erased.',
+  deleteBullet1:
+    'Your reviews, tags, top albums, queue, comments, reactions, and follows are erased.',
   deleteBullet2:
     'Groups you created transfer to the longest-standing member; groups where you are the only member are deleted.',
   deleteBullet3:
