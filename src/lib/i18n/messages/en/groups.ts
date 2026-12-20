@@ -22,12 +22,35 @@ const groups = {
 
   // Groups list page
   heading: 'Groups',
-  subtitle: 'Private groups to listen to albums and compare scores with friends.',
   limitBanner:
     'You reached the limit of {max} groups. Leave a group to create or join another one.',
-  emptyList: 'No groups yet. Create one and invite your friends.',
   yourGroupsAria: 'Your groups',
   groupsListAria: 'Groups list',
+  listFooterCount: '{count} of {max} groups',
+  listPickAction: 'Pick album',
+  listRateAction: 'Rate',
+  listStatusYourPick: 'Your turn to pick',
+  listDeadlineToday: 'by today',
+  listDeadlineTomorrow: 'by tomorrow',
+  listDeadlineIn: 'in {time}',
+  listDeadlineExpired: 'deadline passed',
+  listStatusNeedsRatingPrefix: 'Round {number} · ',
+  listStatusNeedsRatingSuffix: ' · needs your rating',
+  listStatusAlreadyRated: 'Round {number} · you already rated · {rated} of {members}',
+  listStatusWaitingPick: 'Waiting for {name}’s pick',
+  listStatusWaitingPickFallback: 'Waiting for album pick',
+  listStatusLastRoundWithScore: 'Last: {title} · {score}',
+  listStatusLastRound: 'Last: {title}',
+  listStatusIndications: {
+    one: '1 pick',
+    other: '{count} picks',
+  },
+  listStatusNoRounds: 'No rounds yet',
+  emptyHowItWorksHeading: 'How a group works',
+  emptyStep1: 'Create a group and share the invite link with friends.',
+  emptyStep2: 'Each round, someone picks an album and everyone rates it blind.',
+  emptyStep3: 'Once everyone rates, the scores reveal and the conversation starts.',
+  emptyInviteHint: 'Got an invite link? Open the link to join the group.',
 
   // Create group sheet
   createButton: 'Create group',

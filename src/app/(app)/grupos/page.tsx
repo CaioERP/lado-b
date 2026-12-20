@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Avatar } from '@/components/ui/avatar';
-import { List, ListRow } from '@/components/ui/list-row';
-import { getViewerGroups } from '@/lib/data/groups';
-import { formatGroupAlbumCount, formatMemberCount, USER_MAX_GROUPS } from '@/lib/domain/group';
+import { GroupListCard } from '@/components/groups/group-list-card';
+import { Surface } from '@/components/ui/surface';
+import { getViewerGroups, getViewerGroupsListContext } from '@/lib/data/groups';
+import { getViewerActiveRounds } from '@/lib/data/rounds';
+import { USER_MAX_GROUPS } from '@/lib/domain/group';
+import { buildGroupListCards } from '@/lib/domain/groups-list';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
@@ -26,19 +28,35 @@ export default async function GruposPage() {
   }
 
   const t = getTranslator(locale, 'groups');
-  const groups = await getViewerGroups(session.supabase, session.user.id);
+  const [groups, activeRounds] = await Promise.all([
+    getViewerGroups(session.supabase, session.user.id),
+    getViewerActiveRounds(session.supabase, session.user.id),
+  ]);
+
+  const activeGroupIds = new Set(activeRounds.map((round) => round.groupId));
+  const extraByGroupId = await getViewerGroupsListContext(
+    session.supabase,
+    session.user.id,
+    groups,
+    activeGroupIds,
+  );
+
+  const cards = buildGroupListCards({
+    groups,
+    activeRounds,
+    extraByGroupId,
+    locale,
+  });
+
   const atLimit = groups.length >= USER_MAX_GROUPS;
+  const singleCard = cards.length === 1;
 
   return (
     <TranslationsProvider namespaces={['groups']}>
       <div className="space-y-6">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
-            <p className="text-body text-encarte">{t('subtitle')}</p>
-          </div>
-
-          <CreateGroupSheet atLimit={atLimit} />
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
+          <CreateGroupSheet atLimit={atLimit} variant="secondary" showPlus />
         </header>
 
         {atLimit ? (
@@ -50,55 +68,63 @@ export default async function GruposPage() {
           </p>
         ) : null}
 
-        {groups.length === 0 ? (
-          <section className="space-y-4 border-t border-linha pt-8">
-            <p className="max-w-[52ch] text-body text-encarte">{t('emptyList')}</p>
+        {cards.length === 0 ? (
+          <section aria-labelledby="groups-empty-heading" className="space-y-4">
+            <Surface padding="md" className="space-y-5">
+              <h2
+                id="groups-empty-heading"
+                className="display-condensed text-title text-papel"
+              >
+                {t('emptyHowItWorksHeading')}
+              </h2>
+
+              <ol className="space-y-3">
+                {[t('emptyStep1'), t('emptyStep2'), t('emptyStep3')].map((step, index) => (
+                  <li key={index} className="flex items-start gap-3 text-body text-papel/90">
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-cover border border-linha bg-vinil text-caption font-semibold tabular-nums text-encarte"
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="max-w-[56ch]">{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <div>
+                <CreateGroupSheet atLimit={atLimit} variant="primary" />
+              </div>
+            </Surface>
+
+            <p className="text-caption text-encarte">{t('emptyInviteHint')}</p>
           </section>
         ) : (
-          <section aria-label={t('yourGroupsAria')} className="border-t border-linha pt-2">
-            <List aria-label={t('groupsListAria')}>
-              {groups.map((group) => {
-                const visibleAvatars = group.memberAvatars.slice(0, 4);
-                const overflowCount = Math.max(0, group.memberCount - visibleAvatars.length);
-
-                return (
-                  <ListRow
-                    key={group.id}
-                    href={`/grupos/${group.id}`}
-                    trailing={
-                      <div className="flex items-center -space-x-2" aria-hidden="true">
-                        {visibleAvatars.map((member) => (
-                          <Avatar
-                            key={member.id}
-                            name={member.displayName}
-                            src={member.avatarUrl}
-                            color={member.avatarColor}
-                            size="sm"
-                            decorative
-                            className="ring-2 ring-vinil"
-                          />
-                        ))}
-                        {overflowCount > 0 ? (
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-pill bg-capa text-[0.75rem] font-semibold tabular-nums text-encarte ring-2 ring-vinil">
-                            +{overflowCount}
-                          </span>
-                        ) : null}
-                      </div>
-                    }
-                  >
-                    <p className="truncate text-body font-semibold text-papel">{group.name}</p>
-                    <p className="text-caption tabular-nums text-encarte">
-                      {formatMemberCount(group.memberCount, locale)}
-                    </p>
-                    <p className="text-caption tabular-nums text-encarte/85">
-                      {formatGroupAlbumCount(group.albumCount, locale)}
-                    </p>
-                  </ListRow>
-                );
-              })}
-            </List>
+          <section aria-label={t('yourGroupsAria')}>
+            <ul
+              aria-label={t('groupsListAria')}
+              className={
+                singleCard ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+              }
+            >
+              {cards.map((card) => (
+                <GroupListCard
+                  key={card.groupId}
+                  card={card}
+                  locale={locale}
+                  singleCard={singleCard}
+                />
+              ))}
+            </ul>
           </section>
         )}
+
+        <p
+          data-testid="groups-count-footer"
+          className="text-caption tabular-nums text-encarte"
+        >
+          {t('listFooterCount', { count: groups.length, max: USER_MAX_GROUPS })}
+        </p>
       </div>
     </TranslationsProvider>
   );

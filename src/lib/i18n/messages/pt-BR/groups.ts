@@ -21,12 +21,35 @@ const groups = {
 
   // Groups list page
   heading: 'Grupos',
-  subtitle: 'Grupos privados para ouvir discos e comparar notas com amigos.',
   limitBanner:
     'Você chegou ao limite de {max} grupos. Saia de um grupo para criar ou entrar em outro.',
-  emptyList: 'Nenhum grupo ainda. Crie um e chame os amigos.',
   yourGroupsAria: 'Seus grupos',
   groupsListAria: 'Lista de grupos',
+  listFooterCount: '{count} de {max} grupos',
+  listPickAction: 'Escolher disco',
+  listRateAction: 'Avaliar',
+  listStatusYourPick: 'Sua vez de escolher',
+  listDeadlineToday: 'até hoje',
+  listDeadlineTomorrow: 'até amanhã',
+  listDeadlineIn: 'em {time}',
+  listDeadlineExpired: 'prazo encerrado',
+  listStatusNeedsRatingPrefix: 'Rodada {number} · ',
+  listStatusNeedsRatingSuffix: ' · falta a sua nota',
+  listStatusAlreadyRated: 'Rodada {number} · você já avaliou · {rated} de {members}',
+  listStatusWaitingPick: 'Esperando a escolha de {name}',
+  listStatusWaitingPickFallback: 'Esperando a escolha do disco',
+  listStatusLastRoundWithScore: 'Última: {title} · {score}',
+  listStatusLastRound: 'Última: {title}',
+  listStatusIndications: {
+    one: '1 indicação',
+    other: '{count} indicações',
+  },
+  listStatusNoRounds: 'Sem rodadas ainda',
+  emptyHowItWorksHeading: 'Como um grupo funciona',
+  emptyStep1: 'Crie um grupo e mande o link de convite pros amigos.',
+  emptyStep2: 'A cada rodada, alguém escolhe um disco e todo mundo dá nota às cegas.',
+  emptyStep3: 'Quando todos avaliam, as notas aparecem e a conversa começa.',
+  emptyInviteHint: 'Recebeu um link de convite? Abra o link para entrar no grupo.',
 
   // Create group sheet
   createButton: 'Criar grupo',

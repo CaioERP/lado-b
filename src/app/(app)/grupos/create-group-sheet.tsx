@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition, type FormEvent } from 'react';
+import { useId, useState, useTransition, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { createGroupAction } from '@/lib/actions/group';
@@ -11,13 +11,21 @@ import { useLocale, useTranslations } from '@/lib/i18n/client';
 interface CreateGroupSheetProps {
   atLimit: boolean;
   variant?: 'primary' | 'secondary';
+  showPlus?: boolean;
 }
 
-export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSheetProps) {
+export function CreateGroupSheet({
+  atLimit,
+  variant = 'primary',
+  showPlus = false,
+}: CreateGroupSheetProps) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('groups');
   const tCommon = useTranslations('common');
+  const inputId = useId();
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +73,14 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
   return (
     <>
       <Button type="button" variant={variant} disabled={atLimit} onClick={handleOpen}>
-        {t('createButton')}
+        {showPlus ? (
+          <span>
+            <span aria-hidden="true">+ </span>
+            {t('createButton')}
+          </span>
+        ) : (
+          t('createButton')
+        )}
       </Button>
 
       <Sheet
@@ -76,11 +91,11 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
       >
         <form onSubmit={handleSubmit} className="space-y-5" noValidate>
           <div className="space-y-2">
-            <label htmlFor="new-group-name" className="block text-body font-semibold text-papel">
+            <label htmlFor={inputId} className="block text-body font-semibold text-papel">
               {t('groupNameLabel')}
             </label>
             <input
-              id="new-group-name"
+              id={inputId}
               name="name"
               type="text"
               value={name}
@@ -95,14 +110,12 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
               autoComplete="off"
               required
               aria-invalid={Boolean(error || showInlineError) || undefined}
-              aria-describedby={
-                error ? 'new-group-name-hint new-group-name-error' : 'new-group-name-hint'
-              }
+              aria-describedby={error ? `${hintId} ${errorId}` : hintId}
               className="min-h-11 w-full rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
             />
             <div className="flex items-center justify-between gap-2 text-caption">
               <p
-                id="new-group-name-hint"
+                id={hintId}
                 aria-live="polite"
                 className={showInlineError ? 'text-atrito' : 'text-encarte'}
               >
@@ -117,7 +130,7 @@ export function CreateGroupSheet({ atLimit, variant = 'primary' }: CreateGroupSh
           </div>
 
           {error ? (
-            <p id="new-group-name-error" role="alert" className="text-caption text-atrito">
+            <p id={errorId} role="alert" className="text-caption text-atrito">
               {error}
             </p>
           ) : null}
