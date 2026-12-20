@@ -428,6 +428,8 @@ export function formatCloseRoundEarlyConfirmation(options: {
   });
 }
 
+const ALL_RATED_REVEAL_CAP_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Builds the localized countdown notice shown on an open round once every member has rated
  * (`all_rated_at` is set), capping the reveal to at most 24h from the last rating.
@@ -440,7 +442,15 @@ export function formatAllRatedCountdownLabel(
 ): string {
   const t = getTranslator(locale, 'rounds');
   const tCommon = getTranslator(locale, 'common');
-  const timeLeft = formatTimeLeftPtBr(closesAtIso, nowMs, locale);
+  // The database caps closes_at at its own now() + 24h; an app clock slightly behind it would
+  // otherwise round the countdown up to "25 horas".
+  const closesAtMs = Date.parse(closesAtIso);
+  const maxClosesAtMs = nowMs + ALL_RATED_REVEAL_CAP_MS;
+  const cappedClosesAtIso =
+    Number.isFinite(closesAtMs) && closesAtMs > maxClosesAtMs
+      ? new Date(maxClosesAtMs).toISOString()
+      : closesAtIso;
+  const timeLeft = formatTimeLeftPtBr(cappedClosesAtIso, nowMs, locale);
   const earlySuffix = canCloseEarly ? t('allRatedEarlySuffix') : '';
 
   if (timeLeft === tCommon('timeLeftNow') || timeLeft === tCommon('timeLeftUnavailable')) {

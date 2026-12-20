@@ -4,6 +4,7 @@ const shell = {
   skipToMain: 'Pular para o conteúdo principal',
   homeAria: 'Lado B — Início',
   homeRailAria: 'Rodadas abertas e quem seguir',
+  sideRailAria: 'Coluna lateral',
   backToHome: 'Voltar ao Início',
   visitorSignInAria: 'Lado B — Entrar',
   primaryNavAria: 'Navegação principal',

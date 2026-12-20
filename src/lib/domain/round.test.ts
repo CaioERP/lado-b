@@ -402,6 +402,11 @@ describe('round domain helpers', () => {
       expect(formatAllRatedCountdownLabel('2026-12-13T11:00:00.000Z', false, BASE_MS)).toBe(
         'Todo mundo avaliou. As notas serão reveladas em breve.',
       );
+      // The reveal is capped at 24h after the last rating; an app clock slightly behind the
+      // database (closes_at = db now + 24h) must not round up to "25 horas".
+      expect(formatAllRatedCountdownLabel('2026-12-14T12:00:01.500Z', false, BASE_MS)).toBe(
+        'Todo mundo avaliou. As notas serão reveladas em até 24 horas.',
+      );
     });
 
     it('formats closed-early attribution for viewer, named user, and deleted profile', () => {

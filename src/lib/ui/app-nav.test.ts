@@ -60,9 +60,18 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/em-alta/')).toBe('none');
   });
 
+  it('marks album, group and round pages as a contextual rail (their own content, generic label)', () => {
+    expect(resolveRightRail('/album/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
+    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
+    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/rodadas/3')).toBe(
+      'context',
+    );
+  });
+
   it('keeps the trending rail on the other pages', () => {
     expect(resolveRightRail('/descobrir')).toBe('trending');
     expect(resolveRightRail('/grupos')).toBe('trending');
+    expect(resolveRightRail('/album/deezer/12345')).toBe('trending');
     expect(resolveRightRail('/em-altaX')).toBe('trending');
   });
 });

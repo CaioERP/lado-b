@@ -41,9 +41,16 @@ export function isNavItemActive(pathname: string, key: NavKey, username: string)
   }
 }
 
-export type RightRailKind = 'home' | 'trending' | 'none';
+export type RightRailKind = 'home' | 'context' | 'trending' | 'none';
 
-/** Which desktop right rail (xl+) a route shows. */
+/** `/album/<id>` (not `/album/deezer/<id>`), `/grupos/<id>` and `/grupos/<id>/rodadas/<n>`. */
+const CONTEXT_RAIL_PATH_RE =
+  /^\/(?:album\/(?!deezer(?:\/|$))[^/]+|grupos\/[^/]+(?:\/rodadas\/[^/]+)?)\/?$/;
+
+/**
+ * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
+ * tracks, group or round details) inside the same shell, so the shell gets a generic label.
+ */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
   if (path === '/') {
@@ -51,6 +58,9 @@ export function resolveRightRail(pathname: string): RightRailKind {
   }
   if (isUnder(path, '/em-alta')) {
     return 'none';
+  }
+  if (CONTEXT_RAIL_PATH_RE.test(path)) {
+    return 'context';
   }
   return 'trending';
 }

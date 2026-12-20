@@ -5,6 +5,7 @@ const shell = {
   skipToMain: 'Skip to main content',
   homeAria: 'Lado B — Home',
   homeRailAria: 'Open rounds and who to follow',
+  sideRailAria: 'Side column',
   backToHome: 'Back to Home',
   visitorSignInAria: 'Lado B — Sign in',
   primaryNavAria: 'Main navigation',
