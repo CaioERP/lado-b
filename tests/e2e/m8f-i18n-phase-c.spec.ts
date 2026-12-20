@@ -63,20 +63,16 @@ test.describe('M8f Phase C — Groups, rounds reveal, social, and notifications 
 
       // 3. Closed round reveal (Round 3: BRAT — complete + controversial) in English
       await page.goto(`${domingoHref}/rodadas/3`);
-      await expect(page.getByRole('heading', { level: 1, name: 'Round 3' })).toBeVisible();
-      await expect(page.getByText('Closed', { exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Domingo de Disco · Round 3/i })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: /BRAT/i })).toBeVisible();
+      await expect(page.getByTestId('round-status-chip')).toHaveText('closed');
 
       await scrollRevealIntoView(page);
       const revealSection = page.getByTestId('round-reveal');
       await expect(revealSection).toBeVisible();
-
-      const skipButton = revealSection.getByRole('button', { name: 'Flip all' });
-      if (await skipButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await skipButton.click();
-      }
-
-      await expect(page.getByTestId('round-reveal-status')).toHaveText('Side B is open');
-      await expect(revealSection.getByRole('heading', { level: 2, name: 'Reviews' })).toBeVisible();
+      await expect(
+        revealSection.getByRole('heading', { level: 2, name: 'Full reviews' }),
+      ).toBeVisible();
 
       const groupScoreBadge = page.getByTestId('group-score-badge');
       await expect(groupScoreBadge).toBeVisible();
@@ -86,9 +82,14 @@ test.describe('M8f Phase C — Groups, rounds reveal, social, and notifications 
 
       const roundPolemica = page.getByTestId('round-polemica');
       await expect(roundPolemica).toBeVisible();
-      await expect(roundPolemica).toContainText('Round controversy');
+      await expect(roundPolemica).toContainText(/Controversy:/);
+      await roundPolemica.click();
+      const polemicaDialog = page.locator('dialog[open]');
+      await expect(polemicaDialog).toBeVisible();
+      await expect(polemicaDialog).toContainText('Round controversy');
+      await page.keyboard.press('Escape');
+      await expect(polemicaDialog).toBeHidden();
 
-      await expect(page.getByRole('heading', { level: 2, name: 'Round summary' })).toBeVisible();
       await expect(revealSection.getByRole('button', { name: 'React' }).first()).toBeVisible();
 
       // 4. Notifications page in English

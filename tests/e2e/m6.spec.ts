@@ -250,15 +250,21 @@ test.describe
     await expect(round3Row).toContainText(/BRAT/i);
     await expect(round3Row.getByTestId('group-score-polemica')).toHaveText('Polêmica');
 
-    // Closed Round 3 reveal page shows round_polemica block
+    // Closed Round 3 reveal page shows Polêmica badge that opens the detail sheet on click
     await page.goto(`${domingoHref}/rodadas/3`);
     await scrollRevealIntoView(page, { skip: true });
     const roundPolemica = page.getByTestId('round-polemica');
     await expect(roundPolemica).toBeVisible();
-    await expect(roundPolemica).toContainText('Polêmica na rodada');
-    await expect(roundPolemica).toContainText('3.5');
-    await expect(roundPolemica).toContainText('9.5');
-    await expect(roundPolemica).toContainText('Léo');
-    await expect(roundPolemica).toContainText('Bia');
+    await expect(roundPolemica).toContainText(/Polêmica:/);
+    await roundPolemica.click();
+    const polemicaDialog = page.locator('dialog[open]');
+    await expect(polemicaDialog).toBeVisible();
+    await expect(polemicaDialog).toContainText('Polêmica na rodada');
+    await expect(polemicaDialog).toContainText('3.5');
+    await expect(polemicaDialog).toContainText('9.5');
+    await expect(polemicaDialog).toContainText('Léo');
+    await expect(polemicaDialog).toContainText('Bia');
+    await page.keyboard.press('Escape');
+    await expect(polemicaDialog).toBeHidden();
   });
 });
