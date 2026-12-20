@@ -288,7 +288,7 @@ const groups = {
   roleMember: 'Member',
   errGroupNameEmpty: 'Enter a name for the group.',
   errGroupNameMax: 'Group name can be at most {max} characters.',
-  errAlbumNoteMax: 'Note can be at most {max} characters.',
+  errAlbumNoteMax: 'Message can be at most {max} characters.',
   errRoundDurationRange: 'Round duration must be between {min} and {max} days.',
   errPickerTimeoutRange: 'Pick deadline must be between {min} and {max} hours.',
   errInviteExpiryInvalid: 'Choose an expiration of 1, 7, or 30 days.',

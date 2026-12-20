@@ -286,7 +286,7 @@ const groups = {
   roleMember: 'Membro',
   errGroupNameEmpty: 'Dê um nome para o grupo.',
   errGroupNameMax: 'O nome do grupo pode ter no máximo {max} caracteres.',
-  errAlbumNoteMax: 'A nota pode ter no máximo {max} caracteres.',
+  errAlbumNoteMax: 'A mensagem pode ter no máximo {max} caracteres.',
   errRoundDurationRange: 'A duração da rodada deve ficar entre {min} e {max} dias.',
   errPickerTimeoutRange: 'O prazo para escolher o disco deve ficar entre {min} e {max} horas.',
   errInviteExpiryInvalid: 'Escolha uma validade de 1, 7 ou 30 dias.',

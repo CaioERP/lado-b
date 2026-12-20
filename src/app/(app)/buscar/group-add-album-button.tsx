@@ -111,6 +111,10 @@ export function GroupAddAlbumButton({
             </p>
           </div>
 
+          {/* Slot for "Quem vai gostar?": optional multi-select of group members' faces
+              (excluding the viewer) goes here once mentions ship
+              (docs/superpowers/specs/2026-12-19-mencoes-design.md). */}
+
           {error ? (
             <p
               id={`group-add-note-error-${deezerId}`}
