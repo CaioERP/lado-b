@@ -3,12 +3,10 @@ import type ptHome from '../pt-BR/home';
 
 const home = {
   metadataTitle: 'Home',
-  greeting: 'Hi, {name}',
-  rateAlbumCta: 'Rate album',
-  findFriendsCta: 'Find friends',
-  shortcutsAria: 'Shortcuts',
-  shortcutDiscover: 'Discover',
-  shortcutRetro: 'Recap',
+  pageHeadingSr: 'Home',
+  tabsAria: 'Home sections',
+  tabFriends: 'Friends',
+  tabDiscover: 'Discover',
   onboardingHeading: 'Rate 3 albums to get started',
   onboardingBody:
     'Your first scores fill out your profile and unlock taste comparisons with friends.',
@@ -54,7 +52,13 @@ const home = {
   roundClosed: 'Round closed',
   roundClosesIn: 'Closes in {time}',
   roundProgress: '{rated} of {members} rated',
-  yourTurnToPick: 'It’s your turn to pick the album for this round.',
+  roundRowProgress: '{rated} of {members}',
+  roundRowRatedSr: 'have rated',
+  roundRowYourTurn: 'Your turn to pick',
+  moreRounds: {
+    one: '+1 round',
+    other: '+{count} rounds',
+  },
   pickAlbumCta: 'Pick album',
   rateRoundCta: 'Rate',
   checkRoundCta: 'Check progress',

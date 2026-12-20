@@ -2,12 +2,10 @@ import type { NamespaceCatalog } from '../../format';
 
 const home = {
   metadataTitle: 'Início',
-  greeting: 'Oi, {name}',
-  rateAlbumCta: 'Avaliar disco',
-  findFriendsCta: 'Encontre amigos',
-  shortcutsAria: 'Atalhos',
-  shortcutDiscover: 'Descobrir',
-  shortcutRetro: 'Retrospectiva',
+  pageHeadingSr: 'Início',
+  tabsAria: 'Seções do início',
+  tabFriends: 'Amigos',
+  tabDiscover: 'Descobrir',
   onboardingHeading: 'Avalie 3 discos para começar',
   onboardingBody:
     'Suas primeiras notas preenchem seu perfil e destravam suas comparações com os amigos.',
@@ -53,7 +51,13 @@ const home = {
   roundClosed: 'Rodada encerrada',
   roundClosesIn: 'Fecha em {time}',
   roundProgress: '{rated} de {members} já avaliaram',
-  yourTurnToPick: 'É a sua vez de escolher o disco desta rodada.',
+  roundRowProgress: '{rated} de {members}',
+  roundRowRatedSr: 'já avaliaram',
+  roundRowYourTurn: 'Sua vez de escolher',
+  moreRounds: {
+    one: '+1 rodada',
+    other: '+{count} rodadas',
+  },
   pickAlbumCta: 'Escolher o disco',
   rateRoundCta: 'Avaliar',
   checkRoundCta: 'Ver como está',
