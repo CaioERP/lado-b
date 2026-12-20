@@ -79,6 +79,28 @@ export default async function EditProfilePage() {
           initialAvatarColor={session.profile?.avatar_color ?? '#B9A6FF'}
         />
 
+        <section
+          aria-labelledby="appearance-link-heading"
+          className="space-y-3 border-t border-linha pt-6"
+        >
+          <div className="space-y-1">
+            <h2 id="appearance-link-heading" className="text-sub font-semibold text-papel">
+              {t('appearanceLinkHeading')}
+            </h2>
+            <p className="max-w-[58ch] text-caption text-encarte">
+              {t('appearanceLinkDescription')}
+            </p>
+          </div>
+
+          <Link
+            href="/perfil/personalizar"
+            data-testid="edit-profile-appearance-link"
+            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
+          >
+            {t('appearanceLinkCta')}
+          </Link>
+        </section>
+
         <ProfileSettingsSection
           username={username}
           initialTopAlbumsMode={topAlbumsMode}
