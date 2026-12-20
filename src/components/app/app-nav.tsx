@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useTranslations } from '@/lib/i18n/client';
+import { BOTTOM_NAV_KEYS, isNavItemActive, SIDEBAR_NAV_KEYS, type NavKey } from '@/lib/ui/app-nav';
 
 interface AppNavProps {
   username: string;
@@ -13,16 +14,7 @@ interface AppNavProps {
 }
 
 interface NavItem {
-  key:
-    | 'home'
-    | 'groups'
-    | 'search'
-    | 'discover'
-    | 'trending'
-    | 'queue'
-    | 'retro'
-    | 'notifications'
-    | 'profile';
+  key: NavKey;
   label: string;
   href: string;
   icon: ReactNode;
@@ -78,41 +70,6 @@ function SearchIcon() {
   );
 }
 
-function DiscoverIcon() {
-  return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.6" />
-      <path
-        d="M12.75 7.25L11.2 11.2L7.25 12.75L8.8 8.8L12.75 7.25Z"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function TrendingIcon() {
-  return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <path
-        d="M3.25 14.25L8 9.5L11.25 12.75L16.75 6.25"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12.75 6.25H16.75V10.25"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function QueueIcon() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -151,19 +108,6 @@ function BellIcon() {
   );
 }
 
-function RetroIcon() {
-  return (
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <path
-        d="M4.5 15.5V9.5M10 15.5V4.5M15.5 15.5V7.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 function ProfileIcon() {
   return (
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -178,65 +122,6 @@ function ProfileIcon() {
   );
 }
 
-function isNavItemActive(
-  pathname: string,
-  key: NavItem['key'],
-  username: string,
-  variant: AppNavProps['variant'],
-): boolean {
-  const normalizedPath = pathname.toLowerCase();
-  const normalizedUser = username.toLowerCase();
-
-  if (key === 'home') {
-    return normalizedPath === '/';
-  }
-
-  if (key === 'groups') {
-    return normalizedPath === '/grupos' || normalizedPath.startsWith('/grupos/');
-  }
-
-  if (key === 'discover') {
-    return normalizedPath === '/descobrir' || normalizedPath.startsWith('/descobrir/');
-  }
-
-  if (key === 'trending') {
-    return normalizedPath === '/em-alta' || normalizedPath.startsWith('/em-alta/');
-  }
-
-  if (key === 'search') {
-    const isSearch = normalizedPath === '/buscar' || normalizedPath.startsWith('/buscar/');
-    if (variant === 'bottom') {
-      return (
-        isSearch ||
-        normalizedPath === '/descobrir' ||
-        normalizedPath.startsWith('/descobrir/') ||
-        normalizedPath === '/em-alta' ||
-        normalizedPath.startsWith('/em-alta/')
-      );
-    }
-    return isSearch;
-  }
-
-  if (key === 'queue') {
-    return normalizedPath === '/fila' || normalizedPath.startsWith('/fila/');
-  }
-
-  if (key === 'retro') {
-    return normalizedPath === '/retrospectiva' || normalizedPath.startsWith('/retrospectiva/');
-  }
-
-  if (key === 'notifications') {
-    return normalizedPath === '/notificacoes' || normalizedPath.startsWith('/notificacoes/');
-  }
-
-  return (
-    normalizedPath === '/perfil' ||
-    normalizedPath.startsWith('/perfil/') ||
-    normalizedPath === `/u/${normalizedUser}` ||
-    normalizedPath.startsWith(`/u/${normalizedUser}/`)
-  );
-}
-
 export function AppNav({
   username,
   variant,
@@ -246,50 +131,40 @@ export function AppNav({
   const pathname = usePathname() ?? '/';
   const t = useTranslations('shell');
 
-  const bottomItems: NavItem[] = [
-    { key: 'home', label: t('navHome'), href: '/', icon: <HomeIcon /> },
-    {
+  const itemsByKey: Record<NavKey, NavItem> = {
+    home: { key: 'home', label: t('navHome'), href: '/', icon: <HomeIcon /> },
+    groups: {
       key: 'groups',
       label: t('navGroups'),
       href: '/grupos',
       icon: <GroupsIcon />,
       pendingDotCount: pendingRoundRatings,
     },
-    { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
-    { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
-    { key: 'profile', label: t('navProfile'), href: `/u/${username}`, icon: <ProfileIcon /> },
-  ];
-
-  const sidebarItems: NavItem[] = [
-    { key: 'home', label: t('navHome'), href: '/', icon: <HomeIcon /> },
-    {
-      key: 'groups',
-      label: t('navGroups'),
-      href: '/grupos',
-      icon: <GroupsIcon />,
-      pendingDotCount: pendingRoundRatings,
-    },
-    { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
-    { key: 'discover', label: t('navDiscover'), href: '/descobrir', icon: <DiscoverIcon /> },
-    { key: 'trending', label: t('navTrending'), href: '/em-alta', icon: <TrendingIcon /> },
-    { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
-    { key: 'retro', label: t('navRetro'), href: '/retrospectiva', icon: <RetroIcon /> },
-    {
+    search: { key: 'search', label: t('navSearch'), href: '/buscar', icon: <SearchIcon /> },
+    queue: { key: 'queue', label: t('navQueue'), href: '/fila', icon: <QueueIcon /> },
+    notifications: {
       key: 'notifications',
       label: t('navNotifications'),
       href: '/notificacoes',
       icon: <BellIcon />,
       badgeCount: unreadNotifications,
     },
-    { key: 'profile', label: t('navProfile'), href: `/u/${username}`, icon: <ProfileIcon /> },
-  ];
+    profile: {
+      key: 'profile',
+      label: t('navProfile'),
+      href: `/u/${username}`,
+      icon: <ProfileIcon />,
+    },
+  };
+  const bottomItems = BOTTOM_NAV_KEYS.map((key) => itemsByKey[key]);
+  const sidebarItems = SIDEBAR_NAV_KEYS.map((key) => itemsByKey[key]);
 
   if (variant === 'sidebar') {
     return (
       <nav aria-label={t('primaryNavAria')}>
         <ul className="space-y-1">
           {sidebarItems.map((item) => {
-            const active = isNavItemActive(pathname, item.key, username, 'sidebar');
+            const active = isNavItemActive(pathname, item.key, username);
             const badgeCount = item.badgeCount ?? 0;
             const pendingDotCount = item.pendingDotCount ?? 0;
             const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
@@ -353,7 +228,7 @@ export function AppNav({
     >
       <ul className="mx-auto grid max-w-[680px] grid-cols-5">
         {bottomItems.map((item) => {
-          const active = isNavItemActive(pathname, item.key, username, 'bottom');
+          const active = isNavItemActive(pathname, item.key, username);
           const pendingDotCount = item.pendingDotCount ?? 0;
           const pendingSuffix = t('pendingRoundsSuffix', { count: pendingDotCount });
 

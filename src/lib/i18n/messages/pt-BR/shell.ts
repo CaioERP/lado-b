@@ -3,15 +3,14 @@ import type { NamespaceCatalog } from '../../format';
 const shell = {
   skipToMain: 'Pular para o conteúdo principal',
   homeAria: 'Lado B — Início',
+  homeRailAria: 'Rodadas abertas e quem seguir',
+  backToHome: 'Voltar ao Início',
   visitorSignInAria: 'Lado B — Entrar',
   primaryNavAria: 'Navegação principal',
   navHome: 'Início',
   navGroups: 'Grupos',
   navSearch: 'Buscar',
-  navDiscover: 'Descobrir',
-  navTrending: 'Em alta',
   navQueue: 'Fila',
-  navRetro: 'Retrospectiva',
   navNotifications: 'Notificações',
   navProfile: 'Perfil',
   unreadSuffix: {

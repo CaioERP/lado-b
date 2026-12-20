@@ -26,7 +26,7 @@ test.describe('M8f Phase C — Groups, rounds reveal, social, and notifications 
       await ninaButton.click();
       await expect(page).toHaveURL(/\/$/);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-      await expect(page.getByRole('heading', { name: 'Hi, Nina' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
       // 1. Groups list page in English
       await page.goto('/grupos');

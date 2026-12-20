@@ -26,7 +26,7 @@ async function devLoginAs(page: Page, userName: 'Theo' | 'Nina'): Promise<void> 
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)', () => {
@@ -268,8 +268,9 @@ test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)'
     try {
       await devLoginAs(page, 'Theo');
 
-      // Home shows "Para descobrir" preview when snapshot exists.
-      const homeDiscoverList = page.getByRole('list', { name: 'Para descobrir' });
+      // Home Descobrir tab shows "Para você" preview when snapshot exists.
+      await page.goto('/?aba=descobrir');
+      const homeDiscoverList = page.getByRole('list', { name: 'Para você' });
       await expect(homeDiscoverList).toBeVisible();
       await expect(homeDiscoverList.locator('> li')).toHaveCount(3);
 

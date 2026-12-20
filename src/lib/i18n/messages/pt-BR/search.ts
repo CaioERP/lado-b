@@ -3,7 +3,6 @@ import type { NamespaceCatalog } from '../../format';
 const search = {
   metadataTitle: 'Buscar',
   loading: 'Carregando busca',
-  exploreNavAria: 'Explorar',
   backToRound: 'Voltar para Rodada {roundNumber}',
   backToGroup: 'Voltar para {groupName}',
   headingRoundPick: 'Escolher disco da Rodada {roundNumber}',

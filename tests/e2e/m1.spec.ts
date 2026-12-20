@@ -4,7 +4,7 @@ async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test('privacy page loads publicly without login and is linked from /login footer', async ({
@@ -31,8 +31,8 @@ test.describe.serial('M1 authenticated profile and follow flows (Nina)', () => {
     let needUnfollowCleanup = false;
 
     try {
-      // Navigate to people search via the home CTA
-      await page.getByRole('link', { name: 'Encontre amigos' }).click();
+      // Navigate to people search
+      await page.goto('/buscar?tipo=pessoas');
       await expect(page).toHaveURL(/\/buscar\?tipo=pessoas$/);
 
       const searchInput = page.getByRole('searchbox', { name: /buscar por nome ou @username/i });

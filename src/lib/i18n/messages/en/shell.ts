@@ -4,15 +4,14 @@ import type ptShell from '../pt-BR/shell';
 const shell = {
   skipToMain: 'Skip to main content',
   homeAria: 'Lado B — Home',
+  homeRailAria: 'Open rounds and who to follow',
+  backToHome: 'Back to Home',
   visitorSignInAria: 'Lado B — Sign in',
   primaryNavAria: 'Main navigation',
   navHome: 'Home',
   navGroups: 'Groups',
   navSearch: 'Search',
-  navDiscover: 'Discover',
-  navTrending: 'Trending',
   navQueue: 'Queue',
-  navRetro: 'Recap',
   navNotifications: 'Notifications',
   navProfile: 'Profile',
   unreadSuffix: {

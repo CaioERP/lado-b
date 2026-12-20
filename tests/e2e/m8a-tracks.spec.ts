@@ -4,7 +4,7 @@ async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe.serial('M8a optional per-track ratings on album page', () => {

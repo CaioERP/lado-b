@@ -376,3 +376,16 @@ function mapActivityRows(rows: RawActivityRow[]): ActivityReviewItem[] {
 
   return items;
 }
+
+/** How many albums the viewer has rated (drives the "Avalie 3 discos" onboarding). */
+export async function getViewerReviewCount(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+): Promise<number> {
+  const { data } = await supabase
+    .from('profile_review_stats')
+    .select('review_count')
+    .eq('user_id', viewerId)
+    .maybeSingle();
+  return data?.review_count ?? 0;
+}

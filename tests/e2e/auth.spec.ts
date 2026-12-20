@@ -30,12 +30,12 @@ test('dev login as Nina authenticates against cloud Supabase and signout returns
   await page.getByRole('button', { name: /Nina/i }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 
   // Authenticated visit to /login should be redirected back to / by proxy.ts
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 
   // Sign out via Perfil -> Editar perfil (F15)
   await page.goto('/perfil/editar');
