@@ -62,12 +62,14 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       await removeOwnRoundReview(page, groupHref);
       await page.goto(groupHref);
 
-      // Group page shows open Round 5 Surface with "4 de 6 já avaliaram"
-      const roundBlock = page.getByRole('region', { name: 'Rodada do grupo' });
+      // Group page shows open Round 5 Surface with "4 de 6" and "Avaliar" linking to ?avaliar=1
+      const roundBlock = page.getByTestId('featured-round-card');
       await expect(roundBlock).toBeVisible();
-      await expect(roundBlock.getByRole('heading', { name: 'Rodada 5' })).toBeVisible();
-      await expect(roundBlock.getByText('4 de 6 já avaliaram')).toBeVisible();
-      await expect(roundBlock.getByRole('link', { name: 'Avaliar', exact: true })).toBeVisible();
+      await expect(roundBlock.getByRole('heading', { name: /Rodada 5/ })).toBeVisible();
+      await expect(roundBlock).toContainText('4 de 6');
+      const groupRateLink = roundBlock.getByRole('link', { name: 'Avaliar', exact: true });
+      await expect(groupRateLink).toBeVisible();
+      await expect(groupRateLink).toHaveAttribute('href', `${groupHref}/rodadas/5?avaliar=1`);
 
       // Open Round 5 page directly — compact avatar strip (F10)
       await page.goto(`${groupHref}/rodadas/5`);

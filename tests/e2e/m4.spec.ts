@@ -53,19 +53,19 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
   test('album page shows group comparison with dot plot, mean, and std dev', async ({ page }) => {
     await devLoginAsNina(page);
 
-    // Open Domingo de Disco -> Álbuns tab and click Clube Da Esquina (rated by all 6 members)
+    // Open Domingo de Disco -> Indicações tab and click Sobrevivendo no Inferno (rated by all 6 members)
     await page.goto('/grupos');
     await page
       .getByRole('link', { name: /Domingo de Disco/i })
       .first()
       .click();
     await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
-    await page.getByRole('link', { name: 'Álbuns', exact: true }).click();
-    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=albuns$/);
+    await page.getByRole('link', { name: 'Indicações', exact: true }).click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=indicacoes$/);
 
     await page
-      .getByRole('list', { name: 'Discos do grupo' })
-      .getByRole('link', { name: /Clube Da Esquina/i })
+      .getByRole('list', { name: 'Discos indicados ao grupo' })
+      .getByRole('link', { name: /Sobrevivendo no Inferno/i })
       .first()
       .click();
 
@@ -77,7 +77,7 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await expect(page.getByRole('list', { name: /Avaliações de Domingo de Disco/i })).toBeVisible();
   });
 
-  test('group Match tab lists ranked member pairs with viewer pairs highlighted', async ({
+  test('group Ranking tab lists ranked member pairs with viewer pairs highlighted', async ({
     page,
   }) => {
     await devLoginAsNina(page);
@@ -89,8 +89,8 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
       .click();
     await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
 
-    await page.getByRole('link', { name: 'Match', exact: true }).click();
-    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=match$/);
+    await page.getByRole('link', { name: 'Ranking', exact: true }).click();
+    await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?aba=ranking$/);
 
     const rankingList = page.getByRole('list', { name: 'Ranking de matches do grupo' });
     await expect(rankingList).toBeVisible();

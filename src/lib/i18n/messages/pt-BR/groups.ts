@@ -53,7 +53,6 @@ const groups = {
   tabMembers: 'Membros',
 
   // Featured round card & rounds tab on group page
-  featuredRoundAria: 'Rodada do grupo',
   roundNumberHeading: 'Rodada {number}',
   roundStatusYourPick: 'Rodada {number} · sua vez de escolher',
   roundStatusOtherPick: 'Rodada {number} · vez de {name} escolher',
@@ -105,7 +104,6 @@ const groups = {
   removeAlbumConfirm: 'Remover disco',
 
   // Ranking tab: match, then awards, then the recap link
-  rankingSectionAria: 'Ranking do grupo',
   matchHeading: 'Match',
   awardsHeading: 'Prêmios',
   retrospectiveCta: 'Ver retrospectiva',
@@ -352,7 +350,6 @@ const groups = {
   errImportAlbumUnavailable: 'Não foi possível carregar este disco agora. Tente novamente.',
 
   // Desktop right rail on the group page
-  railAria: 'Rodada e match no grupo',
   railRoundHeading: 'Rodada {number}',
   railMembersAria: 'Quem já avaliou a rodada {number}',
   railMemberRated: 'avaliou',

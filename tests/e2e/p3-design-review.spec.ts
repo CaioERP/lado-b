@@ -240,7 +240,7 @@ test.describe
     }
   });
 
-  test('group page defaults to Rodadas tab first, groups Convidar/Configurações under Gerenciar, and includes round disclosure (F18, F33)', async ({
+  test('group page shows four tabs defaulting to Rodadas, ⋯ manage menu, round help sheet, and legacy tab redirects', async ({
     page,
   }) => {
     await devLoginAs(page, 'Nina');
@@ -250,26 +250,48 @@ test.describe
       .first()
       .click();
     await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+$/);
+    const groupUrl = new URL(page.url()).pathname;
 
-    // Rodadas is the FIRST tab and active by default
+    // Four tabs: Rodadas (active by default), Indicações, Ranking, Membros
     const tabsNav = page.getByRole('navigation', { name: 'Seções do grupo' });
-    const firstTab = tabsNav.getByRole('link').first();
-    await expect(firstTab).toHaveText('Rodadas');
-    await expect(firstTab).toHaveAttribute('aria-current', 'page');
+    await expect(tabsNav.getByRole('link')).toHaveText([
+      'Rodadas',
+      'Indicações',
+      'Ranking',
+      'Membros',
+    ]);
+    await expect(tabsNav.getByRole('link', { name: 'Rodadas' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await expect(page.getByRole('list', { name: 'Histórico de rodadas' })).toBeVisible();
 
-    // Convidar & Configurações are inside the "Gerenciar" menu
+    // Convidar & Configurações are inside the ⋯ "Gerenciar grupo" menu
     await expect(page.getByRole('link', { name: 'Convidar', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Configurações', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Gerenciar' }).click();
+    await page.getByRole('button', { name: 'Gerenciar grupo' }).click();
     await expect(page.getByRole('link', { name: 'Convidar', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Configurações', exact: true })).toBeVisible();
 
-    // F33: "Como funciona a rodada" disclosure inside featured round block
-    const roundBlock = page.getByRole('region', { name: 'Rodada do grupo' });
+    // "?" button on featured round card opens "Como funciona a rodada" in a Sheet
+    const roundCard = page.getByTestId('featured-round-card');
+    await expect(roundCard).toBeVisible();
+    await roundCard.getByRole('button', { name: 'Como funciona a rodada' }).click();
+    const helpDialog = page.locator('dialog[open]');
+    await expect(helpDialog).toBeVisible();
     await expect(
-      roundBlock.locator('summary', { hasText: 'Como funciona a rodada' }),
+      helpDialog.getByRole('heading', { name: 'Como funciona a rodada' }),
     ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(helpDialog).toBeHidden();
+
+    // Legacy ?aba= URLs redirect to the new tabs
+    await page.goto(`${groupUrl}?aba=albuns`);
+    await expect(page).toHaveURL(new RegExp(`${groupUrl}\\?aba=indicacoes$`));
+    await page.goto(`${groupUrl}?aba=match`);
+    await expect(page).toHaveURL(new RegExp(`${groupUrl}\\?aba=ranking$`));
+    await page.goto(`${groupUrl}?aba=atividade`);
+    await expect(page).toHaveURL(new RegExp(`${groupUrl}$`));
   });
 
   test('Top 4 with 3 albums shows dashed "Escolher 4º disco" slot only for profile owner and hides Remover behind Editar (F29, F14)', async ({

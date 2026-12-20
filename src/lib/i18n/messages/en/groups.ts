@@ -54,7 +54,6 @@ const groups = {
   tabMembers: 'Members',
 
   // Featured round card & rounds tab on group page
-  featuredRoundAria: 'Group round',
   roundNumberHeading: 'Round {number}',
   roundStatusYourPick: 'Round {number} · your turn to pick',
   roundStatusOtherPick: 'Round {number} · {name}’s turn to pick',
@@ -106,7 +105,6 @@ const groups = {
   removeAlbumConfirm: 'Remove album',
 
   // Ranking tab: match, then awards, then the recap link
-  rankingSectionAria: 'Group ranking',
   matchHeading: 'Match',
   awardsHeading: 'Awards',
   retrospectiveCta: 'See recap',
@@ -353,7 +351,6 @@ const groups = {
   errImportAlbumUnavailable: 'Could not load this album right now. Please try again.',
 
   // Desktop right rail on the group page
-  railAria: 'Round and match in this group',
   railRoundHeading: 'Round {number}',
   railMembersAria: 'Who already rated round {number}',
   railMemberRated: 'rated',

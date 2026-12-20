@@ -175,12 +175,12 @@ test.describe
     page,
   }) => {
     await devLoginAs(page, 'Nina');
-    const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
+    const clubeHref = await getGroupHrefByName(page, 'Clube do vinil');
 
-    // Open Blonde from Domingo de Disco (Álbuns tab)
-    await page.goto(`${domingoHref}?aba=albuns`);
+    // Open Blonde from Clube do vinil (Indicações tab — in Domingo de Disco it is Round 2)
+    await page.goto(`${clubeHref}?aba=indicacoes`);
     await page
-      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('list', { name: 'Discos indicados ao grupo' })
       .getByRole('link', { name: /Blonde/i })
       .first()
       .click();
@@ -233,22 +233,22 @@ test.describe
     await expect(page.getByTestId('review-social-bar')).toHaveCount(0);
   });
 
-  test('polêmica block renders on Domingo de Disco group page and on closed Round 3 reveal', async ({
+  test('polêmica renders as a badge on Domingo de Disco group page and full block on closed Round 3 reveal', async ({
     page,
   }) => {
     await devLoginAs(page, 'Nina');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // Group page polêmica block (BRAT: 3.5 by Léo to 9.5 by Bia)
+    // Group page replaces standalone PolemicaBlock with the Polêmica badge on the disc row (BRAT / Round 3)
     await page.goto(domingoHref);
-    const groupPolemica = page.getByTestId('group-polemica');
-    await expect(groupPolemica).toBeVisible();
-    await expect(groupPolemica).toContainText('Polêmica do grupo');
-    await expect(groupPolemica).toContainText(/BRAT/i);
-    await expect(groupPolemica).toContainText('3.5');
-    await expect(groupPolemica).toContainText('9.5');
-    await expect(groupPolemica).toContainText('Léo');
-    await expect(groupPolemica).toContainText('Bia');
+    await expect(page.getByTestId('group-polemica')).toHaveCount(0);
+    const round3Row = page
+      .getByRole('list', { name: 'Histórico de rodadas' })
+      .locator('> li')
+      .filter({ hasText: 'Rodada 3' });
+    await expect(round3Row).toBeVisible();
+    await expect(round3Row).toContainText(/BRAT/i);
+    await expect(round3Row.getByTestId('group-score-polemica')).toHaveText('Polêmica');
 
     // Closed Round 3 reveal page shows round_polemica block
     await page.goto(`${domingoHref}/rodadas/3`);
