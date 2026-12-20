@@ -7,9 +7,14 @@ const DEEZER_ID_PATTERN = '[1-9][0-9]{0,14}';
  *   #[Album Title](album:<uuid>)
  *   #[Album Title](deezer:<positive-int>)
  * Backslash escapes (`\]` and `\\`) are supported inside `[...]`.
+ *
+ * The label alternatives must stay disjoint (an escape pair, or any char that is not a backslash,
+ * `]` or newline): if a backslash could match both, a long run of backslashes would backtrack
+ * exponentially and hang the server (ReDoS).
  */
+const MENTION_LABEL_PATTERN = '(?:\\\\[^\\r\\n]|[^\\\\\\]\\r\\n])+';
 const MENTION_TOKEN_REGEX = new RegExp(
-  `(@)\\[((?:\\\\.|[^\\]\\r\\n])+)\\]\\(user:(${UUID_PATTERN})\\)|(#)\\[((?:\\\\.|[^\\]\\r\\n])+)\\]\\((?:(album):(${UUID_PATTERN})|(deezer):(${DEEZER_ID_PATTERN}))\\)`,
+  `(@)\\[(${MENTION_LABEL_PATTERN})\\]\\(user:(${UUID_PATTERN})\\)|(#)\\[(${MENTION_LABEL_PATTERN})\\]\\((?:(album):(${UUID_PATTERN})|(deezer):(${DEEZER_ID_PATTERN}))\\)`,
   'gi',
 );
 

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { isUuid, type AlbumReviewItem } from '@/lib/data/albums';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import {
@@ -412,7 +413,12 @@ export async function getUserGenreProfile(
   }));
 }
 
-export async function getGroupMatchRanking(
+/**
+ * Memoized per request: the group page's Ranking tab and the desktop group rail both need it.
+ */
+export const getGroupMatchRanking = cache(loadGroupMatchRanking);
+
+async function loadGroupMatchRanking(
   supabase: SupabaseClient<Database>,
   groupId: string,
 ): Promise<GroupMatchRankingItem[]> {

@@ -41,10 +41,8 @@ export function MemberTagPicker({
 
   return (
     <fieldset className="space-y-2" data-testid="member-tag-picker">
-      <div className="space-y-0.5">
-        <legend className="text-caption font-semibold text-papel">{label}</legend>
-        {hint ? <p className="text-caption text-encarte">{hint}</p> : null}
-      </div>
+      <legend className="text-caption font-semibold text-papel">{label}</legend>
+      {hint ? <p className="-mt-1.5 text-caption text-encarte">{hint}</p> : null}
 
       <div className="flex flex-wrap gap-2">
         {members.map((member) => {

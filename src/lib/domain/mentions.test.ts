@@ -97,6 +97,15 @@ describe('formatReviewMentionToken & parseReviewMentions', () => {
     const raw = 'Teste @[Bad](user:not-a-uuid) e #[Bad](album:123) e #[Bad](deezer:0)';
     expect(parseReviewMentions(raw)).toEqual([{ kind: 'text', text: raw }]);
   });
+
+  it('fails fast on unterminated labels with long backslash runs (no catastrophic backtracking)', () => {
+    const backslashes = '\\'.repeat(5000);
+    const raw = `@[${backslashes} e #[${backslashes}`;
+    const startedAt = performance.now();
+    expect(parseReviewMentions(raw)).toEqual([{ kind: 'text', text: raw }]);
+    expect(extractReviewMentionIds([raw])).toEqual({ userIds: [], albumIds: [], deezerIds: [] });
+    expect(performance.now() - startedAt).toBeLessThan(200);
+  });
 });
 
 describe('extractReviewMentionIds & sanitizeReviewMentionsWithValidTargets', () => {
