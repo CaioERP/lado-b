@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Avatar } from '@/components/ui/avatar';
 import { List } from '@/components/ui/list-row';
 import type { SeasonAwardWinner } from '@/lib/data/retention';
+import { buildGroupTabHref } from '@/lib/domain/group-page';
 import {
   getAwardMeta,
   type AwardKey,
@@ -124,7 +125,7 @@ export async function GroupAwardsSection({
       <div className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="display-condensed text-title text-papel">{selectedSeasonLabel}</h2>
+            <h3 className="display-condensed text-title text-papel">{selectedSeasonLabel}</h3>
             <p className="text-caption text-encarte">
               {t('seasonRangeSubtitle', {
                 range: getQuarterRange(selectedSeason.quarter),
@@ -140,7 +141,10 @@ export async function GroupAwardsSection({
             return (
               <Link
                 key={season.key}
-                href={`/grupos/${groupId}?aba=premios&temporada=${season.key}`}
+                href={buildGroupTabHref(groupId, 'ranking', {
+                  temporada: season.key,
+                  anchor: 'premios',
+                })}
                 aria-current={isActive ? 'page' : undefined}
                 className={[
                   'inline-flex min-h-11 items-center rounded-pill border px-3.5 py-2 text-caption font-semibold tabular-nums transition-colors',
@@ -198,9 +202,9 @@ export async function GroupAwardsSection({
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <h3 className={`display-condensed text-sub ${accentClass}`}>
+                    <h4 className={`display-condensed text-sub ${accentClass}`}>
                       {localizedText.title}
-                    </h3>
+                    </h4>
                     <span className="text-caption tabular-nums text-encarte">{metricText}</span>
                   </div>
                   <p className="text-caption text-encarte">{localizedText.explanation}</p>

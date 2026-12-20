@@ -24,18 +24,16 @@ interface GroupAlbumsListProps {
   groupId: string;
   viewerId: string;
   viewerRole: GroupRole;
+  /** Albums recommended to the group outside rounds (round albums are filtered out upstream). */
   initialAlbums: GroupAlbumItem[];
-  openRoundAlbumId?: string | null;
-  openRoundNumber?: number | null;
 }
 
+/** Indicações tab: albums recommended to the group, with who recommended them and their message. */
 export function GroupAlbumsList({
   groupId,
   viewerId,
   viewerRole,
   initialAlbums,
-  openRoundAlbumId = null,
-  openRoundNumber = null,
 }: GroupAlbumsListProps) {
   const router = useRouter();
   const locale = useLocale();
@@ -89,7 +87,7 @@ export function GroupAlbumsList({
           href={`/buscar?grupo=${groupId}`}
           className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
         >
-          {t('searchAlbumsCta')}
+          {t('addAlbumCta')}
         </Link>
       </section>
     );
@@ -129,10 +127,12 @@ export function GroupAlbumsList({
       <List aria-label={t('albumsListAria')}>
         {albums.map((album) => {
           const canRemove = canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId);
-          const isBlindOpenRoundAlbum =
-            openRoundAlbumId !== null &&
-            album.albumId === openRoundAlbumId &&
-            album.viewerScore === null;
+          const indicatedByLabel =
+            album.addedBy === viewerId
+              ? t('indicatedByYou')
+              : album.addedByDisplayName
+                ? t('indicatedBy', { name: album.addedByDisplayName })
+                : t('indicatedByUnknown');
 
           return (
             <li key={album.albumId} className="space-y-2 py-4">
@@ -153,13 +153,14 @@ export function GroupAlbumsList({
                       {album.title}
                     </p>
                     <p className="truncate text-caption text-encarte">{album.artist}</p>
+                    <p className="truncate pt-0.5 text-caption font-semibold text-papel/90">
+                      {indicatedByLabel}
+                    </p>
+                    {/* Slot for "Quem vai gostar?": tagged members' faces and the "pra você"
+                        badge go here once mentions ship (docs/superpowers/specs/2026-12-19-mencoes-design.md). */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
                       <p className="text-caption tabular-nums text-encarte">
-                        {isBlindOpenRoundAlbum
-                          ? openRoundNumber
-                            ? t('openRoundHiddenWithNumber', { number: openRoundNumber })
-                            : t('openRoundHidden')
-                          : formatRatedProgress(album.ratedCount, album.memberCount, locale)}
+                        {formatRatedProgress(album.ratedCount, album.memberCount, locale)}
                       </p>
                       {album.groupScore?.isControversial ? (
                         <span
@@ -202,10 +203,7 @@ export function GroupAlbumsList({
               </div>
 
               {album.note ? (
-                <p className="pl-[4.75rem] text-caption text-papel/85">
-                  {album.addedByDisplayName ? (
-                    <span className="font-semibold text-papel">{album.addedByDisplayName}: </span>
-                  ) : null}
+                <p className="max-w-[60ch] whitespace-pre-line pl-[4.75rem] text-caption text-papel/85">
                   {album.note}
                 </p>
               ) : null}

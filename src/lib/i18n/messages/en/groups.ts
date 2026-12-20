@@ -41,9 +41,7 @@ const groups = {
 
   // Group header & actions
   justCreatedStatus: 'Group created',
-  addAlbumCta: 'Add album',
-  retrospectiveCta: 'Recap',
-  manageButton: 'Manage',
+  addAlbumCta: 'Recommend album',
   manageMenuAria: 'Manage group',
   manageInvite: 'Invite',
   manageSettings: 'Settings',
@@ -51,28 +49,33 @@ const groups = {
   // Group tabs
   tabsAria: 'Group sections',
   tabRounds: 'Rounds',
-  tabAlbums: 'Albums',
-  tabActivity: 'Activity',
-  tabMatch: 'Match',
-  tabAwards: 'Awards',
+  tabIndications: 'Picks',
+  tabRanking: 'Ranking',
   tabMembers: 'Members',
 
-  // Featured round block & rounds tab on group page
+  // Featured round card & rounds tab on group page
   featuredRoundAria: 'Group round',
   roundNumberHeading: 'Round {number}',
+  roundStatusYourPick: 'Round {number} · your turn to pick',
+  roundStatusOtherPick: 'Round {number} · {name}’s turn to pick',
+  roundStatusYourRating: 'Round {number} · your turn to rate',
+  roundStatusRated: 'Round {number} · you already rated',
+  roundStatusClosed: 'Round {number} · closed',
+  pickDeadline: 'due in {time}',
+  pickDeadlineExpired: 'deadline passed',
   awaitingPickStatus: 'Awaiting pick',
   closedStatus: 'Closed',
   openBadge: 'Open',
   fallbackPicker: 'a member',
-  pickAlbumCta: 'Pick album',
-  viewRoundCta: 'View round',
+  pickAlbumCta: 'Pick the album',
   pickedBy: 'Picked by {name}',
-  roundParticipationAria: 'Round participation',
-  memberStatusRatedSr: 'rated',
-  memberStatusPendingSr: 'pending',
+  pickedByYou: 'Picked by you',
+  roundParticipationAria: 'Who already rated the round',
+  roundProgressShort: '{rated} of {members}',
   rateCta: 'Rate',
-  viewRoundScoresCta: 'View round scores',
+  viewProgressCta: 'See how it’s going',
   viewRevealCta: 'View reveal',
+  roundHelpAria: 'How the round works',
   coverAlt: 'Cover of {title}',
   roundsEmptyBase: 'No rounds in this group yet.',
   roundsEmptyManagerHint: ' Start rounds in settings to begin the blind rotation.',
@@ -84,16 +87,17 @@ const groups = {
   pickerTurnShort: '{name}’s turn',
   polemicaPill: 'Controversy',
 
-  // Albums tab
-  albumsEmpty: 'No albums in this group yet. Add the first one to start comparing scores.',
-  searchAlbumsCta: 'Search albums',
-  albumsSectionAria: 'Group albums',
-  albumsListAria: 'Group albums',
-  editAlbumsAria: 'Edit group album list',
-  doneEditingAlbumsAria: 'Done editing group albums',
+  // Indications tab (albums recommended outside rounds)
+  albumsEmpty:
+    'No picks yet. Recommend an album for the group to hear outside the rounds and compare scores.',
+  albumsSectionAria: 'Group picks',
+  albumsListAria: 'Albums recommended to the group',
+  indicatedBy: '{name} recommended',
+  indicatedByYou: 'You recommended',
+  indicatedByUnknown: 'Recommended to the group',
+  editAlbumsAria: 'Edit group picks',
+  doneEditingAlbumsAria: 'Done editing group picks',
   albumRemovedNotice: '"{title}" removed from group',
-  openRoundHiddenWithNumber: 'Round {number} open · scores hidden',
-  openRoundHidden: 'Open round · scores hidden',
   removeAlbumAria: 'Remove {title} from group',
   yourScoreLabel: 'your score',
   removeAlbumSheetTitle: 'Remove album from group?',
@@ -101,14 +105,11 @@ const groups = {
     '"{title}" will be removed from the group list. Individual member reviews stay saved on their profiles.',
   removeAlbumConfirm: 'Remove album',
 
-  // Activity tab
-  activitySectionAria: 'Group activity',
-  activityEmpty:
-    'No reviews on this group’s albums yet. When members rate albums from the list, their scores will appear here.',
-  activityListAria: 'Recent group reviews',
-  ratedVerb: 'rated',
-  favoriteTrackLabel: 'Favorite track:',
-  reviewTagsAria: 'Review tags',
+  // Ranking tab: match, then awards, then the recap link
+  rankingSectionAria: 'Group ranking',
+  matchHeading: 'Match',
+  awardsHeading: 'Awards',
+  retrospectiveCta: 'See recap',
 
   // Match tab
   matchRankingAria: 'Group match ranking',
@@ -138,7 +139,7 @@ const groups = {
   seasonPickerAria: 'Choose season',
   awardsEmpty:
     'Not enough reviews in {season} yet to finalize awards. Awards unlock once members log at least 3 reviews in the group during the quarter.',
-  addAlbumToGroupCta: 'Add album to group',
+  addAlbumToGroupCta: 'Recommend an album to the group',
   awardsWinnersAria: '{season} winners',
   youParen: '(you)',
   awardMaoAbertaTitle: 'Generous ears',
@@ -350,6 +351,17 @@ const groups = {
   errRemoveAlbumUnauthorized: 'Only whoever added the album or a group admin can remove it.',
   errImportAlbumNotFound: 'Album not found in the catalog.',
   errImportAlbumUnavailable: 'Could not load this album right now. Please try again.',
+
+  // Desktop right rail on the group page
+  railAria: 'Round and match in this group',
+  railRoundHeading: 'Round {number}',
+  railMembersAria: 'Who already rated round {number}',
+  railMemberRated: 'rated',
+  railMemberPending: 'to go',
+  railMemberYou: 'you',
+  railMatchHeading: 'Your match here',
+  railMatchListAria: 'Your top matches in this group',
+  railMatchSeeAll: 'See ranking',
 } as const satisfies MessageShape<typeof ptGroups>;
 
 export default groups;

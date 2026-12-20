@@ -40,9 +40,7 @@ const groups = {
 
   // Group header & actions
   justCreatedStatus: 'Grupo criado',
-  addAlbumCta: 'Adicionar disco',
-  retrospectiveCta: 'Retrospectiva',
-  manageButton: 'Gerenciar',
+  addAlbumCta: 'Indicar disco',
   manageMenuAria: 'Gerenciar grupo',
   manageInvite: 'Convidar',
   manageSettings: 'Configurações',
@@ -50,28 +48,33 @@ const groups = {
   // Group tabs
   tabsAria: 'Seções do grupo',
   tabRounds: 'Rodadas',
-  tabAlbums: 'Álbuns',
-  tabActivity: 'Atividade',
-  tabMatch: 'Match',
-  tabAwards: 'Prêmios',
+  tabIndications: 'Indicações',
+  tabRanking: 'Ranking',
   tabMembers: 'Membros',
 
-  // Featured round block & rounds tab on group page
+  // Featured round card & rounds tab on group page
   featuredRoundAria: 'Rodada do grupo',
   roundNumberHeading: 'Rodada {number}',
+  roundStatusYourPick: 'Rodada {number} · sua vez de escolher',
+  roundStatusOtherPick: 'Rodada {number} · vez de {name} escolher',
+  roundStatusYourRating: 'Rodada {number} · sua vez de avaliar',
+  roundStatusRated: 'Rodada {number} · você já avaliou',
+  roundStatusClosed: 'Rodada {number} · encerrada',
+  pickDeadline: 'prazo em {time}',
+  pickDeadlineExpired: 'prazo encerrado',
   awaitingPickStatus: 'Aguardando escolha',
   closedStatus: 'Encerrada',
   openBadge: 'Aberta',
   fallbackPicker: 'um membro',
-  pickAlbumCta: 'Escolher disco',
-  viewRoundCta: 'Ver rodada',
+  pickAlbumCta: 'Escolher o disco',
   pickedBy: 'Escolhido por {name}',
-  roundParticipationAria: 'Participação na rodada',
-  memberStatusRatedSr: 'já avaliou',
-  memberStatusPendingSr: 'pendente',
+  pickedByYou: 'Escolhido por você',
+  roundParticipationAria: 'Quem já avaliou a rodada',
+  roundProgressShort: '{rated} de {members}',
   rateCta: 'Avaliar',
-  viewRoundScoresCta: 'Ver as notas da rodada',
+  viewProgressCta: 'Ver como está',
   viewRevealCta: 'Ver revelação',
+  roundHelpAria: 'Como funciona a rodada',
   coverAlt: 'Capa de {title}',
   roundsEmptyBase: 'Nenhuma rodada ainda neste grupo.',
   roundsEmptyManagerHint: ' Inicie as rodadas nas configurações para começar o rodízio às cegas.',
@@ -83,16 +86,17 @@ const groups = {
   pickerTurnShort: 'Vez de {name}',
   polemicaPill: 'Polêmica',
 
-  // Albums tab
-  albumsEmpty: 'Nenhum disco no grupo ainda. Adicione o primeiro para começar a comparar notas.',
-  searchAlbumsCta: 'Buscar discos',
-  albumsSectionAria: 'Álbuns do grupo',
-  albumsListAria: 'Discos do grupo',
-  editAlbumsAria: 'Editar lista de discos do grupo',
-  doneEditingAlbumsAria: 'Concluir edição dos discos do grupo',
+  // Indications tab (albums recommended outside rounds)
+  albumsEmpty:
+    'Nenhuma indicação ainda. Indique um disco para o grupo ouvir fora das rodadas e comparar notas.',
+  albumsSectionAria: 'Indicações do grupo',
+  albumsListAria: 'Discos indicados ao grupo',
+  indicatedBy: '{name} indicou',
+  indicatedByYou: 'Você indicou',
+  indicatedByUnknown: 'Indicado ao grupo',
+  editAlbumsAria: 'Editar lista de indicações do grupo',
+  doneEditingAlbumsAria: 'Concluir edição das indicações do grupo',
   albumRemovedNotice: '"{title}" removido do grupo',
-  openRoundHiddenWithNumber: 'Rodada {number} aberta · notas ocultas',
-  openRoundHidden: 'Rodada aberta · notas ocultas',
   removeAlbumAria: 'Remover {title} do grupo',
   yourScoreLabel: 'sua nota',
   removeAlbumSheetTitle: 'Remover disco do grupo?',
@@ -100,16 +104,11 @@ const groups = {
     '"{title}" sairá da lista do grupo. As avaliações individuais de cada membro continuam salvas nos perfis.',
   removeAlbumConfirm: 'Remover disco',
 
-  // Activity tab
-  activitySectionAria: 'Atividade do grupo',
-  activityEmpty:
-    'Nenhuma avaliação nos discos do grupo ainda. Quando os membros avaliarem os discos da lista, as notas aparecem aqui.',
-  activityListAria: 'Avaliações recentes do grupo',
-  ratedVerb: 'avaliou',
-  favoriteTrackLabel: 'Faixa favorita:',
-  reviewTagsAria: 'Tags da avaliação',
-
-  // Match tab
+  // Ranking tab: match, then awards, then the recap link
+  rankingSectionAria: 'Ranking do grupo',
+  matchHeading: 'Match',
+  awardsHeading: 'Prêmios',
+  retrospectiveCta: 'Ver retrospectiva',
   matchRankingAria: 'Ranking de matches do grupo',
   matchEmpty:
     'Nenhuma dupla do grupo tem 3 discos avaliados em comum ainda. Avaliem os discos da lista para destravar o ranking de matches.',
@@ -137,7 +136,7 @@ const groups = {
   seasonPickerAria: 'Escolher temporada',
   awardsEmpty:
     'Ainda não há avaliações suficientes em {season} para fechar os prêmios. Os prêmios aparecem quando os membros somam pelo menos 3 avaliações no grupo dentro do trimestre.',
-  addAlbumToGroupCta: 'Adicionar disco ao grupo',
+  addAlbumToGroupCta: 'Indicar disco ao grupo',
   awardsWinnersAria: 'Vencedores da {season}',
   youParen: '(você)',
   awardMaoAbertaTitle: 'Mão aberta',
@@ -351,6 +350,17 @@ const groups = {
     'Apenas quem adicionou o disco ou quem administra o grupo pode removê-lo.',
   errImportAlbumNotFound: 'Disco não encontrado no catálogo.',
   errImportAlbumUnavailable: 'Não foi possível carregar este disco agora. Tente novamente.',
+
+  // Desktop right rail on the group page
+  railAria: 'Rodada e match no grupo',
+  railRoundHeading: 'Rodada {number}',
+  railMembersAria: 'Quem já avaliou a rodada {number}',
+  railMemberRated: 'avaliou',
+  railMemberPending: 'falta',
+  railMemberYou: 'você',
+  railMatchHeading: 'Seu match aqui',
+  railMatchListAria: 'Seus maiores matches no grupo',
+  railMatchSeeAll: 'Ver ranking',
 } as const satisfies NamespaceCatalog;
 
 export default groups;
