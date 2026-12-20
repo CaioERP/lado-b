@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { FollowButton } from '@/components/profile/follow-button';
+import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
+import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getTrendingPageData } from '@/lib/data/trending';
 import { formatScore } from '@/lib/domain/score';
 import { parseTrendingSort, TRENDING_SORTS, type TrendingSort } from '@/lib/domain/trending';
@@ -46,6 +48,10 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
   const t = getTranslator(locale, 'trending');
   const tShell = getTranslator(locale, 'shell');
   const data = await getTrendingPageData(session.supabase, session.user.id, sort);
+  const resolvedMentions = await resolveReviewMentionsForBodies(
+    session.supabase,
+    data.albums.map((item) => item.featuredReview?.body ?? null),
+  );
 
   const sortLabels: Record<TrendingSort, string> = {
     avaliados: t('sortAvaliados'),
@@ -207,7 +213,12 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
                       {item.featuredReview ? (
                         <blockquote className="rounded-control border border-linha bg-capa/60 px-3.5 py-2.5">
                           <p className="line-clamp-3 text-caption text-papel/90">
-                            “{item.featuredReview.body}”
+                            “
+                            <ReviewMentionText
+                              text={item.featuredReview.body}
+                              resolved={resolvedMentions}
+                            />
+                            ”
                           </p>
                           <footer className="mt-1.5 flex flex-wrap items-center gap-1 text-caption text-encarte">
                             <span aria-hidden="true">—</span>

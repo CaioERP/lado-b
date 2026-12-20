@@ -12,7 +12,12 @@ import type {
   DeezerTrackSearchItem,
 } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
-import { getGroupExistingDeezerIds, getGroupRow, type GroupSearchContext } from '@/lib/data/groups';
+import {
+  getGroupExistingDeezerIds,
+  getGroupMemberOptions,
+  getGroupRow,
+  type GroupSearchContext,
+} from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
 import {
   getMembersWhoRatedByDeezerIds,
@@ -138,15 +143,24 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let peopleError = false;
 
   if (activeTab === 'albuns') {
-    // Wave 1: run Deezer search, group lookup, and round-pick validation concurrently.
-    const [searchRes, groupRow, loadedRoundPickContext, artistSearchRes] = await Promise.all([
-      query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
-      candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
-      candidateGroupId && candidateRoundId
-        ? getRoundPickContext(session.supabase, candidateGroupId, candidateRoundId, session.user.id)
-        : Promise.resolve(null),
-      query && showArtists ? searchDeezerArtists(query, 5) : Promise.resolve(null),
-    ]);
+    // Wave 1: run Deezer search, group lookup, group member options, and round-pick validation concurrently.
+    const [searchRes, groupRow, loadedRoundPickContext, artistSearchRes, groupMemberOptions] =
+      await Promise.all([
+        query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
+        candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
+        candidateGroupId && candidateRoundId
+          ? getRoundPickContext(
+              session.supabase,
+              candidateGroupId,
+              candidateRoundId,
+              session.user.id,
+            )
+          : Promise.resolve(null),
+        query && showArtists ? searchDeezerArtists(query, 5) : Promise.resolve(null),
+        candidateGroupId && !candidateRoundId
+          ? getGroupMemberOptions(session.supabase, candidateGroupId, session.user.id)
+          : Promise.resolve([]),
+      ]);
 
     roundPickContext = loadedRoundPickContext;
 
@@ -180,6 +194,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               id: groupRow.id,
               name: groupRow.name,
               existingDeezerIds,
+              members: groupMemberOptions,
             };
           }
         }
@@ -196,6 +211,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         id: groupRow.id,
         name: groupRow.name,
         existingDeezerIds: new Set<number>(),
+        members: groupMemberOptions,
       };
     }
   } else if (activeTab === 'musicas') {
@@ -489,6 +505,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                             deezerId={album.deezerId}
                             albumTitle={album.title}
                             initiallyInGroup={alreadyInGroup}
+                            members={groupContext.members}
                           />
                         )}
                       </li>

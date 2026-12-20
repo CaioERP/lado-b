@@ -16,7 +16,7 @@ import { NOTIFICATION_KINDS } from '@/lib/domain/social';
 describe('buildPushMessage', () => {
   const now = new Date('2026-12-14T12:00:00.000Z');
 
-  it('builds messages for all 9 notification kinds with safe URLs and grouping tags', () => {
+  it('builds messages for all 11 notification kinds with safe URLs and grouping tags', () => {
     const cases = [
       {
         kind: 'round_opened' as const,
@@ -134,6 +134,30 @@ describe('buildPushMessage', () => {
         expectedBody: 'Sua retrospectiva da semana chegou: 4 discos avaliados',
         expectedUrl: '/retrospectiva?periodo=semana',
         expectedTag: 'weekly_retro:2026-W50',
+      },
+      {
+        kind: 'group_album_tag' as const,
+        payload: {
+          actor_display_name: 'Léo',
+          album_title: 'GNX',
+          group_id: 'g-1',
+          album_id: 'alb-5',
+        },
+        expectedBody: 'Léo acha que você vai gostar de GNX',
+        expectedUrl: '/grupos/g-1?aba=indicacoes',
+        expectedTag: 'group_album_tag:g-1:alb-5',
+      },
+      {
+        kind: 'review_mention' as const,
+        payload: {
+          actor_display_name: 'Léo',
+          album_title: 'Brat',
+          album_id: 'alb-6',
+          review_id: 'rev-6',
+        },
+        expectedBody: 'Léo citou você numa review de Brat',
+        expectedUrl: '/album/alb-6#review-rev-6',
+        expectedTag: 'review_mention:rev-6',
       },
     ];
 
@@ -314,6 +338,24 @@ describe('buildPushMessage', () => {
     );
     expect(enWeekly.title).toBe('Weekly recap');
     expect(enWeekly.body).toBe('Your weekly recap is ready: 1 album rated');
+
+    const enGroupTag = buildPushMessage(
+      'group_album_tag',
+      { actor_display_name: 'Léo', album_title: 'GNX', group_id: 'g-1', album_id: 'alb-1' },
+      now,
+      'en',
+    );
+    expect(enGroupTag.title).toBe('Recommendation for you');
+    expect(enGroupTag.body).toBe('Léo thinks you’ll like GNX');
+
+    const enReviewMention = buildPushMessage(
+      'review_mention',
+      { actor_display_name: 'Léo', album_title: 'Brat', album_id: 'alb-2', review_id: 'rev-2' },
+      now,
+      'en',
+    );
+    expect(enReviewMention.title).toBe('Review mention');
+    expect(enReviewMention.body).toBe('Léo mentioned you in a review of Brat');
   });
 });
 
@@ -342,10 +384,12 @@ describe('push urgency and preferences metadata', () => {
     expect(getPushUrgency('new_follower')).toBe('normal');
     expect(getPushUrgency('reaction')).toBe('normal');
     expect(getPushUrgency('comment')).toBe('normal');
+    expect(getPushUrgency('group_album_tag')).toBe('normal');
+    expect(getPushUrgency('review_mention')).toBe('normal');
     expect(getPushUrgency('weekly_retro')).toBe('normal');
   });
 
-  it('covers all 9 notification kinds in PUSH_KIND_OPTIONS and groups without technical jargon', () => {
+  it('covers all 11 notification kinds in PUSH_KIND_OPTIONS and groups without technical jargon', () => {
     expect(PUSH_KIND_OPTIONS).toHaveLength(NOTIFICATION_KINDS.length);
     expect(new Set(PUSH_KIND_OPTIONS.map((o) => o.kind))).toEqual(new Set(NOTIFICATION_KINDS));
 

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
 import { EditListToggleButton, RemoveItemButton } from '@/components/ui/list-edit-controls';
@@ -156,8 +157,44 @@ export function GroupAlbumsList({
                     <p className="truncate pt-0.5 text-caption font-semibold text-papel/90">
                       {indicatedByLabel}
                     </p>
-                    {/* Slot for "Quem vai gostar?": tagged members' faces and the "pra você"
-                        badge go here once mentions ship (docs/superpowers/specs/2026-12-19-mencoes-design.md). */}
+                    {album.taggedMembers.length > 0 ? (
+                      <div
+                        data-testid="indication-tagged-members"
+                        className="flex flex-wrap items-center gap-2 pt-1"
+                      >
+                        {album.taggedMembers.some((member) => member.id === viewerId) ? (
+                          <span
+                            data-testid="indication-for-you-badge"
+                            className="inline-flex items-center rounded-pill border border-contraponto/50 bg-capa px-2 py-0.5 text-[0.75rem] font-semibold leading-none text-contraponto"
+                          >
+                            {t('forYouBadge')}
+                          </span>
+                        ) : null}
+                        <div className="flex items-center -space-x-1.5" aria-hidden="true">
+                          {album.taggedMembers.slice(0, 4).map((member) => (
+                            <Avatar
+                              key={member.id}
+                              name={member.displayName}
+                              src={member.avatarUrl}
+                              color={member.avatarColor}
+                              size="sm"
+                              decorative
+                              className="h-6 w-6 text-[0.6875rem] ring-2 ring-vinil"
+                            />
+                          ))}
+                          {album.taggedMembers.length > 4 ? (
+                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-pill bg-capa text-[0.6875rem] font-semibold tabular-nums text-encarte ring-2 ring-vinil">
+                              +{album.taggedMembers.length - 4}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="sr-only">
+                          {t('taggedMembersSr', {
+                            names: album.taggedMembers.map((m) => m.displayName).join(', '),
+                          })}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
                       <p className="text-caption tabular-nums text-encarte">
                         {formatRatedProgress(album.ratedCount, album.memberCount, locale)}

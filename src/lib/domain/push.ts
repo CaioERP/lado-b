@@ -95,6 +95,18 @@ export function getPushKindOptions(locale: Locale = DEFAULT_LOCALE): readonly Pu
       description: t('optCommentDesc'),
     },
     {
+      kind: 'group_album_tag',
+      group: 'social',
+      label: t('optGroupAlbumTagLabel'),
+      description: t('optGroupAlbumTagDesc'),
+    },
+    {
+      kind: 'review_mention',
+      group: 'social',
+      label: t('optReviewMentionLabel'),
+      description: t('optReviewMentionDesc'),
+    },
+    {
       kind: 'weekly_retro',
       group: 'resumo',
       label: t('optWeeklyRetroLabel'),
@@ -147,6 +159,10 @@ function getPushTitle(kind: NotificationKind, locale: Locale): string {
       return t('titleReaction');
     case 'comment':
       return t('titleComment');
+    case 'group_album_tag':
+      return t('titleGroupAlbumTag');
+    case 'review_mention':
+      return t('titleReviewMention');
     case 'weekly_retro':
       return t('titleWeeklyRetro');
   }
@@ -260,6 +276,15 @@ function buildPushTag(kind: NotificationKind, payload: NotificationPayloadRecord
     case 'weekly_retro': {
       const isoWeek = readString(payload, 'iso_week');
       return isoWeek ? `weekly_retro:${isoWeek}` : 'weekly_retro';
+    }
+    case 'group_album_tag': {
+      const groupId = readString(payload, 'group_id');
+      const albumId = readString(payload, 'album_id');
+      return groupId && albumId ? `group_album_tag:${groupId}:${albumId}` : 'group_album_tag';
+    }
+    case 'review_mention': {
+      const reviewId = readString(payload, 'review_id');
+      return reviewId ? `review_mention:${reviewId}` : 'review_mention';
     }
   }
 }

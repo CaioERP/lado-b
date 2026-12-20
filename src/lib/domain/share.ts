@@ -1,3 +1,5 @@
+export { stripReviewMentionsToPlainText } from '@/lib/domain/mentions';
+
 /**
  * Helpers for the "Compartilhar" share cards: every shared image carries a link back to the
  * app, so whoever receives it lands on the public landing page.

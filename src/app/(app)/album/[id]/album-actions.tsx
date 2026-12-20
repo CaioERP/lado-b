@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { MemberTagPicker } from '@/components/groups/member-tag-picker';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
 import { Sheet } from '@/components/ui/sheet';
@@ -86,6 +87,7 @@ export function AlbumActions({
     () => initialGroups.find((g) => !g.hasAlbum)?.id ?? null,
   );
   const [groupNote, setGroupNote] = useState('');
+  const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,6 +184,7 @@ export function AlbumActions({
     const firstAvailable = groups.find((g) => !g.hasAlbum)?.id ?? null;
     setSelectedGroupId(firstAvailable);
     setGroupNote('');
+    setTaggedMemberIds([]);
     setGroupSheetOpen(true);
   }
 
@@ -202,7 +205,12 @@ export function AlbumActions({
     const targetGroup = groups.find((g) => g.id === selectedGroupId);
 
     startGroupTransition(async () => {
-      const result = await addAlbumToGroupAction(selectedGroupId, albumId, trimmedNote || null);
+      const result = await addAlbumToGroupAction(
+        selectedGroupId,
+        albumId,
+        trimmedNote || null,
+        taggedMemberIds,
+      );
       if (!result.ok) {
         setGroupError(result.error);
         return;
@@ -214,6 +222,7 @@ export function AlbumActions({
       setGroups(nextGroups);
       setSelectedGroupId(nextGroups.find((g) => !g.hasAlbum)?.id ?? null);
       setGroupNote('');
+      setTaggedMemberIds([]);
       setGroupNotice(
         targetGroup
           ? t('addedToGroupNamed', { groupName: targetGroup.name })
@@ -225,6 +234,7 @@ export function AlbumActions({
 
   const isPinned = pinnedPosition !== null;
   const hasAvailableGroup = groups.some((g) => !g.hasAlbum);
+  const selectedGroup = groups.find((g) => g.id === selectedGroupId) ?? null;
 
   return (
     <div ref={containerRef} className="space-y-2">
@@ -419,7 +429,10 @@ export function AlbumActions({
                             name="target-group"
                             value={group.id}
                             checked={isSelected}
-                            onChange={() => setSelectedGroupId(group.id)}
+                            onChange={() => {
+                              setSelectedGroupId(group.id);
+                              setTaggedMemberIds([]);
+                            }}
                             className="h-4 w-4 accent-agulha"
                           />
                           <span className="min-w-0 flex-1">
@@ -461,6 +474,17 @@ export function AlbumActions({
                   {groupNote.trim().length}/{GROUP_ALBUM_NOTE_MAX_LENGTH}
                 </p>
               </div>
+            ) : null}
+
+            {hasAvailableGroup && selectedGroup && selectedGroup.members.length > 0 ? (
+              <MemberTagPicker
+                members={selectedGroup.members}
+                selectedIds={taggedMemberIds}
+                onChange={setTaggedMemberIds}
+                label={t('whoWillLikeLabel')}
+                hint={t('whoWillLikeHint')}
+                disabled={isGroupPending}
+              />
             ) : null}
 
             {groupNotice ? (

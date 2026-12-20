@@ -94,6 +94,8 @@ const groups = {
   indicatedBy: '{name} recommended',
   indicatedByYou: 'You recommended',
   indicatedByUnknown: 'Recommended to the group',
+  forYouBadge: 'for you',
+  taggedMembersSr: 'Tagged: {names}',
   editAlbumsAria: 'Edit group picks',
   doneEditingAlbumsAria: 'Done editing group picks',
   albumRemovedNotice: '"{title}" removed from group',

@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { TracklistSection } from '@/app/(app)/album/[id]/tracklist-section';
 import { ShareCardButton } from '@/components/cards/share-card-button';
+import { ReviewMentionEditor } from '@/components/reviews/review-mention-editor';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
 import { Sheet, type SheetVariant } from '@/components/ui/sheet';
@@ -253,7 +254,7 @@ export function RatingSheet({
         userId: initialReview?.userId ?? '',
         albumId,
         score: snappedScore,
-        body: trimmedBody,
+        body: result.savedBody !== undefined ? result.savedBody : trimmedBody,
         favoriteTrackId: resolvedFavoriteTrackId,
         favoriteTrackTitle: resolvedFavoriteTrackTitle,
         tags: [...currentDraft.tags],
@@ -561,21 +562,19 @@ export function RatingSheet({
                   {currentDraft.body.length}/{REVIEW_BODY_MAX_LENGTH}
                 </span>
               </div>
-              <textarea
+              <ReviewMentionEditor
                 id={bodyFieldId}
                 name="body"
-                rows={4}
                 maxLength={REVIEW_BODY_MAX_LENGTH}
                 value={currentDraft.body}
-                onChange={(event) => {
+                disabled={isSaving || isDeleting}
+                onChange={(nextBody) => {
                   setConfirmingUnsavedClose(false);
-                  const nextBody = event.target.value;
                   updateDraft((prev) => ({ ...prev, body: nextBody }));
                 }}
                 placeholder={t('commentPlaceholder')}
-                className="w-full resize-y rounded-control border border-borda-controle bg-vinil px-3.5 py-2.5 text-body text-papel placeholder:text-encarte focus:border-agulha"
+                footerExtra={reviewFieldFooter}
               />
-              {reviewFieldFooter}
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1">

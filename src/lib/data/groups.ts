@@ -16,6 +16,7 @@ import {
   type GroupScoreReviewInput,
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
+import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database } from '@/lib/supabase/database.types';
 
@@ -102,6 +103,8 @@ export interface GroupAlbumItem {
   viewerScore: number | null;
   /** Joint group score computed strictly from RLS-visible reviews when every current member has rated. */
   groupScore: GroupScoreSummary | null;
+  /** Group members tagged on this indication ("Quem vai gostar?"). */
+  taggedMembers: GroupMemberAvatar[];
 }
 
 export interface GroupActivityItem {
@@ -188,6 +191,8 @@ export interface ViewerGroupAlbumOption {
   viewerRole: GroupRole;
   memberCount: number;
   memberIds: string[];
+  /** Other members of the group (excluding viewer) available for "Quem vai gostar?". */
+  members: GroupMemberAvatar[];
   hasAlbum: boolean;
 }
 
@@ -206,6 +211,7 @@ export interface GroupSearchContext {
   id: string;
   name: string;
   existingDeezerIds: Set<number>;
+  members: GroupMemberAvatar[];
 }
 
 const ROLE_SORT_WEIGHT: Record<GroupRole, number> = {
@@ -409,7 +415,7 @@ export async function getGroupDetail(
   // Fetch visible member scores via reviews RLS (review_visible_to applies automatically)
   // so joint group scores are computed from exact individual scores with zero double-rounding
   // and zero leakage under blind rounds.
-  const [visibleScoresRes, activity] = await Promise.all([
+  const [visibleScoresRes, tagsRes, activity] = await Promise.all([
     albumIds.length > 0 && allMemberIds.length > 0
       ? supabase
           .from('reviews')
@@ -417,6 +423,14 @@ export async function getGroupDetail(
           .in('album_id', albumIds)
           .in('user_id', allMemberIds)
       : Promise.resolve({ data: null }),
+    albumIds.length > 0
+      ? supabase
+          .from('group_album_tags')
+          .select('album_id, user_id, created_at')
+          .eq('group_id', groupId)
+          .in('album_id', albumIds)
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: null, error: null }),
     includeActivity
       ? getGroupActivity(
           supabase,
@@ -425,6 +439,35 @@ export async function getGroupDetail(
         )
       : Promise.resolve<GroupActivityItem[]>([]),
   ]);
+
+  const membersById = new Map<string, GroupMemberAvatar>();
+  for (const m of members) {
+    membersById.set(m.userId, {
+      id: m.userId,
+      username: m.username,
+      displayName: m.displayName,
+      avatarUrl: m.avatarUrl,
+      avatarColor: m.avatarColor,
+    });
+  }
+
+  const taggedByAlbumId = new Map<string, GroupMemberAvatar[]>();
+  if (!tagsRes.error || !isMissingRelationError(tagsRes.error)) {
+    for (const tagRow of tagsRes.data ?? []) {
+      const member = membersById.get(tagRow.user_id);
+      if (!member) {
+        continue;
+      }
+      const list = taggedByAlbumId.get(tagRow.album_id);
+      if (list) {
+        if (!list.some((item) => item.id === member.id)) {
+          list.push(member);
+        }
+      } else {
+        taggedByAlbumId.set(tagRow.album_id, [member]);
+      }
+    }
+  }
 
   const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
   for (const rev of visibleScoresRes.data ?? []) {
@@ -469,6 +512,7 @@ export async function getGroupDetail(
           ? Number(row.viewer_score)
           : null,
       groupScore: albumGroupScore,
+      taggedMembers: taggedByAlbumId.get(row.album_id) ?? [],
     };
   });
 
@@ -615,7 +659,9 @@ export async function getViewerGroupsForAlbum(
 
   const { data, error } = await supabase
     .from('groups')
-    .select('id, name, group_members(user_id, role), group_albums(album_id)')
+    .select(
+      'id, name, group_members(user_id, role, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)), group_albums(album_id)',
+    )
     .order('name', { ascending: true });
 
   if (error || !data) {
@@ -630,6 +676,23 @@ export async function getViewerGroupsForAlbum(
       continue;
     }
 
+    const otherMembers: GroupMemberAvatar[] = [];
+    for (const member of members) {
+      if (member.user_id === viewerId || !member.profile) {
+        continue;
+      }
+      otherMembers.push({
+        id: member.profile.id,
+        username: member.profile.username,
+        displayName: member.profile.display_name,
+        avatarUrl: member.profile.avatar_url,
+        avatarColor: member.profile.avatar_color,
+      });
+    }
+    otherMembers.sort((a, b) =>
+      a.displayName.localeCompare(b.displayName, 'pt-BR', { sensitivity: 'base' }),
+    );
+
     const hasAlbum = (row.group_albums ?? []).some((ga) => ga.album_id === albumId);
     options.push({
       id: row.id,
@@ -637,11 +700,55 @@ export async function getViewerGroupsForAlbum(
       viewerRole: parseGroupRole(viewerMember.role),
       memberCount: members.length,
       memberIds: members.map((m) => m.user_id),
+      members: otherMembers,
       hasAlbum,
     });
   }
 
   return options;
+}
+
+/**
+ * Loads other members of a group (excluding `viewerId`) for indication tagging ("Quem vai gostar?").
+ */
+export async function getGroupMemberOptions(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  viewerId: string,
+): Promise<GroupMemberAvatar[]> {
+  if (!isUuid(groupId)) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('group_members')
+    .select(
+      'user_id, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+    )
+    .eq('group_id', groupId);
+
+  if (error || !data) {
+    return [];
+  }
+
+  const result: GroupMemberAvatar[] = [];
+  for (const row of data) {
+    if (row.user_id === viewerId || !row.profile) {
+      continue;
+    }
+    result.push({
+      id: row.profile.id,
+      username: row.profile.username,
+      displayName: row.profile.display_name,
+      avatarUrl: row.profile.avatar_url,
+      avatarColor: row.profile.avatar_color,
+    });
+  }
+
+  result.sort((a, b) =>
+    a.displayName.localeCompare(b.displayName, 'pt-BR', { sensitivity: 'base' }),
+  );
+  return result;
 }
 
 /**
@@ -703,6 +810,7 @@ export async function getGroupSearchContext(
     id: group.id,
     name: group.name,
     existingDeezerIds,
+    members: [],
   };
 }
 
