@@ -85,7 +85,8 @@ const profileEdit = {
   deleteButton: 'Delete account',
   deleteSheetTitle: 'Delete account permanently?',
   deleteSheetDescription: 'This action cannot be undone. Type @{username} below to confirm.',
-  deleteBullet1: 'Your reviews, tags, top albums, queue, comments, reactions, and follows are erased.',
+  deleteBullet1:
+    'Your reviews, tags, top albums, queue, comments, reactions, and follows are erased.',
   deleteBullet2:
     'Groups you created transfer to the longest-standing member; groups where you are the only member are deleted.',
   deleteBullet3:

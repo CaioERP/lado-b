@@ -85,7 +85,8 @@ const profileEdit = {
   deleteSheetTitle: 'Excluir conta permanentemente?',
   deleteSheetDescription:
     'Essa ação não pode ser desfeita. Digite @{username} abaixo para confirmar.',
-  deleteBullet1: 'Suas avaliações, tags, Top de discos, fila, comentários, reações e seguidores somem.',
+  deleteBullet1:
+    'Suas avaliações, tags, Top de discos, fila, comentários, reações e seguidores somem.',
   deleteBullet2:
     'Grupos criados por você passam para o membro mais antigo; grupos em que você está sozinho são excluídos.',
   deleteBullet3:

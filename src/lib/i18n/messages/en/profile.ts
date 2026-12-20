@@ -52,6 +52,8 @@ const profile = {
   shareCopied: 'Link copied',
   shareTitle: '{name} (@{username}) on Lado B',
   bannerBack: 'Back',
+  statAlbumsShort: 'albums',
+  statAverageShort: 'average',
   jumpToAria: 'Jump to',
   indexHeading: 'On this page',
   sectionReview: 'Pinned review',

@@ -51,6 +51,8 @@ const profile = {
   shareCopied: 'Link copiado',
   shareTitle: '{name} (@{username}) no Lado B',
   bannerBack: 'Voltar',
+  statAlbumsShort: 'discos',
+  statAverageShort: 'média',
   jumpToAria: 'Ir para',
   indexHeading: 'Nesta página',
   sectionReview: 'Review fixada',
@@ -209,7 +211,8 @@ const profile = {
   errTopTracksUnpinFailed: 'Não foi possível remover esta música do Top 5 agora.',
   errTopTracksModeInvalid: 'Escolha um modo válido para o Top 5 músicas.',
   errTopTracksModeFailed: 'Não foi possível salvar o modo do Top 5 músicas agora.',
-  errTop4Conflict: 'Seu Top de discos mudou enquanto você clicava. Atualize a página e tente de novo.',
+  errTop4Conflict:
+    'Seu Top de discos mudou enquanto você clicava. Atualize a página e tente de novo.',
   errTop4PinFailed: 'Não foi possível fixar este disco no Top de discos agora.',
   errTop4UnpinFailed: 'Não foi possível remover este disco do Top de discos agora.',
   errExportUnauthenticated: 'Não autenticado',

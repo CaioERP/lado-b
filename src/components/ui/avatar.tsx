@@ -1,6 +1,7 @@
 import { getInitials, resolveAvatarColor } from '@/lib/ui/avatar';
 
-export type AvatarSize = 'sm' | 'md' | 'lg';
+/** `hero` is the profile header avatar: 96px on the phone, 124px on desktop. */
+export type AvatarSize = 'sm' | 'md' | 'lg' | 'hero';
 
 export interface AvatarProps {
   name: string;
@@ -15,6 +16,7 @@ const sizeClasses: Record<AvatarSize, string> = {
   sm: 'h-7 w-7 text-[0.75rem]',
   md: 'h-10 w-10 text-caption',
   lg: 'h-14 w-14 text-sub',
+  hero: 'h-24 w-24 text-headline lg:h-[7.75rem] lg:w-[7.75rem] lg:text-[2.375rem]',
 };
 
 export function Avatar({

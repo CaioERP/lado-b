@@ -1,42 +1,34 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cache } from 'react';
-import { MatchNumber } from '@/components/match/match-number';
+import { FollowButton } from '@/components/profile/follow-button';
 import { GenreProfile } from '@/components/profile/genre-profile';
-import { ScoreDistribution } from '@/components/profile/score-distribution';
+import { BannerOverlayActions, ShareProfileButton } from '@/components/profile/banner-actions';
+import { NowPlayingCard } from '@/components/profile/now-playing-card';
+import { PinReviewButton } from '@/components/profile/pin-review-button';
+import { PinnedReviewSection } from '@/components/profile/pinned-review-section';
+import { ProfileBanner } from '@/components/profile/profile-banner';
+import { ProfileMatchCard } from '@/components/profile/profile-match-card';
+import { ProfileNumbers } from '@/components/profile/profile-numbers';
+import { ProfileSectionChips } from '@/components/profile/profile-section-nav';
+import { buildSectionNavItems } from '@/components/profile/section-nav-items';
 import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { buildLoginHref } from '@/lib/auth/public-routes';
-import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
 import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
-import {
-  getProfileAutoTopAlbums,
-  getProfileByUsername,
-  getProfileFollowCounts,
-  isFollowingUser,
-} from '@/lib/data/profiles';
-import { getProfileReviews, getProfileReviewStats, getProfileTopAlbums } from '@/lib/data/reviews';
-import { getProfileAutoTopTracks, getProfileManualTopTracks } from '@/lib/data/top-tracks';
-import {
-  formatCommonAlbumsCount,
-  formatConfidenceLabel,
-  formatMeanAbsDiff,
-} from '@/lib/domain/match';
+import { getCachedProfileByUsername, getProfilePageCore } from '@/lib/data/profile-page';
+import { getProfileReviews } from '@/lib/data/reviews';
+import { profileSectionDomId, type ProfileSectionKey } from '@/lib/domain/profile-appearance';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
-import { resolveTopAlbumsMode, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
-import { resolveTopTracksMode } from '@/lib/domain/top-tracks';
+import { formatDecimal } from '@/lib/domain/score';
 import { ogLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
-import type { Database } from '@/lib/supabase/database.types';
 import { getReadContext } from '@/lib/supabase/server';
-import { FollowButton } from '@/components/profile/follow-button';
 import { TopAlbumsSection } from './top-albums-section';
 import { TopTracksSection } from './top-tracks-section';
 
@@ -50,6 +42,9 @@ interface ProfilePageProps {
 /** Reviews shown before the "Ver mais" collapse; the rest of the loaded page sits inside it. */
 const VISIBLE_REVIEW_COUNT = 8;
 const DEFAULT_REVIEW_LIMIT = 20;
+
+const neutralButtonClass =
+  'inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80';
 
 function parseReviewLimit(raw: string | string[] | undefined): number {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -75,10 +70,6 @@ function buildPublicProfileDescription(
 
   return t('metadataPublicDescriptionDefault', { name: displayName, username });
 }
-
-const getCachedProfileByUsername = cache((supabase: SupabaseClient<Database>, username: string) =>
-  getProfileByUsername(supabase, username),
-);
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
   const [{ username }, ctx, locale] = await Promise.all([params, getReadContext(), getLocale()]);
@@ -159,62 +150,35 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
     notFound();
   }
 
-  const profile = await getCachedProfileByUsername(ctx.supabase, username);
-  if (!profile || !profile.username) {
+  const core = await getProfilePageCore(ctx.supabase, username, ctx.user?.id ?? null);
+  if (!core) {
     notFound();
   }
 
+  const { profile, isOwnProfile, isVisitor } = core;
   const t = getTranslator(locale, 'profile');
   const now = new Date();
-  const viewer = ctx.user;
-  const isVisitor = viewer === null;
-  const isOwnProfile = Boolean(viewer && profile.id === viewer.id);
   const reviewLimit = parseReviewLimit(queryParams.limite);
-  const topAlbumsMode = resolveTopAlbumsMode(profile.top_albums_mode);
-  const topAlbumsSize = resolveTopAlbumsSize(profile.top_albums_size);
-  const topTracksMode = resolveTopTracksMode(profile.top_tracks_mode);
-
-  const [
-    counts,
-    following,
-    reviewStats,
-    topAlbums,
-    topTracks,
-    reviewsPage,
-    matchSummary,
-    genreProfile,
-  ] = await Promise.all([
-    getProfileFollowCounts(ctx.supabase, profile.id),
-    isOwnProfile || !viewer
-      ? Promise.resolve(false)
-      : isFollowingUser(ctx.supabase, viewer.id, profile.id),
-    getProfileReviewStats(ctx.supabase, profile.id),
-    topAlbumsMode === 'auto'
-      ? getProfileAutoTopAlbums(ctx.supabase, profile.id, topAlbumsSize)
-      : getProfileTopAlbums(ctx.supabase, profile.id),
-    topTracksMode === 'auto'
-      ? getProfileAutoTopTracks(ctx.supabase, profile.id)
-      : getProfileManualTopTracks(ctx.supabase, profile.id),
-    getProfileReviews(ctx.supabase, profile.id, reviewLimit),
-    isOwnProfile || !viewer
-      ? Promise.resolve(null)
-      : getMatchSummary(ctx.supabase, viewer.id, profile.id),
-    isOwnProfile ? getUserGenreProfile(ctx.supabase, profile.id) : Promise.resolve([]),
-  ]);
-
-  const followersLabel = t('followersWord', { count: counts.followersCount });
+  const reviewStats = core.reviewStats;
   const scoreTone = isOwnProfile ? 'mine' : 'other';
-  const matchMeanDiffLabel = matchSummary
-    ? formatMeanAbsDiff(matchSummary.meanAbsDiff, locale)
-    : null;
+  const profilePath = `/u/${profile.username}`;
+  // Visitors have no right rail, so Números and Gêneros always stay in the main column for them.
+  const railHideClass = isVisitor ? '' : 'xl:hidden';
 
+  const reviewsPage = await getProfileReviews(ctx.supabase, profile.id, reviewLimit);
   const visibleReviews = reviewsPage.reviews.slice(0, VISIBLE_REVIEW_COUNT);
   const hiddenReviews = reviewsPage.reviews.slice(VISIBLE_REVIEW_COUNT);
   const collapsedReviewCount = Math.max(0, reviewStats.reviewCount - VISIBLE_REVIEW_COUNT);
-  const resolvedMentions = await resolveReviewMentionsForBodies(
-    ctx.supabase,
-    reviewsPage.reviews.map((review) => review.body),
-  );
+  const resolvedMentions = await resolveReviewMentionsForBodies(ctx.supabase, [
+    ...reviewsPage.reviews.map((review) => review.body),
+    core.pinnedReview?.body ?? null,
+  ]);
+
+  const followersLabel = t('followersWord', { count: core.followersCount });
+  const averageLabel =
+    reviewStats.averageScore !== null ? formatDecimal(reviewStats.averageScore) : '—';
+  const plannedKeys = new Set(core.sections.map((section) => section.key));
+  const chipItems = buildSectionNavItems(core.sections, (key) => t(key));
 
   const renderReviewRow = (review: (typeof reviewsPage.reviews)[number]) => {
     const albumHref = isVisitor
@@ -270,161 +234,291 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             />
           </p>
         ) : null}
+
+        {isOwnProfile && review.id !== core.pinnedReview?.id ? (
+          <div className="pl-[3.75rem]">
+            <PinReviewButton reviewId={review.id} albumTitle={review.album.title} pinned={false} />
+          </div>
+        ) : null}
       </li>
     );
+  };
+
+  const matchCard =
+    !isOwnProfile && !isVisitor && core.matchSummary ? (
+      <ProfileMatchCard
+        matchSummary={core.matchSummary}
+        username={profile.username}
+        locale={locale}
+        headingId="profile-match-heading"
+      />
+    ) : null;
+
+  const renderSection = (key: ProfileSectionKey) => {
+    switch (key) {
+      case 'review':
+        return (
+          <PinnedReviewSection
+            review={core.pinnedReview}
+            isOwnProfile={isOwnProfile}
+            isVisitor={isVisitor}
+            locale={locale}
+            resolvedMentions={resolvedMentions}
+          />
+        );
+      case 'top_discos':
+        return (
+          <TopAlbumsSection
+            albums={core.topAlbums}
+            mode={core.topAlbumsMode}
+            size={core.topAlbumsSize}
+            isOwnProfile={isOwnProfile}
+            isVisitor={isVisitor}
+          />
+        );
+      case 'musicas':
+        return (
+          <TopTracksSection
+            tracks={core.topTracks}
+            mode={core.topTracksMode}
+            isOwnProfile={isOwnProfile}
+            isVisitor={isVisitor}
+          />
+        );
+      case 'notas':
+        return (
+          <section
+            aria-labelledby="profile-reviews-heading"
+            className="space-y-3 border-t border-linha pt-6"
+          >
+            <h2 id="profile-reviews-heading" className="text-sub font-semibold text-papel">
+              {t('reviewsHeading')}
+            </h2>
+
+            <List aria-label={t('reviewsListAria', { name: profile.display_name })}>
+              {visibleReviews.map(renderReviewRow)}
+            </List>
+
+            {collapsedReviewCount > 0 ? (
+              <details className="group" open={reviewLimit > DEFAULT_REVIEW_LIMIT}>
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">
+                    {t('showMoreReviews', { count: collapsedReviewCount })}
+                  </span>
+                  <span className="hidden group-open:inline">{t('showLessReviews')}</span>
+                  <span
+                    aria-hidden="true"
+                    className="transition-transform motion-reduce:transition-none group-open:rotate-180"
+                  >
+                    ▾
+                  </span>
+                </summary>
+
+                <div className="space-y-3 pt-3">
+                  <List aria-label={t('moreReviewsListAria', { name: profile.display_name })}>
+                    {hiddenReviews.map(renderReviewRow)}
+                  </List>
+
+                  {reviewsPage.hasMore && reviewLimit < 100 ? (
+                    <div className="pt-2">
+                      <Link
+                        href={`${profilePath}?limite=${Math.min(100, reviewLimit + 20)}`}
+                        className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                      >
+                        {t('loadMoreReviews')}
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+          </section>
+        );
+      case 'numeros':
+        return (
+          <div className={`space-y-8 ${railHideClass}`.trim()}>
+            <ProfileNumbers
+              stats={reviewStats}
+              isOwnProfile={isOwnProfile}
+              ownerLabel={profile.display_name}
+              locale={locale}
+              headingId="profile-numbers-heading"
+            />
+            {matchCard}
+          </div>
+        );
+      case 'generos':
+        return isOwnProfile ? (
+          <div className={railHideClass}>
+            <GenreProfile
+              genres={core.genreProfile}
+              ownerLabel={profile.display_name}
+              headingId="profile-genres-heading"
+            />
+          </div>
+        ) : null;
+    }
   };
 
   return (
     <TranslationsProvider namespaces={['profile']}>
       <div className="space-y-8">
-        <header className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
+        <div>
+          <ProfileBanner
+            banner={core.banner}
+            className="relative h-[170px] overflow-hidden lg:h-[220px] lg:rounded-[12px]"
+          >
+            <BannerOverlayActions
+              path={profilePath}
+              name={profile.display_name}
+              username={profile.username}
+            />
+          </ProfileBanner>
+
+          <header className="-mt-12 space-y-4 lg:-mt-[3.875rem] lg:px-6">
+            <div className="flex flex-col items-center gap-4 text-center lg:flex-row lg:items-end lg:gap-6 lg:text-left">
               <Avatar
                 name={profile.display_name}
                 src={profile.avatar_url}
                 color={profile.avatar_color}
-                size="lg"
+                size="hero"
+                className="relative shrink-0 border-4 border-vinil"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 max-w-full lg:flex-1 lg:pb-2">
                 <h1 className="display-condensed truncate text-headline text-papel">
                   {profile.display_name}
                 </h1>
                 <p className="mt-0.5 truncate text-caption text-encarte">@{profile.username}</p>
               </div>
-            </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {isOwnProfile ? (
-                <>
-                  <Link
-                    href="/retrospectiva"
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
-                  >
-                    {t('actionRecap')}
+              <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 lg:pb-2">
+                {isOwnProfile ? (
+                  <>
+                    <Link href="/perfil/personalizar" className={neutralButtonClass}>
+                      {t('actionCustomize')}
+                    </Link>
+                    <Link href="/perfil/editar" className={neutralButtonClass}>
+                      {t('actionEditProfile')}
+                    </Link>
+                    <Link href="/retrospectiva" className={neutralButtonClass}>
+                      {t('actionRecap')}
+                    </Link>
+                  </>
+                ) : isVisitor ? (
+                  <Link href={buildLoginHref(profilePath)} className={neutralButtonClass}>
+                    {t('actionSignInToFollow')}
                   </Link>
-                  <Link
-                    href="/perfil/editar"
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
-                  >
-                    {t('actionEditProfile')}
-                  </Link>
-                </>
-              ) : isVisitor ? (
-                <Link
-                  href={buildLoginHref(`/u/${profile.username}`)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha active:bg-linha/80"
-                >
-                  {t('actionSignInToFollow')}
-                </Link>
-              ) : (
-                <FollowButton
-                  targetUserId={profile.id}
-                  targetUsername={profile.username}
-                  targetDisplayName={profile.display_name}
-                  initialFollowing={following}
+                ) : (
+                  <>
+                    <FollowButton
+                      targetUserId={profile.id}
+                      targetUsername={profile.username}
+                      targetDisplayName={profile.display_name}
+                      initialFollowing={core.following}
+                    />
+                    <Link href={`/match/${profile.username}`} className={neutralButtonClass}>
+                      {t('actionCompare')}
+                    </Link>
+                  </>
+                )}
+                <ShareProfileButton
+                  path={profilePath}
+                  name={profile.display_name}
+                  username={profile.username}
+                  variant="control"
+                  className="hidden lg:inline-flex"
                 />
-              )}
-            </div>
-          </div>
-
-          {profile.bio ? (
-            <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-              {profile.bio}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-            <Link
-              href={`/u/${profile.username}/seguidores`}
-              className="inline-flex min-h-11 items-center gap-1.5 text-body text-encarte transition-colors hover:text-papel"
-            >
-              <strong className="font-semibold tabular-nums text-papel">
-                {counts.followersCount}
-              </strong>
-              <span>{followersLabel}</span>
-            </Link>
-
-            <Link
-              href={`/u/${profile.username}/seguindo`}
-              className="inline-flex min-h-11 items-center gap-1.5 text-body text-encarte transition-colors hover:text-papel"
-            >
-              <strong className="font-semibold tabular-nums text-papel">
-                {counts.followingCount}
-              </strong>
-              <span>{t('followingWord')}</span>
-            </Link>
-          </div>
-        </header>
-
-        {/* Top albums grid first: the profile's calling card (needs at least one review to have content) */}
-        {reviewStats.reviewCount > 0 ? (
-          <TopAlbumsSection
-            albums={topAlbums}
-            mode={topAlbumsMode}
-            size={topAlbumsSize}
-            isOwnProfile={isOwnProfile}
-            isVisitor={isVisitor}
-          />
-        ) : null}
-
-        {/* Top 5 songs (auto or hand-picked) */}
-        <TopTracksSection
-          tracks={topTracks}
-          mode={topTracksMode}
-          isOwnProfile={isOwnProfile}
-          isVisitor={isVisitor}
-        />
-
-        {/* Compact match block on someone else's profile (signed-in viewers only) */}
-        {!isOwnProfile && !isVisitor && matchSummary ? (
-          <section
-            aria-labelledby="profile-match-heading"
-            className="flex flex-wrap items-center justify-between gap-4 border-t border-linha pt-6"
-          >
-            <div className="flex min-w-0 items-baseline gap-4">
-              <MatchNumber
-                value={
-                  matchSummary.finalMatch !== null
-                    ? matchSummary.finalMatch
-                    : matchSummary.genreAffinityOnly
-                      ? matchSummary.sGenero
-                      : null
-                }
-                size="lg"
-                mode={matchSummary.finalMatch !== null ? 'match' : 'genre'}
-              />
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 id="profile-match-heading" className="text-body font-semibold text-papel">
-                    {matchSummary.finalMatch !== null
-                      ? t('matchWithYouHeading')
-                      : matchSummary.genreAffinityOnly
-                        ? t('genreAffinityHeading')
-                        : t('matchWithYouHeading')}
-                  </h2>
-                  {matchSummary.confidence ? (
-                    <span className="rounded-pill border border-contraponto/40 px-2 py-0.5 text-[0.75rem] font-semibold text-contraponto">
-                      {formatConfidenceLabel(matchSummary.confidence, locale)}
-                    </span>
-                  ) : null}
-                </div>
-
-                <p className="text-caption tabular-nums text-encarte">
-                  {matchSummary.finalMatch !== null && matchMeanDiffLabel
-                    ? `${formatCommonAlbumsCount(matchSummary.commonCount, locale)} — ${matchMeanDiffLabel}`
-                    : formatCommonAlbumsCount(matchSummary.commonCount, locale)}
-                </p>
               </div>
             </div>
 
-            <Link
-              href={`/match/${profile.username}`}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
+            {/* Phone: the three numbers under the name */}
+            <dl
+              data-testid="profile-numbers-strip"
+              className="grid grid-cols-3 divide-x divide-linha rounded-control border border-linha text-center lg:hidden"
             >
-              {t('viewComparisonCta')}
-            </Link>
-          </section>
+              <div className="px-2 py-3">
+                <dd className="display-condensed text-title tabular-nums text-papel">
+                  {reviewStats.reviewCount}
+                </dd>
+                <dt className="text-caption text-encarte">{t('statAlbumsShort')}</dt>
+              </div>
+              <div className="px-2 py-3">
+                <dd className="display-condensed text-title tabular-nums text-papel">
+                  {averageLabel}
+                </dd>
+                <dt className="text-caption text-encarte">{t('statAverageShort')}</dt>
+              </div>
+              <Link
+                href={`${profilePath}/seguidores`}
+                className="block px-2 py-3 transition-colors hover:bg-capa/70"
+              >
+                <dd className="display-condensed text-title tabular-nums text-papel">
+                  {core.followersCount}
+                </dd>
+                <dt className="text-caption text-encarte">{followersLabel}</dt>
+              </Link>
+            </dl>
+
+            {profile.bio ? (
+              <p className="max-w-[65ch] whitespace-pre-line text-center text-body text-papel/90 lg:text-left">
+                {profile.bio}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 lg:justify-start">
+              <Link
+                href={`${profilePath}/seguidores`}
+                className="hidden min-h-11 items-center gap-1.5 text-body text-encarte transition-colors hover:text-papel lg:inline-flex"
+              >
+                <strong className="font-semibold tabular-nums text-papel">
+                  {core.followersCount}
+                </strong>
+                <span>{followersLabel}</span>
+              </Link>
+
+              <Link
+                href={`${profilePath}/seguindo`}
+                className="inline-flex min-h-11 items-center gap-1.5 text-body text-encarte transition-colors hover:text-papel"
+              >
+                <strong className="font-semibold tabular-nums text-papel">
+                  {core.followingCount}
+                </strong>
+                <span>{t('followingWord')}</span>
+              </Link>
+            </div>
+          </header>
+        </div>
+
+        {core.nowPlaying ? (
+          <NowPlayingCard
+            nowPlaying={core.nowPlaying}
+            isVisitor={isVisitor}
+            locale={locale}
+            className={railHideClass}
+          />
+        ) : null}
+
+        <ProfileSectionChips
+          items={chipItems}
+          ariaLabel={t('jumpToAria')}
+          alwaysVisible={isVisitor}
+        />
+
+        {core.sections.map((section) => {
+          const content = renderSection(section.key);
+          if (!content) {
+            return null;
+          }
+          return (
+            <div key={section.key} id={profileSectionDomId(section.key)} className="scroll-mt-32">
+              {content}
+            </div>
+          );
+        })}
+
+        {/* Match card when the Números section is hidden or empty */}
+        {!plannedKeys.has('numeros') && matchCard ? (
+          <div className={railHideClass}>{matchCard}</div>
         ) : null}
 
         {reviewStats.reviewCount === 0 ? (
@@ -436,110 +530,12 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
                 : t('emptyReviewsBodyOther', { name: profile.display_name })}
             </p>
             {isOwnProfile ? (
-              <Link
-                href="/buscar"
-                className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90"
-              >
+              <Link href="/buscar" className={neutralButtonClass}>
                 {t('searchAlbumsCta')}
               </Link>
             ) : null}
           </section>
-        ) : (
-          <>
-            {/* Stats & score distribution */}
-            <section
-              aria-labelledby="profile-stats-heading"
-              className="space-y-5 border-t border-linha pt-6"
-            >
-              <h2 id="profile-stats-heading" className="text-sub font-semibold text-papel">
-                {t('statsHeading')}
-              </h2>
-
-              <div className="flex flex-wrap items-baseline gap-x-10 gap-y-3">
-                <div>
-                  <p className="display-condensed text-headline tabular-nums text-papel">
-                    {reviewStats.reviewCount}
-                  </p>
-                  <p className="text-caption text-encarte">
-                    {t('albumsRatedLabel', { count: reviewStats.reviewCount })}
-                  </p>
-                </div>
-
-                <div>
-                  <Score
-                    value={
-                      reviewStats.averageScore !== null
-                        ? Math.round(reviewStats.averageScore * 10) / 10
-                        : null
-                    }
-                    size="md"
-                    tone={scoreTone}
-                  />
-                  <p className="text-caption text-encarte">{t('overallAverageLabel')}</p>
-                </div>
-              </div>
-
-              <ScoreDistribution
-                distribution={reviewStats.distribution}
-                tone={scoreTone}
-                ownerLabel={profile.display_name}
-              />
-            </section>
-
-            {/* Genre taste profile on own profile */}
-            {isOwnProfile ? (
-              <GenreProfile genres={genreProfile} ownerLabel={profile.display_name} />
-            ) : null}
-
-            {/* Reviews list */}
-            <section
-              aria-labelledby="profile-reviews-heading"
-              className="space-y-3 border-t border-linha pt-6"
-            >
-              <h2 id="profile-reviews-heading" className="text-sub font-semibold text-papel">
-                {t('reviewsHeading')}
-              </h2>
-
-              <List aria-label={t('reviewsListAria', { name: profile.display_name })}>
-                {visibleReviews.map(renderReviewRow)}
-              </List>
-
-              {collapsedReviewCount > 0 ? (
-                <details className="group" open={reviewLimit > DEFAULT_REVIEW_LIMIT}>
-                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha [&::-webkit-details-marker]:hidden">
-                    <span className="group-open:hidden">
-                      {t('showMoreReviews', { count: collapsedReviewCount })}
-                    </span>
-                    <span className="hidden group-open:inline">{t('showLessReviews')}</span>
-                    <span
-                      aria-hidden="true"
-                      className="transition-transform motion-reduce:transition-none group-open:rotate-180"
-                    >
-                      ▾
-                    </span>
-                  </summary>
-
-                  <div className="space-y-3 pt-3">
-                    <List aria-label={t('moreReviewsListAria', { name: profile.display_name })}>
-                      {hiddenReviews.map(renderReviewRow)}
-                    </List>
-
-                    {reviewsPage.hasMore && reviewLimit < 100 ? (
-                      <div className="pt-2">
-                        <Link
-                          href={`/u/${profile.username}?limite=${Math.min(100, reviewLimit + 20)}`}
-                          className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
-                        >
-                          {t('loadMoreReviews')}
-                        </Link>
-                      </div>
-                    ) : null}
-                  </div>
-                </details>
-              ) : null}
-            </section>
-          </>
-        )}
+        ) : null}
       </div>
     </TranslationsProvider>
   );
