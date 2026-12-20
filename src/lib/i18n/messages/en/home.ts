@@ -66,18 +66,18 @@ const home = {
   roundHowItWorksBody:
     'Each round, one member picks the album in rotation. Everyone rates blind before the deadline — friends’ scores only appear after you publish yours or when the round closes. Once everyone has rated, the round closes within 24 hours; whoever picked the album or an admin can also close it early.',
   discoverNewAlbumsLink: 'Discover new albums',
-  discoverHeading: 'For you to discover',
+  discoverHeading: 'For you',
   discoverSeeMore: 'See more',
+  discoverOnboardingEmpty:
+    'Rate 3 albums to unlock recommendations based on your taste and your friends.',
+  discoverOnboardingCta: 'Rate albums',
   discoverReasonPrefix: 'Because you gave',
   discoverReasonFor: 'to',
   discoverReasonVia: ', via {artist}',
   discoverFriendReason: '{name} ({pct}% match) gave {score}',
   trendingHeading: 'Trending this week',
   trendingSeeAll: 'See all',
-  trendingMeta: {
-    one: '1 review · avg {score}',
-    other: '{count} reviews · avg {score}',
-  },
+  trendingCoverAria: '{title} by {artist} — average {score}',
 } as const satisfies MessageShape<typeof ptHome>;
 
 export default home;

@@ -11,6 +11,7 @@ import { HomeTrendingSection } from '@/components/trending/home-trending-section
 import { getHomeDiscoveryPreview } from '@/lib/data/discovery';
 import { getTabbedHomeFeed } from '@/lib/data/match';
 import { getCurrentSession } from '@/lib/data/profiles';
+import { getViewerReviewCount } from '@/lib/data/reviews';
 import { getViewerActiveRounds } from '@/lib/data/rounds';
 import { getHomeTrendingPreview } from '@/lib/data/trending';
 import { homeFeedPageHref, homeFilterHref, parseHomeView } from '@/lib/domain/home';
@@ -185,15 +186,24 @@ async function FriendsTab({
 }
 
 async function DiscoverTab({ identity }: { identity: SessionIdentity }) {
-  const [discoveryPreview, trendingPreview] = await Promise.all([
+  const [discoveryPreview, trendingPreview, viewerReviewCount, activeRounds] = await Promise.all([
     getHomeDiscoveryPreview(identity.supabase, identity.user.id),
     getHomeTrendingPreview(identity.supabase, identity.user.id).catch(() => ({ items: [] })),
+    getViewerReviewCount(identity.supabase, identity.user.id),
+    getViewerActiveRounds(identity.supabase, identity.user.id),
   ]);
+
+  const needsOnboarding = viewerReviewCount < ONBOARDING_TARGET_REVIEWS;
+  const hasActionableRound = activeRounds.some(isActionableRound);
 
   return (
     <>
       <HomeTrendingSection preview={trendingPreview} />
-      <HomeDiscoverySection preview={discoveryPreview} />
+      <HomeDiscoverySection
+        preview={discoveryPreview}
+        needsOnboarding={needsOnboarding}
+        primaryCta={!hasActionableRound}
+      />
     </>
   );
 }
