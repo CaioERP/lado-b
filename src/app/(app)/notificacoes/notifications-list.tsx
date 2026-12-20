@@ -103,6 +103,30 @@ function NotificationIcon({ kind }: { kind: NotificationIconKind }) {
           />
         </svg>
       );
+    case 'tag':
+      return (
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path
+            d="M3.75 10.75V4.75C3.75 4.2 4.2 3.75 4.75 3.75H10.75L16.25 9.25C16.65 9.65 16.65 10.3 16.25 10.7L10.7 16.25C10.3 16.65 9.65 16.65 9.25 16.25L3.75 10.75Z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <circle cx="7.5" cy="7.5" r="1.15" fill="currentColor" />
+        </svg>
+      );
+    case 'mention':
+      return (
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <circle cx="10" cy="10" r="3" stroke="currentColor" strokeWidth="1.6" />
+          <path
+            d="M13 10V11C13 12.1 13.8 13 14.85 13C15.95 13 16.75 12.1 16.75 10.5C16.75 6.8 13.75 3.75 10 3.75C6.25 3.75 3.25 6.75 3.25 10.5C3.25 14.25 6.25 16.75 10.25 16.75C11.75 16.75 13 16.35 14 15.75"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
   }
 }
 
