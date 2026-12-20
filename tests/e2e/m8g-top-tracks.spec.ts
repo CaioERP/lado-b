@@ -21,14 +21,6 @@ function createServiceClient(): SupabaseClient<Database> {
   });
 }
 
-async function openTracklist(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: /^Faixas/ });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-}
-
 async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
@@ -71,8 +63,9 @@ test.describe.serial('M8g Top 5 songs on profile (auto and manual)', () => {
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       albumUrl = page.url();
 
-      await openTracklist(page);
-      const rows = page.locator('section:has(h2:has-text("Faixas")) ol li[data-track-id]');
+      const tracksSection = page.getByTestId('album-tracks-rail-section');
+      await expect(tracksSection).toBeVisible();
+      const rows = tracksSection.locator('ol li[data-track-id]');
       const row1 = rows.nth(0);
       const row2 = rows.nth(1);
       track1Id = (await row1.getAttribute('data-track-id')) ?? '';
@@ -124,8 +117,9 @@ test.describe.serial('M8g Top 5 songs on profile (auto and manual)', () => {
 
       // Pin track 1 from the album rating row -> mode switches to manual and profile shows only track 1.
       await page.goto(albumUrl);
-      await openTracklist(page);
-      const row1Again = page.locator(`li[data-track-id="${track1Id}"]`);
+      const tracksSectionAgain = page.getByTestId('album-tracks-rail-section');
+      await expect(tracksSectionAgain).toBeVisible();
+      const row1Again = tracksSectionAgain.locator(`li[data-track-id="${track1Id}"]`);
       await row1Again.getByTestId(`track-rate-trigger-${track1Id}`).click();
       const pinBtn = row1Again.getByRole('button', { name: /Fixar .* no Top 5 músicas/i });
       await expect(pinBtn).toBeVisible();
