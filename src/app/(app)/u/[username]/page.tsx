@@ -432,32 +432,32 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
             </div>
 
             {/* Phone: the three numbers under the name */}
-            <dl
+            <div
               data-testid="profile-numbers-strip"
               className="grid grid-cols-3 divide-x divide-linha rounded-control border border-linha text-center lg:hidden"
             >
               <div className="px-2 py-3">
-                <dd className="display-condensed text-title tabular-nums text-papel">
+                <p className="display-condensed text-title tabular-nums text-papel">
                   {reviewStats.reviewCount}
-                </dd>
-                <dt className="text-caption text-encarte">{t('statAlbumsShort')}</dt>
+                </p>
+                <p className="text-caption text-encarte">{t('statAlbumsShort')}</p>
               </div>
               <div className="px-2 py-3">
-                <dd className="display-condensed text-title tabular-nums text-papel">
+                <p className="display-condensed text-title tabular-nums text-papel">
                   {averageLabel}
-                </dd>
-                <dt className="text-caption text-encarte">{t('statAverageShort')}</dt>
+                </p>
+                <p className="text-caption text-encarte">{t('statAverageShort')}</p>
               </div>
               <Link
                 href={`${profilePath}/seguidores`}
                 className="block px-2 py-3 transition-colors hover:bg-capa/70"
               >
-                <dd className="display-condensed text-title tabular-nums text-papel">
+                <p className="display-condensed text-title tabular-nums text-papel">
                   {core.followersCount}
-                </dd>
-                <dt className="text-caption text-encarte">{followersLabel}</dt>
+                </p>
+                <p className="text-caption text-encarte">{followersLabel}</p>
               </Link>
-            </dl>
+            </div>
 
             {profile.bio ? (
               <p className="max-w-[65ch] whitespace-pre-line text-center text-body text-papel/90 lg:text-left">
