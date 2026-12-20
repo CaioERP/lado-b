@@ -100,7 +100,8 @@ test.describe
       await expect(rafaPage.getByRole('heading', { name: 'Hoje' })).toBeVisible();
 
       const commentNotifLink = rafaPage
-        .getByRole('link', { name: /Nina comentou na sua avaliação de Blonde/i })
+        // Comments on the same review are grouped into one row ("comentou N vezes" on reruns).
+        .getByRole('link', { name: /Nina comentou(?: \d+ vezes)? na sua avaliação de Blonde/i })
         .first();
       await expect(commentNotifLink).toBeVisible();
       const notifHref = await commentNotifLink.getAttribute('href');

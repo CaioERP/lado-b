@@ -401,8 +401,15 @@ export async function loadMoreNotificationsAction(
     return { ok: false, error: tNotif('errLoadMoreFailed') };
   }
 
-  const parsedMs = Date.parse(cursor.createdAt);
-  if (!Number.isFinite(parsedMs)) {
+  // Keep the timestamp exactly as the database returned it: Postgres stores microseconds, and
+  // rounding to milliseconds would skip rows created in the same millisecond as the cursor row.
+  const createdAt = typeof cursor.createdAt === 'string' ? cursor.createdAt.trim() : '';
+  if (
+    !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(
+      createdAt,
+    ) ||
+    !Number.isFinite(Date.parse(createdAt))
+  ) {
     return { ok: false, error: tNotif('errLoadMoreFailed') };
   }
 
@@ -414,7 +421,7 @@ export async function loadMoreNotificationsAction(
   const page = await getNotificationsActivityPage(auth.supabase, auth.user.id, {
     limit: NOTIFICATIONS_PAGE_SIZE,
     cursor: {
-      createdAt: new Date(parsedMs).toISOString(),
+      createdAt,
       id: cursor.id,
     },
     locale,
