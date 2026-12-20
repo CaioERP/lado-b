@@ -10,6 +10,7 @@ import {
   truncateCardText,
 } from '@/lib/domain/retention';
 import { formatScore } from '@/lib/domain/score';
+import { stripReviewMentionsToPlainText } from '@/lib/domain/share';
 import { getTranslator } from '@/lib/i18n/messages';
 import { formatReviewTag } from '@/lib/domain/review';
 import { getLocale } from '@/lib/i18n/server';
@@ -57,7 +58,8 @@ export async function GET(
   const titleText = truncateCardText(review.album.title, 64);
   const artistText = truncateCardText(review.album.artist, 52);
   const titleFontSize = getCardTitleFontSize(titleText);
-  const excerpt = review.body ? truncateCardText(review.body, 150) : null;
+  const cleanBody = review.body ? stripReviewMentionsToPlainText(review.body) : null;
+  const excerpt = cleanBody ? truncateCardText(cleanBody, 150) : null;
   const visibleTags = review.tags.slice(0, 3);
 
   return new ImageResponse(

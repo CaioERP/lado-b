@@ -10,6 +10,7 @@ import { HomeOpenRounds, isActionableRound } from '@/components/rounds/home-open
 import { HomeTrendingSection } from '@/components/trending/home-trending-section';
 import { getHomeDiscoveryPreview } from '@/lib/data/discovery';
 import { getTabbedHomeFeed } from '@/lib/data/match';
+import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { getViewerReviewCount } from '@/lib/data/reviews';
 import { getViewerActiveRounds } from '@/lib/data/rounds';
@@ -102,6 +103,10 @@ async function FriendsTab({
   const hasActionableRound = activeRounds.some(isActionableRound);
   const filterLabel = homeFeedFilterLabel(filter, locale);
   const feedEntries = groupHomeFeedItems(feed.items);
+  const resolvedMentions = await resolveReviewMentionsForBodies(
+    identity.supabase,
+    feed.items.map((item) => (item.kind === 'review' ? item.body : null)),
+  );
 
   return (
     <>
@@ -157,6 +162,7 @@ async function FriendsTab({
               listLabel={t('feedListAria', { tab: filterLabel })}
               viewerId={identity.user.id}
               locale={locale}
+              resolvedMentions={resolvedMentions}
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-2">

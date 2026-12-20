@@ -1,10 +1,12 @@
 import Link from 'next/link';
+import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import type { HomeFeedReviewItem, HomeFeedTracksItem } from '@/lib/data/match';
 import type { HomeFeedEntry } from '@/lib/domain/match';
+import type { ResolvedReviewMentions } from '@/lib/domain/mentions';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { formatScore } from '@/lib/domain/score';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
@@ -16,13 +18,20 @@ interface HomeFeedProps {
   listLabel: string;
   viewerId: string;
   locale: Locale;
+  resolvedMentions?: ResolvedReviewMentions;
 }
 
 /**
  * Home feed list in its three shapes: a single review, several scores on the same album + group +
  * day (each score with the avatar of who gave it), and track ratings.
  */
-export function HomeFeed({ entries: feedEntries, listLabel, viewerId, locale }: HomeFeedProps) {
+export function HomeFeed({
+  entries: feedEntries,
+  listLabel,
+  viewerId,
+  locale,
+  resolvedMentions,
+}: HomeFeedProps) {
   const t = getTranslator(locale, 'home');
   const now = new Date();
 
@@ -220,7 +229,7 @@ export function HomeFeed({ entries: feedEntries, listLabel, viewerId, locale }: 
 
               {item.body ? (
                 <p className="line-clamp-2 max-w-[60ch] pl-10 text-caption text-papel/85">
-                  {item.body}
+                  <ReviewMentionText text={item.body} resolved={resolvedMentions} />
                 </p>
               ) : null}
             </li>
@@ -362,7 +371,9 @@ export function HomeFeed({ entries: feedEntries, listLabel, viewerId, locale }: 
                       ) : null}
 
                       {item.body ? (
-                        <p className="max-w-[58ch] pl-9 text-caption text-papel/85">{item.body}</p>
+                        <p className="max-w-[58ch] pl-9 text-caption text-papel/85">
+                          <ReviewMentionText text={item.body} resolved={resolvedMentions} />
+                        </p>
                       ) : null}
                     </li>
                   );

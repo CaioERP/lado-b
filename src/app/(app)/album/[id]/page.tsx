@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { DotPlot } from '@/components/match/dot-plot';
+import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -18,6 +19,7 @@ import {
 } from '@/lib/data/albums';
 import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { buildAlbumGroupComparisonFromReviews } from '@/lib/data/match';
+import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getOpenRoundsForAlbum } from '@/lib/data/rounds';
 import { getGroupReviewsSocial } from '@/lib/data/social';
 import { resolveAlbumYear } from '@/lib/domain/album';
@@ -150,7 +152,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
       )
     : null;
 
-  const [groupSocialByReviewId, artistDeezerId] = await Promise.all([
+  const [groupSocialByReviewId, resolvedMentions, artistDeezerId] = await Promise.all([
     selectedGroup && groupComparison && groupComparison.ratings.length > 0
       ? getGroupReviewsSocial(
           session.supabase,
@@ -159,6 +161,10 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
           session.user.id,
         )
       : Promise.resolve<Awaited<ReturnType<typeof getGroupReviewsSocial>>>({}),
+    resolveReviewMentionsForBodies(
+      session.supabase,
+      allVisibleReviews.map((rev) => rev.body),
+    ),
     (async (): Promise<number | null> => {
       if (album.deezer_artist_id !== null) {
         return album.deezer_artist_id;
@@ -689,7 +695,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
 
                             {review.body ? (
                               <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                                {review.body}
+                                <ReviewMentionText text={review.body} resolved={resolvedMentions} />
                               </p>
                             ) : null}
 
@@ -816,7 +822,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
 
                           {review.body ? (
                             <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                              {review.body}
+                              <ReviewMentionText text={review.body} resolved={resolvedMentions} />
                             </p>
                           ) : null}
                         </li>

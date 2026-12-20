@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildShareTextWithLink, resolveShareAppUrl } from './share';
+import {
+  buildShareTextWithLink,
+  resolveShareAppUrl,
+  stripReviewMentionsToPlainText,
+} from './share';
 
 describe('resolveShareAppUrl', () => {
   it('prefers the configured site URL and keeps only the origin', () => {
@@ -37,6 +41,16 @@ describe('buildShareTextWithLink', () => {
     expect(buildShareTextWithLink(' Avaliei Blonde ', null)).toBe('Avaliei Blonde');
     expect(buildShareTextWithLink('', 'https://lado-b-app.vercel.app')).toBe(
       'https://lado-b-app.vercel.app',
+    );
+  });
+});
+
+describe('stripReviewMentionsToPlainText (share cards)', () => {
+  it('strips user and album mention markup down to clean readable titles and names', () => {
+    const raw =
+      'Acho que @[Nina](user:11111111-1111-4111-8111-111111111111) vai amar; lembrou #[Rodeo](deezer:302127) e #[Blonde](album:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa)!';
+    expect(stripReviewMentionsToPlainText(raw)).toBe(
+      'Acho que Nina vai amar; lembrou Rodeo e Blonde!',
     );
   });
 });
