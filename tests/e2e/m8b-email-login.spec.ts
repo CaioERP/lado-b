@@ -164,7 +164,7 @@ test.describe.serial('M8b e-mail + password login, onboarding, and password chan
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: /^Oi,/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 
     // 8. Change password in /perfil/editar (requires verifying current password first)
     await page.goto('/perfil/editar');

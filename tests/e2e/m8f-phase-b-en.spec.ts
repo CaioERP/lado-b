@@ -25,7 +25,7 @@ test.describe('English UI (Phase B: search, album, queue, discover)', () => {
 
       await ninaButton.click();
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole('heading', { name: 'Hi, Nina' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
       // Search page in English
       await page.goto('/buscar');

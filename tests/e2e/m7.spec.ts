@@ -5,7 +5,7 @@ async function devLoginAs(page: Page, userName: 'Você' | 'Nina' | 'Theo' | 'Lé
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function getGroupHrefByName(page: Page, name: string): Promise<string> {

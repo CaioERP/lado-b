@@ -77,15 +77,15 @@ test.describe('Language switching (pt-BR <-> en)', () => {
 
     await ninaButton.click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
 
     await page.locator('footer').getByTestId('language-switch-link').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByRole('heading', { name: 'Hi, Nina' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
     await page.locator('footer').getByTestId('language-switch-link').click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
-    await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
   });
 });

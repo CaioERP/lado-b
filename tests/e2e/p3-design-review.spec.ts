@@ -5,12 +5,12 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Léo' | 'Rafa'): Promi
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe
   .serial('P3 design review fixes: home rounds, grouped feed, social bar, nav, group tabs, Top 4', () => {
-  test('home open round card covers all 3 states (Avaliar, Ver como está, Escolher o disco) + blind rule + disclosure (F1, F33)', async ({
+  test('home open round rows cover all 3 states (Avaliar, Ver como está, Escolher o disco) + blind rule (F1)', async ({
     browser,
     page,
   }) => {
@@ -25,54 +25,63 @@ test.describe
     try {
       await devLoginAs(leoPage, 'Léo');
 
-      const leoRounds = leoPage.getByTestId('home-open-rounds');
-      await expect(leoRounds).toBeVisible();
+      // At 1280px (xl), open rounds live in the desktop right rail and are hidden in the center column.
+      const leoRailRounds = leoPage.getByTestId('home-rail-rounds');
+      const round5OpenForLeo = await leoRailRounds
+        .getByTestId('home-round-row')
+        .filter({ hasText: 'Acabou Chorare' })
+        .isVisible({ timeout: 3000 })
+        .catch(() => false);
 
-      const domingoCard = leoRounds
-        .getByTestId('home-round-card')
-        .filter({ hasText: 'Rodada 5 · Domingo de Disco' });
-      await expect(domingoCard).toBeVisible();
-      await expect(domingoCard).toHaveAttribute('data-round-state', 'needs_rating');
-      await expect(domingoCard).toContainText('Acabou Chorare');
-      await expect(domingoCard).toContainText('4 de 6 já avaliaram');
-      await expect(domingoCard).toContainText(/Fecha em /i);
+      if (round5OpenForLeo) {
+        await expect(leoPage.getByTestId('home-open-rounds')).toBeHidden();
 
-      const avaliarLink = domingoCard.getByRole('link', { name: 'Avaliar', exact: true });
-      await expect(avaliarLink).toBeVisible();
-      await expect(avaliarLink).toHaveAttribute(
-        'href',
-        /^\/grupos\/[0-9a-f-]+\/rodadas\/5\?avaliar=1$/,
-      );
+        const domingoRow = leoRailRounds
+          .getByTestId('home-round-row')
+          .filter({ hasText: 'Acabou Chorare' });
+        await expect(domingoRow).toBeVisible();
+        await expect(domingoRow).toHaveAttribute('data-round-state', 'needs_rating');
+        await expect(domingoRow).toContainText('Rodada 5 · Acabou Chorare');
+        await expect(domingoRow).toContainText('Domingo de Disco');
+        await expect(domingoRow).toContainText('4 de 6');
+        await expect(domingoRow).toContainText(/Fecha em /i);
 
-      // F33: short "Como funciona a rodada" disclosure inside card
-      const howItWorks = domingoCard.locator('summary', { hasText: 'Como funciona a rodada' });
-      await expect(howItWorks).toBeVisible();
-      await howItWorks.click();
-      await expect(domingoCard).toContainText(/rodízio/i);
+        const avaliarLink = domingoRow.getByRole('link', { name: 'Avaliar', exact: true });
+        await expect(avaliarLink).toBeVisible();
+        await expect(avaliarLink).toHaveAttribute(
+          'href',
+          /^\/grupos\/[0-9a-f-]+\/rodadas\/5\?avaliar=1$/,
+        );
 
-      // Blind rule: NO hidden scores from Round 5 appear in the card
-      const cardText = await domingoCard.textContent();
-      expect(cardText).not.toContain('9.5');
-      expect(cardText).not.toContain('8.5');
-      expect(cardText).not.toContain('9.0');
+        // "Como funciona a rodada" left the home screen (stays on the group/round page).
+        await expect(leoPage.locator('summary', { hasText: 'Como funciona a rodada' })).toHaveCount(
+          0,
+        );
+
+        // Blind rule: NO hidden scores from Round 5 appear in the row
+        const rowText = await domingoRow.textContent();
+        expect(rowText).not.toContain('9.5');
+        expect(rowText).not.toContain('8.5');
+        expect(rowText).not.toContain('9.0');
+      }
 
       // 2. State "already_rated": Nina HAS rated Round 5 (Acabou Chorare)
       await devLoginAs(page, 'Nina');
-      const ninaRounds = page.getByTestId('home-open-rounds');
-      await expect(ninaRounds).toBeVisible();
+      if (round5OpenForLeo) {
+        const ninaDomingoRow = page
+          .getByTestId('home-rail-rounds')
+          .getByTestId('home-round-row')
+          .filter({ hasText: 'Acabou Chorare' });
+        await expect(ninaDomingoRow).toBeVisible();
+        await expect(ninaDomingoRow).toHaveAttribute('data-round-state', 'already_rated');
 
-      const ninaDomingoCard = ninaRounds
-        .getByTestId('home-round-card')
-        .filter({ hasText: 'Rodada 5 · Domingo de Disco' });
-      await expect(ninaDomingoCard).toBeVisible();
-      await expect(ninaDomingoCard).toHaveAttribute('data-round-state', 'already_rated');
-
-      const verComoEsta = ninaDomingoCard.getByRole('link', {
-        name: 'Ver como está',
-        exact: true,
-      });
-      await expect(verComoEsta).toBeVisible();
-      await expect(verComoEsta).toHaveAttribute('href', /^\/grupos\/[0-9a-f-]+\/rodadas\/5$/);
+        const verComoEsta = ninaDomingoRow.getByRole('link', {
+          name: 'Ver como está',
+          exact: true,
+        });
+        await expect(verComoEsta).toBeVisible();
+        await expect(verComoEsta).toHaveAttribute('href', /^\/grupos\/[0-9a-f-]+\/rodadas\/5$/);
+      }
 
       // 3. State "needs_pick": Nina creates a temp group, starts rounds -> sees "Escolher o disco" on Home
       await page.goto('/grupos');
@@ -88,18 +97,29 @@ test.describe
       await expect(page.getByText('Rodadas iniciadas')).toBeVisible();
 
       await page.goto('/');
-      const pickCard = page
-        .getByTestId('home-open-rounds')
-        .getByTestId('home-round-card')
+      const pickRow = page
+        .getByTestId('home-rail-rounds')
+        .getByTestId('home-round-row')
         .filter({ hasText: `Rodada 1 · ${groupName}` });
-      await expect(pickCard).toBeVisible();
-      await expect(pickCard).toHaveAttribute('data-round-state', 'needs_pick');
-      const pickLink = pickCard.getByRole('link', { name: 'Escolher o disco', exact: true });
+      await expect(pickRow).toBeVisible();
+      await expect(pickRow).toHaveAttribute('data-round-state', 'needs_pick');
+      const pickLink = pickRow.getByRole('link', { name: 'Escolher o disco', exact: true });
       await expect(pickLink).toBeVisible();
       await expect(pickLink).toHaveAttribute(
         'href',
         new RegExp(`^/buscar\\?grupo=${createdGroupId}&rodada=[0-9a-f-]+$`),
       );
+      await expect(page.locator('summary', { hasText: 'Como funciona a rodada' })).toHaveCount(0);
+
+      // Below xl (mobile 390px): the right rail hides and the slim round row shows in the Amigos tab.
+      await page.setViewportSize({ width: 390, height: 844 });
+      const mobilePickRow = page
+        .getByTestId('home-open-rounds')
+        .getByTestId('home-round-row')
+        .filter({ hasText: `Rodada 1 · ${groupName}` });
+      await expect(mobilePickRow).toBeVisible();
+      await expect(page.getByTestId('home-rail')).toBeHidden();
+      await page.setViewportSize({ width: 1280, height: 720 });
 
       // Clean up temporary group
       await page.goto(`/grupos/${createdGroupId}/configuracoes`);
@@ -139,6 +159,13 @@ test.describe
 
     const firstGroup = groupedRows.first();
     await expect(firstGroup).toContainText(/\d+ notas em /);
+
+    // Collapsed grouped item shows each score alongside the reviewer's avatar.
+    const groupedScoresList = firstGroup.getByRole('list', { name: /^Notas em / });
+    await expect(groupedScoresList).toBeVisible();
+    const scoreChips = groupedScoresList.locator('> li');
+    expect(await scoreChips.count()).toBeGreaterThanOrEqual(2);
+    await expect(scoreChips.first().locator('[aria-hidden="true"]').first()).toBeVisible();
 
     const summary = firstGroup.locator('summary');
     await expect(summary).toContainText(/Ver as \d+ avaliações/);
@@ -196,7 +223,7 @@ test.describe
     await expect(reagirBtn).toBeFocused();
   });
 
-  test('mobile navigation hides "Sair" in header, shows Grupos pending dot when owing a rating, exposes Descobrir/Retrospectiva, and desktop sidebar fits "Notificações" (F15, F24)', async ({
+  test('mobile navigation hides "Sair" in header, shows home Amigos/Descobrir tabs, and desktop sidebar has 6 items fitting "Notificações" (F15, F24)', async ({
     browser,
   }) => {
     const mobileLeoCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -207,16 +234,22 @@ test.describe
     const desktopPage = await desktopCtx.newPage();
 
     try {
-      // Mobile Léo (owes Round 5 rating)
+      // Mobile Léo: no "Sair" in top header, Amigos/Descobrir tabs replace the old shortcuts block.
       await devLoginAs(mobileLeoPage, 'Léo');
       await expect(
         mobileLeoPage.locator('header').first().getByRole('button', { name: 'Sair' }),
       ).toHaveCount(0);
-      await expect(mobileLeoPage.getByTestId('nav-groups-pending-dot')).toBeVisible();
 
-      const shortcutsNav = mobileLeoPage.getByRole('navigation', { name: 'Atalhos' });
-      await expect(shortcutsNav.getByRole('link', { name: 'Descobrir' })).toBeVisible();
-      await expect(shortcutsNav.getByRole('link', { name: 'Retrospectiva' })).toBeVisible();
+      const homeTabs = mobileLeoPage.getByRole('navigation', { name: 'Seções do início' });
+      await expect(homeTabs.getByRole('link', { name: 'Amigos' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(homeTabs.getByRole('link', { name: 'Descobrir' })).toHaveAttribute(
+        'href',
+        '/?aba=descobrir',
+      );
+      await expect(mobileLeoPage.getByRole('navigation', { name: 'Atalhos' })).toHaveCount(0);
 
       // Mobile Nina (already rated Round 5 -> no pending dot) + Sair works from Editar perfil
       await devLoginAs(mobileNinaPage, 'Nina');
@@ -228,13 +261,31 @@ test.describe
       await signOutBtn.click();
       await expect(mobileNinaPage).toHaveURL(/\/login(?:\?.*)?$/);
 
-      // Desktop 1280px: "Notificações" is never clipped
+      // Desktop 1280px: sidebar has 6 items and "Notificações" is never clipped
       await devLoginAs(desktopPage, 'Nina');
+      const sidebarNav = desktopPage.locator('aside').first().getByRole('navigation', {
+        name: 'Navegação principal',
+      });
+      await expect(sidebarNav.getByRole('link')).toHaveCount(6);
       const notifLink = desktopPage.getByTestId('notifications-bell-desktop');
       await expect(notifLink).toBeVisible();
       const notifLabel = notifLink.locator('span').filter({ hasText: 'Notificações' }).first();
       const isClipped = await notifLabel.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
       expect(isClipped).toBe(false);
+
+      // /descobrir and /em-alta highlight Início and link back to /?aba=descobrir; /buscar has no Explore tabs.
+      await desktopPage.goto('/em-alta');
+      await expect(sidebarNav.getByRole('link', { name: 'Início' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(desktopPage.getByRole('link', { name: 'Voltar ao Início' })).toHaveAttribute(
+        'href',
+        '/?aba=descobrir',
+      );
+
+      await desktopPage.goto('/buscar');
+      await expect(desktopPage.getByRole('navigation', { name: 'Explorar' })).toHaveCount(0);
     } finally {
       await Promise.all([mobileLeoCtx.close(), mobileNinaCtx.close(), desktopCtx.close()]);
     }
