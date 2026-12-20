@@ -64,7 +64,7 @@ export function RoundRow({ round, primary, variant, locale }: RoundRowProps) {
     >
       <Cover
         src={round.album?.coverUrl ?? null}
-        alt={round.album?.title ?? ''}
+        alt=""
         size="xs"
         seed={round.album ? `${round.album.artist}-${round.album.title}` : round.groupName}
       />
@@ -76,7 +76,10 @@ export function RoundRow({ round, primary, variant, locale }: RoundRowProps) {
             href={roundHref}
             className="rounded-control after:absolute after:inset-0 after:content-[''] hover:text-agulha"
           >
-            {t('roundCardTitle', { number: round.roundNumber, groupName: round.groupName })}
+            {t('roundRowTitle', {
+              number: round.roundNumber,
+              title: round.album ? round.album.title : round.groupName,
+            })}
           </Link>
         </p>
         <p className="truncate text-caption tabular-nums text-encarte">
@@ -90,6 +93,7 @@ export function RoundRow({ round, primary, variant, locale }: RoundRowProps) {
               {deadlineLabel ? `${deadlineLabel} · ` : null}
               {t('roundRowProgress', { rated: round.ratedCount, members: round.memberCount })}
               <span className="sr-only"> {t('roundRowRatedSr')}</span>
+              {round.album ? ` · ${round.groupName}` : null}
             </>
           )}
         </p>

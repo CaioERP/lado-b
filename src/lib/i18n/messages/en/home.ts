@@ -46,7 +46,7 @@ const home = {
   newerCta: 'Newer',
   loadMoreCta: 'Load more',
   openRoundsAria: 'Open rounds',
-  roundCardTitle: 'Round {number} · {groupName}',
+  roundRowTitle: 'Round {number} · {title}',
   pickerDeadlineExpired: 'Deadline passed',
   pickerDeadlineIn: 'Due in {time}',
   roundClosed: 'Round closed',
