@@ -16,6 +16,8 @@ const social = {
   // PolemicaBlock
   polemicaGroupHeading: 'Group controversy',
   polemicaRoundHeading: 'Round controversy',
+  polemicaBadgeNamed: 'Controversy: {name}',
+  polemicaBadgeDetailsAria: 'View controversy details: {name}',
   coverAlt: 'Cover of {title}',
   polemicaSpread: 'scores range from {min} to {max}',
   polemicaGavePrefix: 'gave {minScore} and',

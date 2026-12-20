@@ -168,40 +168,6 @@
   }
 }
 
-@keyframes lado-b-climax-land {
-  0% {
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes lado-b-finale-enter {
-  0% {
-    opacity: 0;
-    transform: translateY(14px) scale(0.985);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes lado-b-list-enter {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .vinyl-flip-scene {
   perspective: 1100px;
 }
@@ -210,10 +176,6 @@
   position: relative;
   transform-style: preserve-3d;
   transform: rotateY(0deg);
-}
-
-.vinyl-flip-card--facedown {
-  transform: rotateY(180deg);
 }
 
 .vinyl-flip-card--animate {
@@ -233,15 +195,6 @@
   animation: lado-b-climax-pulse 1100ms ease-in-out infinite;
 }
 
-.vinyl-flip-climax-sheen {
-  pointer-events: none;
-  animation-name: lado-b-climax-land;
-  animation-duration: 750ms;
-  animation-delay: var(--climax-land-delay, 0ms);
-  animation-timing-function: ease-out;
-  animation-fill-mode: both;
-}
-
 .vinyl-flip-face {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -249,14 +202,6 @@
 
 .vinyl-flip-face--back {
   transform: rotateY(180deg);
-}
-
-.round-reveal-finale--enter {
-  animation: lado-b-finale-enter 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.round-reveal-list--enter {
-  animation: lado-b-list-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -270,22 +215,13 @@
   }
 
   .vinyl-flip-card--animate,
-  .vinyl-flip-card--climax,
-  .vinyl-flip-card--facedown {
+  .vinyl-flip-card--climax {
     animation: none !important;
     transform: rotateY(0deg) !important;
   }
 
-  .vinyl-flip-climax-pulse,
-  .vinyl-flip-climax-sheen {
+  .vinyl-flip-climax-pulse {
     animation: none !important;
     opacity: 0 !important;
-  }
-
-  .round-reveal-finale--enter,
-  .round-reveal-list--enter {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
   }
 }

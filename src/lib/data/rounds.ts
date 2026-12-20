@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
-import { isUuid } from '@/lib/data/albums';
+import { isUuid, type TrackRow } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/data/match';
 import { resolveAlbumYear } from '@/lib/domain/album';
@@ -14,7 +14,13 @@ import {
   type GroupScoreReviewInput,
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
-import { deriveRoundState, isPickerDeadlineExpired, type RoundState } from '@/lib/domain/round';
+import {
+  deriveRoundState,
+  isPickerDeadlineExpired,
+  summarizeGroupTrackAverages,
+  type GroupTrackAverage,
+  type RoundState,
+} from '@/lib/domain/round';
 import {
   computeGroupFavoriteTrack,
   type GroupFavoriteTrack,
@@ -28,6 +34,7 @@ export interface RoundAlbumSummary {
   artist: string;
   year: number | null;
   coverUrl: string | null;
+  deezerUrl?: string | null;
 }
 
 export interface RoundPickerSummary {
@@ -118,6 +125,10 @@ export interface RoundPageData {
   groupScore: GroupScoreResult | null;
   /** Highest-averaged track among group members' visible ratings (min 2), or null if blind / none. */
   favoriteTrack: GroupFavoriteTrack | null;
+  /** Album tracks metadata (never contains scores). */
+  tracks: TrackRow[];
+  /** Per-track group average scores strictly from current group members; empty whenever blind. */
+  trackGroupAverages: Record<string, GroupTrackAverage>;
 }
 
 export interface OpenAlbumRoundLink {
@@ -366,207 +377,245 @@ export async function getGroupRoundsOverview(
  * Loads the full round screen `/grupos/[id]/rodadas/[number]`.
  * Advances group rounds first, fetches boolean participation via round_progress(),
  * and ONLY queries reviews/comparison when the viewer is permitted to see scores.
+ * Request-memoized via React `cache()` so `page.tsx` and `@rail` share one load.
  */
-export async function getRoundPageData(
-  supabase: SupabaseClient<Database>,
-  groupId: string,
-  roundNumber: number,
-  viewerId: string,
-): Promise<RoundPageData | null> {
-  if (!isUuid(groupId) || !Number.isInteger(roundNumber) || roundNumber < 1) {
-    return null;
-  }
-
-  // `advance_group_rounds` never modifies `groups` or `group_members`, so those reads run in
-  // parallel with lazy advancement; `rounds` waits until advancement settles.
-  const [, group, membersRes] = await Promise.all([
-    advanceGroupRounds(supabase, groupId),
-    getGroupRow(supabase, groupId),
-    supabase.from('group_members').select('user_id, role').eq('group_id', groupId),
-  ]);
-
-  const groupMemberRows = membersRes.data ?? [];
-  const viewerMemberRow = groupMemberRows.find((m) => m.user_id === viewerId) ?? null;
-
-  if (!group || !viewerMemberRow) {
-    return null;
-  }
-
-  const currentMemberIds = groupMemberRows.map((m) => m.user_id);
-
-  const roundRes = await supabase
-    .from('rounds')
-    .select(
-      'id, group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at, all_rated_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color), closed_early_by_profile:profiles!rounds_closed_early_by_fkey(id, display_name)',
-    )
-    .eq('group_id', groupId)
-    .eq('number', roundNumber)
-    .maybeSingle();
-
-  if (roundRes.error || !roundRes.data) {
-    return null;
-  }
-
-  const viewerRole = parseGroupRole(viewerMemberRow.role);
-
-  const row = roundRes.data;
-  const state = deriveRoundState({
-    albumId: row.album_id,
-    pickerDeadline: row.picker_deadline,
-    opensAt: row.opens_at,
-    closesAt: row.closes_at,
-    closedEarlyBy: row.closed_early_by,
-  });
-
-  let progress: RoundProgressMember[];
-  let viewerHasReviewed: boolean;
-  let canSeeScores: boolean;
-  let comparison: AlbumGroupComparisonData | null;
-  let groupScore: GroupScoreResult | null = null;
-  let favoriteTrack: GroupFavoriteTrack | null = null;
-
-  const loadVisibleAlbumTrackRatings = (albumId: string) =>
-    supabase
-      .from('track_ratings')
-      .select(
-        'user_id, track_id, score, track:tracks!track_ratings_track_same_album_fkey(id, title, disc_number, position)',
-      )
-      .eq('album_id', albumId);
-
-  const computeFavoriteForMembers = (
-    ratingRows: Array<{
-      user_id: string;
-      track_id: string;
-      score: number;
-      track: { id: string; title: string; disc_number: number; position: number } | null;
-    }> | null,
-    memberIds: readonly string[],
-  ): GroupFavoriteTrack | null => {
-    if (!ratingRows || ratingRows.length === 0 || memberIds.length === 0) {
+export const getRoundPageData = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    groupId: string,
+    roundNumber: number,
+    viewerId: string,
+  ): Promise<RoundPageData | null> => {
+    if (!isUuid(groupId) || !Number.isInteger(roundNumber) || roundNumber < 1) {
       return null;
     }
 
-    const memberSet = new Set(memberIds);
-    const tracksMap = new Map<string, TrackSummaryInput>();
-    const groupRows: Array<{ trackId: string; score: number }> = [];
-
-    for (const item of ratingRows) {
-      if (!memberSet.has(item.user_id) || !item.track) {
-        continue;
-      }
-      if (!tracksMap.has(item.track.id)) {
-        tracksMap.set(item.track.id, {
-          id: item.track.id,
-          title: item.track.title,
-          discNumber: item.track.disc_number,
-          position: item.track.position,
-        });
-      }
-      groupRows.push({
-        trackId: item.track_id,
-        score: Number(item.score),
-      });
-    }
-
-    return computeGroupFavoriteTrack(groupRows, Array.from(tracksMap.values()));
-  };
-
-  if (state === 'closed' && row.album !== null) {
-    // Closed rounds are always revealed, so progress, comparison, and track ratings load concurrently.
-    const [loadedProgress, loadedComparison, trackRatingsRes] = await Promise.all([
-      getRoundProgress(supabase, row.id),
-      getAlbumGroupComparison(supabase, row.album.id, groupId),
-      loadVisibleAlbumTrackRatings(row.album.id),
+    // `advance_group_rounds` never modifies `groups` or `group_members`, so those reads run in
+    // parallel with lazy advancement; `rounds` waits until advancement settles.
+    const [, group, membersRes] = await Promise.all([
+      advanceGroupRounds(supabase, groupId),
+      getGroupRow(supabase, groupId),
+      supabase.from('group_members').select('user_id, role').eq('group_id', groupId),
     ]);
-    progress = loadedProgress;
-    viewerHasReviewed = progress.some((member) => member.userId === viewerId && member.hasReviewed);
-    canSeeScores = true;
-    comparison =
-      loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
-        ? { ...loadedComparison, memberCount: currentMemberIds.length }
-        : loadedComparison;
-    groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
-    favoriteTrack = computeFavoriteForMembers(
-      trackRatingsRes.data,
-      progress.map((member) => member.userId),
-    );
-  } else {
-    progress = await getRoundProgress(supabase, row.id);
-    viewerHasReviewed = progress.some((member) => member.userId === viewerId && member.hasReviewed);
 
-    // Defense-in-depth: never even query scores or track ratings while an open round is blind for this viewer.
-    canSeeScores = row.album !== null && state === 'open' && viewerHasReviewed;
-    if (canSeeScores && row.album) {
-      const [loadedComparison, trackRatingsRes] = await Promise.all([
-        getAlbumGroupComparison(supabase, row.album.id, groupId, currentMemberIds.length),
-        loadVisibleAlbumTrackRatings(row.album.id),
-      ]);
-      comparison = loadedComparison;
-      groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
-      favoriteTrack = computeFavoriteForMembers(
-        trackRatingsRes.data,
-        progress.map((member) => member.userId),
-      );
-    } else {
-      comparison = null;
-      groupScore = null;
-      favoriteTrack = null;
+    const groupMemberRows = membersRes.data ?? [];
+    const viewerMemberRow = groupMemberRows.find((m) => m.user_id === viewerId) ?? null;
+
+    if (!group || !viewerMemberRow) {
+      return null;
     }
-  }
 
-  return {
-    group: {
-      id: group.id,
-      name: group.name,
-      roundsEnabled: group.rounds_enabled,
-      roundDurationDays: group.round_duration_days,
-      pickerTimeoutHours: group.picker_timeout_hours,
-    },
-    viewerRole,
-    round: {
-      id: row.id,
-      number: row.number,
-      state,
-      album: row.album
-        ? {
-            id: row.album.id,
-            title: row.album.title,
-            artist: row.album.artist,
-            year: resolveAlbumYear(row.album),
-            coverUrl: row.album.cover_url,
-          }
-        : null,
-      picker: row.picker
-        ? {
-            id: row.picker.id,
-            username: row.picker.username,
-            displayName: row.picker.display_name,
-            avatarUrl: row.picker.avatar_url,
-            avatarColor: row.picker.avatar_color,
-          }
-        : null,
-      pickerRotationOrder: row.picker_rotation_order,
+    const currentMemberIds = groupMemberRows.map((m) => m.user_id);
+
+    const roundRes = await supabase
+      .from('rounds')
+      .select(
+        'id, group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at, all_rated_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url, deezer_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color), closed_early_by_profile:profiles!rounds_closed_early_by_fkey(id, display_name)',
+      )
+      .eq('group_id', groupId)
+      .eq('number', roundNumber)
+      .maybeSingle();
+
+    if (roundRes.error || !roundRes.data) {
+      return null;
+    }
+
+    const viewerRole = parseGroupRole(viewerMemberRow.role);
+
+    const row = roundRes.data;
+    const state = deriveRoundState({
+      albumId: row.album_id,
       pickerDeadline: row.picker_deadline,
       opensAt: row.opens_at,
       closesAt: row.closes_at,
-      allRatedAt: row.all_rated_at,
-      closedEarlyById: row.closed_early_by,
-      closedEarlyBy: row.closed_early_by_profile
-        ? {
-            id: row.closed_early_by_profile.id,
-            displayName: row.closed_early_by_profile.display_name,
-          }
-        : null,
-      createdAt: row.created_at,
-    },
-    progress,
-    viewerHasReviewed,
-    canSeeScores,
-    comparison,
-    groupScore,
-    favoriteTrack,
-  };
-}
+      closedEarlyBy: row.closed_early_by,
+    });
+
+    let progress: RoundProgressMember[];
+    let viewerHasReviewed: boolean;
+    let canSeeScores: boolean;
+    let comparison: AlbumGroupComparisonData | null;
+    let groupScore: GroupScoreResult | null = null;
+    let favoriteTrack: GroupFavoriteTrack | null = null;
+    let tracks: TrackRow[] = [];
+    let trackGroupAverages: Record<string, GroupTrackAverage> = {};
+
+    const loadAlbumTracks = (albumId: string) =>
+      supabase
+        .from('tracks')
+        .select('id, album_id, deezer_id, disc_number, position, title, duration_s')
+        .eq('album_id', albumId)
+        .order('disc_number', { ascending: true })
+        .order('position', { ascending: true });
+
+    const loadVisibleAlbumTrackRatings = (albumId: string) =>
+      supabase
+        .from('track_ratings')
+        .select(
+          'user_id, track_id, score, track:tracks!track_ratings_track_same_album_fkey(id, title, disc_number, position)',
+        )
+        .eq('album_id', albumId);
+
+    const computeTrackGroupStats = (
+      ratingRows: Array<{
+        user_id: string;
+        track_id: string;
+        score: number;
+        track: { id: string; title: string; disc_number: number; position: number } | null;
+      }> | null,
+      memberIds: readonly string[],
+    ): {
+      favoriteTrack: GroupFavoriteTrack | null;
+      trackGroupAverages: Record<string, GroupTrackAverage>;
+    } => {
+      if (!ratingRows || ratingRows.length === 0 || memberIds.length === 0) {
+        return { favoriteTrack: null, trackGroupAverages: {} };
+      }
+
+      const memberSet = new Set(memberIds);
+      const tracksMap = new Map<string, TrackSummaryInput>();
+      const groupRows: Array<{ trackId: string; score: number }> = [];
+      const memberRatingRows: Array<{ userId: string; trackId: string; score: number }> = [];
+
+      for (const item of ratingRows) {
+        if (!memberSet.has(item.user_id) || !item.track) {
+          continue;
+        }
+        const score = Number(item.score);
+        if (!tracksMap.has(item.track.id)) {
+          tracksMap.set(item.track.id, {
+            id: item.track.id,
+            title: item.track.title,
+            discNumber: item.track.disc_number,
+            position: item.track.position,
+          });
+        }
+        groupRows.push({ trackId: item.track_id, score });
+        memberRatingRows.push({ userId: item.user_id, trackId: item.track_id, score });
+      }
+
+      return {
+        favoriteTrack: computeGroupFavoriteTrack(groupRows, Array.from(tracksMap.values())),
+        trackGroupAverages: summarizeGroupTrackAverages(memberRatingRows, memberIds),
+      };
+    };
+
+    if (state === 'closed' && row.album !== null) {
+      // Closed rounds are always revealed, so progress, comparison, tracks, and track ratings load concurrently.
+      const [loadedProgress, loadedComparison, tracksRes, trackRatingsRes] = await Promise.all([
+        getRoundProgress(supabase, row.id),
+        getAlbumGroupComparison(supabase, row.album.id, groupId),
+        loadAlbumTracks(row.album.id),
+        loadVisibleAlbumTrackRatings(row.album.id),
+      ]);
+      progress = loadedProgress;
+      viewerHasReviewed = progress.some(
+        (member) => member.userId === viewerId && member.hasReviewed,
+      );
+      canSeeScores = true;
+      tracks = tracksRes.data ?? [];
+      comparison =
+        loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
+          ? { ...loadedComparison, memberCount: currentMemberIds.length }
+          : loadedComparison;
+      groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
+      const trackStats = computeTrackGroupStats(
+        trackRatingsRes.data,
+        progress.map((member) => member.userId),
+      );
+      favoriteTrack = trackStats.favoriteTrack;
+      trackGroupAverages = trackStats.trackGroupAverages;
+    } else {
+      const [loadedProgress, tracksRes] = await Promise.all([
+        getRoundProgress(supabase, row.id),
+        row.album ? loadAlbumTracks(row.album.id) : Promise.resolve({ data: null }),
+      ]);
+      progress = loadedProgress;
+      tracks = tracksRes.data ?? [];
+      viewerHasReviewed = progress.some(
+        (member) => member.userId === viewerId && member.hasReviewed,
+      );
+
+      // Defense-in-depth: never even query scores or track ratings while an open round is blind for this viewer.
+      canSeeScores = row.album !== null && state === 'open' && viewerHasReviewed;
+      if (canSeeScores && row.album) {
+        const [loadedComparison, trackRatingsRes] = await Promise.all([
+          getAlbumGroupComparison(supabase, row.album.id, groupId, currentMemberIds.length),
+          loadVisibleAlbumTrackRatings(row.album.id),
+        ]);
+        comparison = loadedComparison;
+        groupScore = computeGroupScore(currentMemberIds, comparison.ratings);
+        const trackStats = computeTrackGroupStats(
+          trackRatingsRes.data,
+          progress.map((member) => member.userId),
+        );
+        favoriteTrack = trackStats.favoriteTrack;
+        trackGroupAverages = trackStats.trackGroupAverages;
+      } else {
+        comparison = null;
+        groupScore = null;
+        favoriteTrack = null;
+        trackGroupAverages = {};
+      }
+    }
+
+    return {
+      group: {
+        id: group.id,
+        name: group.name,
+        roundsEnabled: group.rounds_enabled,
+        roundDurationDays: group.round_duration_days,
+        pickerTimeoutHours: group.picker_timeout_hours,
+      },
+      viewerRole,
+      round: {
+        id: row.id,
+        number: row.number,
+        state,
+        album: row.album
+          ? {
+              id: row.album.id,
+              title: row.album.title,
+              artist: row.album.artist,
+              year: resolveAlbumYear(row.album),
+              coverUrl: row.album.cover_url,
+              deezerUrl: row.album.deezer_url,
+            }
+          : null,
+        picker: row.picker
+          ? {
+              id: row.picker.id,
+              username: row.picker.username,
+              displayName: row.picker.display_name,
+              avatarUrl: row.picker.avatar_url,
+              avatarColor: row.picker.avatar_color,
+            }
+          : null,
+        pickerRotationOrder: row.picker_rotation_order,
+        pickerDeadline: row.picker_deadline,
+        opensAt: row.opens_at,
+        closesAt: row.closes_at,
+        allRatedAt: row.all_rated_at,
+        closedEarlyById: row.closed_early_by,
+        closedEarlyBy: row.closed_early_by_profile
+          ? {
+              id: row.closed_early_by_profile.id,
+              displayName: row.closed_early_by_profile.display_name,
+            }
+          : null,
+        createdAt: row.created_at,
+      },
+      progress,
+      viewerHasReviewed,
+      canSeeScores,
+      comparison,
+      groupScore,
+      favoriteTrack,
+      tracks,
+      trackGroupAverages,
+    };
+  },
+);
 
 /**
  * Returns currently open rounds for `albumId` across groups the viewer belongs to.

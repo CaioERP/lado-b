@@ -7,7 +7,9 @@ import { Sheet } from '@/components/ui/sheet';
 import { closeRoundEarlyAction } from '@/lib/actions/round';
 import { useTranslations } from '@/lib/i18n/client';
 
-interface CloseRoundEarlyButtonProps {
+export interface CloseRoundEarlySheetProps {
+  open: boolean;
+  onClose: () => void;
   groupId: string;
   roundId: string;
   roundNumber: number;
@@ -15,28 +17,25 @@ interface CloseRoundEarlyButtonProps {
   confirmationDescription: string;
 }
 
-export function CloseRoundEarlyButton({
+export function CloseRoundEarlySheet({
+  open,
+  onClose,
   groupId,
   roundId,
   roundNumber,
   albumId,
   confirmationDescription,
-}: CloseRoundEarlyButtonProps) {
+}: CloseRoundEarlySheetProps) {
   const router = useRouter();
   const t = useTranslations('rounds');
   const tCommon = useTranslations('common');
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function handleOpen() {
-    setError(null);
-    setOpen(true);
-  }
-
   function handleClose() {
     if (!isPending) {
-      setOpen(false);
+      setError(null);
+      onClose();
     }
   }
 
@@ -49,43 +48,81 @@ export function CloseRoundEarlyButton({
         return;
       }
 
-      setOpen(false);
+      onClose();
       router.refresh();
     });
   }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={handleClose}
+      title={t('closeEarlySheetTitle')}
+      description={confirmationDescription}
+    >
+      {error ? (
+        <p role="alert" className="mb-3 text-caption text-atrito">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" disabled={isPending} onClick={handleClose}>
+          {tCommon('cancel')}
+        </Button>
+        <Button type="button" variant="danger" loading={isPending} onClick={handleConfirm}>
+          {t('closeEarlyConfirmButton')}
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+interface CloseRoundEarlyButtonProps {
+  groupId: string;
+  roundId: string;
+  roundNumber: number;
+  albumId: string;
+  confirmationDescription: string;
+  label?: string;
+  testId?: string;
+  className?: string;
+}
+
+export function CloseRoundEarlyButton({
+  groupId,
+  roundId,
+  roundNumber,
+  albumId,
+  confirmationDescription,
+  label,
+  testId = 'close-round-early-button',
+  className = '',
+}: CloseRoundEarlyButtonProps) {
+  const t = useTranslations('rounds');
+  const [open, setOpen] = useState(false);
 
   return (
     <>
       <Button
         type="button"
         variant="secondary"
-        data-testid="close-round-early-button"
-        onClick={handleOpen}
+        data-testid={testId}
+        onClick={() => setOpen(true)}
+        className={className}
       >
-        {t('closeEarlyButton')}
+        {label ?? t('closeEarlyButton')}
       </Button>
 
-      <Sheet
+      <CloseRoundEarlySheet
         open={open}
-        onClose={handleClose}
-        title={t('closeEarlySheetTitle')}
-        description={confirmationDescription}
-      >
-        {error ? (
-          <p role="alert" className="mb-3 text-caption text-atrito">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="ghost" disabled={isPending} onClick={handleClose}>
-            {tCommon('cancel')}
-          </Button>
-          <Button type="button" variant="danger" loading={isPending} onClick={handleConfirm}>
-            {t('closeEarlyConfirmButton')}
-          </Button>
-        </div>
-      </Sheet>
+        onClose={() => setOpen(false)}
+        groupId={groupId}
+        roundId={roundId}
+        roundNumber={roundNumber}
+        albumId={albumId}
+        confirmationDescription={confirmationDescription}
+      />
     </>
   );
 }

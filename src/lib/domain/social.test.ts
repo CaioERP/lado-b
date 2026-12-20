@@ -10,6 +10,7 @@ import {
   isValidNotificationKind,
   isValidReactionKind,
   NOTIFICATION_KINDS,
+  pickPolemicaOutlier,
   REACTION_KINDS,
   REACTIONS,
   renderNotification,
@@ -65,6 +66,32 @@ describe('comment validation and formatting', () => {
 
     expect(formatPolemicaSpread(3.0, 9.5)).toBe('as notas vão de 3.0 a 9.5');
     expect(formatPolemicaSpread(3.5, 10)).toBe('as notas vão de 3.5 a 10');
+  });
+
+  it('picks the biggest outlier rater for the polêmica badge', () => {
+    const minRater = { userId: 'u1', username: 'leo', displayName: 'Léo' };
+    const maxRater = { userId: 'u2', username: 'bia', displayName: 'Bia' };
+
+    // Min is further below mean (8.6 - 5.0 = 3.6 vs 9.5 - 8.6 = 0.9) -> minRater
+    expect(
+      pickPolemicaOutlier({ meanScore: 8.6, minScore: 5.0, maxScore: 9.5, minRater, maxRater }),
+    ).toEqual(minRater);
+
+    // Max is further above mean (9.5 - 6.33 = 3.17 vs 6.33 - 3.5 = 2.83) -> maxRater
+    expect(
+      pickPolemicaOutlier({
+        meanScore: 6.333,
+        minScore: 3.5,
+        maxScore: 9.5,
+        minRater,
+        maxRater,
+      }),
+    ).toEqual(maxRater);
+
+    // Exact tie prefers minRater
+    expect(
+      pickPolemicaOutlier({ meanScore: 6.5, minScore: 4.0, maxScore: 9.0, minRater, maxRater }),
+    ).toEqual(minRater);
   });
 });
 

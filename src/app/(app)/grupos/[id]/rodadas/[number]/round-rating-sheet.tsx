@@ -19,6 +19,7 @@ interface RoundRatingSheetProps {
   /** Album tracks + the viewer's OWN track ratings only (blind round: nobody else's). */
   tracks?: TrackRow[];
   trackRatings?: Record<string, TrackRatingSummary>;
+  triggerClassName?: string;
 }
 
 export function RoundRatingSheet({
@@ -30,6 +31,7 @@ export function RoundRatingSheet({
   initialOpen = false,
   tracks = [],
   trackRatings = {},
+  triggerClassName = '',
 }: RoundRatingSheetProps) {
   const router = useRouter();
   const t = useTranslations('rounds');
@@ -65,7 +67,13 @@ export function RoundRatingSheet({
 
   return (
     <>
-      <Button ref={triggerRef} type="button" variant="primary" onClick={() => setOpen(true)}>
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant="primary"
+        onClick={() => setOpen(true)}
+        className={triggerClassName}
+      >
         {t('rateButton')}
       </Button>
 
