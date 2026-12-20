@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { DotPlot } from '@/components/match/dot-plot';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
-import { isUuid } from '@/lib/data/albums';
+import { getRoundSheetTracks, isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getRoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
@@ -16,26 +15,28 @@ import {
   canCloseRoundEarly,
   findNextPickerInRotation,
   formatAllRatedCountdownLabel,
-  formatBlindMemberStatus,
   formatClosedEarlyByLabel,
   formatCloseRoundEarlyConfirmation,
+  formatMissingMembersLabel,
   formatPickerTurnHeadline,
-  formatRoundClosesLabel,
   formatRoundPickerLabel,
   formatRoundProgressLabel,
+  formatRoundStatusChip,
   isRoundControversial,
-  POLEMICA_STDDEV_THRESHOLD,
 } from '@/lib/domain/round';
 import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
+import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
-import { getRoundSheetTracks } from '@/lib/data/albums';
 import { CloseRoundEarlyButton } from './close-round-early-button';
+import { RoundHeaderMenu } from './round-header-menu';
+import { RoundListenActions } from './round-listen-button';
 import { RoundRatingSheet } from './round-rating-sheet';
 import { RoundReveal } from './round-reveal';
+import { RoundTracksPreview } from './round-tracks-preview';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,7 +110,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   }
 
   const t = getTranslator(locale, 'rounds');
-  const tSocial = getTranslator(locale, 'social');
+  const tHome = getTranslator(locale, 'home');
 
   const {
     group,
@@ -121,7 +122,9 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     comparison,
     groupScore,
     favoriteTrack,
+    tracks,
   } = data;
+
   const shouldOpenRatingSheet =
     firstParam(query.avaliar) === '1' &&
     round.state === 'open' &&
@@ -174,26 +177,16 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     groupScore && !groupScore.isComplete
       ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount, locale)
       : null;
+  const blindMissingLabel = !canSeeScores
+    ? formatMissingMembersLabel(pendingMembers, session.user.id, locale)
+    : null;
 
-  const stateLabel =
-    round.state === 'awaiting_pick'
-      ? t('stateAwaitingPick')
-      : round.state === 'open' && round.closesAt
-        ? formatRoundClosesLabel(round.closesAt, undefined, locale)
-        : t('stateClosed');
-
-  const stdDevText =
-    comparison &&
-    comparison.ratingCount >= 2 &&
-    comparison.stdDev !== null &&
-    Number.isFinite(comparison.stdDev) &&
-    comparison.stdDev >= 0
-      ? comparison.stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
-        ? tSocial('stdDevDivided')
-        : comparison.stdDev < 1.0
-          ? tSocial('stdDevSimilar')
-          : tSocial('stdDevMixed')
-      : null;
+  const statusChipLabel = formatRoundStatusChip({
+    state: round.state,
+    closesAt: round.closesAt,
+    locale,
+  });
+  const isOpenStatusChip = round.state === 'open';
 
   // Defense-in-depth: only load social threads and polêmica when the viewer can see scores.
   const [socialByReviewId, roundPolemica] =
@@ -224,49 +217,168 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
       ? await getRoundSheetTracks(session.supabase, round.album.id, session.user.id)
       : null;
 
+  const streamingLinks = round.album
+    ? buildStreamingLinks({
+        title: round.album.title,
+        artist: round.album.artist,
+        deezerUrl: round.album.deezerUrl,
+      })
+    : null;
+
   const clientNamespaces = canSeeScores
     ? (['rounds', 'reveal', 'social', 'review'] as const)
     : (['rounds', 'review', 'album'] as const);
 
   return (
     <TranslationsProvider namespaces={clientNamespaces}>
-      <div className="space-y-8">
-        <div className="space-y-3">
-          <Link
-            href={`/grupos/${group.id}`}
-            className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
-          >
-            {t('backToGroup', { name: group.name })}
-          </Link>
+      <div className="space-y-6">
+        {/* Header (all states) */}
+        <header className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href={`/grupos/${group.id}`}
+              className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-caption font-medium text-encarte transition-colors hover:text-papel"
+            >
+              <span aria-hidden="true">←</span>
+              <span className="truncate">
+                {t('headerBackLink', { groupName: group.name, number: round.number })}
+              </span>
+            </Link>
 
-          <header className="space-y-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <RoundHeaderMenu
+              groupId={group.id}
+              roundId={round.id}
+              roundNumber={round.number}
+              albumId={round.album?.id ?? null}
+              canCloseEarly={canCloseEarly}
+              closeConfirmationText={closeConfirmationText}
+              howItWorksTitle={tHome('roundHowItWorksSummary')}
+              howItWorksBody={tHome('roundHowItWorksBody')}
+            />
+          </div>
+
+          {round.state === 'awaiting_pick' || !round.album ? (
+            <div className="space-y-2">
               <h1 className="display-condensed text-headline text-papel">
                 {t('heading', { number: round.number })}
               </h1>
-              <span className="text-caption tabular-nums text-encarte">{stateLabel}</span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <span
+                  data-testid="round-status-chip"
+                  className="inline-flex items-center rounded-pill border border-linha bg-capa px-2.5 py-0.5 text-[0.75rem] font-medium text-encarte"
+                >
+                  {statusChipLabel}
+                </span>
+                {round.picker ? (
+                  <span data-testid="round-picker-label" className="text-caption text-encarte">
+                    {formatRoundPickerLabel(
+                      round.picker.displayName,
+                      isViewerPicker,
+                      round.state,
+                      locale,
+                    )}
+                  </span>
+                ) : null}
+              </div>
             </div>
+          ) : (
+            <div
+              aria-label={t('roundAlbumAria')}
+              data-testid="round-album-hero"
+              data-compact={canSeeScores ? 'true' : 'false'}
+              className={canSeeScores ? 'flex items-center gap-3.5' : 'flex items-start gap-4'}
+            >
+              <Link href={`/album/${round.album.id}`} className="shrink-0">
+                <Cover
+                  src={round.album.coverUrl}
+                  alt={t('coverAlt', { title: round.album.title })}
+                  size={canSeeScores ? 'sm' : 'lg'}
+                  seed={`${round.album.artist}-${round.album.title}`}
+                  className={canSeeScores ? 'h-12 w-12' : 'h-24 w-24 sm:h-28 sm:w-28'}
+                />
+              </Link>
 
-            <p className="text-body text-encarte">{group.name}</p>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h1
+                  className={[
+                    'display-condensed text-papel',
+                    canSeeScores ? 'text-sub sm:text-title' : 'text-title sm:text-headline',
+                  ].join(' ')}
+                >
+                  <Link href={`/album/${round.album.id}`} className="hover:text-agulha">
+                    {round.album.title}
+                  </Link>
+                </h1>
 
-            {round.picker ? (
-              <p data-testid="round-picker-label" className="text-caption text-encarte">
-                {formatRoundPickerLabel(
-                  round.picker.displayName,
-                  isViewerPicker,
-                  round.state,
-                  locale,
-                )}
-              </p>
+                <p
+                  className={
+                    canSeeScores ? 'truncate text-caption text-papel/90' : 'text-body text-papel/90'
+                  }
+                >
+                  {round.album.artist}
+                </p>
+
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5">
+                  <span
+                    data-testid="round-status-chip"
+                    className={[
+                      'inline-flex items-center rounded-pill border px-2.5 py-0.5 text-[0.75rem] tabular-nums leading-snug',
+                      isOpenStatusChip
+                        ? 'border-agulha/45 bg-capa font-semibold text-agulha'
+                        : 'border-linha bg-capa font-medium text-encarte',
+                    ].join(' ')}
+                  >
+                    {statusChipLabel}
+                  </span>
+
+                  {round.picker ? (
+                    <span data-testid="round-picker-label" className="text-caption text-encarte">
+                      {formatRoundPickerLabel(
+                        round.picker.displayName,
+                        isViewerPicker,
+                        round.state,
+                        locale,
+                      )}
+                    </span>
+                  ) : null}
+
+                  {closedEarlyLabel ? (
+                    <span
+                      data-testid="round-closed-early-label"
+                      className="text-caption text-encarte/85"
+                    >
+                      {closedEarlyLabel}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
+        </header>
+
+        {/* Compact single-line all-rated notice below header (open round when everyone rated) */}
+        {round.state === 'open' && allRatedNotice && round.album ? (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-y border-linha py-2.5">
+            <p
+              data-testid="round-all-rated-notice"
+              className="min-w-0 flex-1 text-caption text-papel"
+            >
+              {allRatedNotice}
+            </p>
+            {canCloseEarly && closeConfirmationText ? (
+              <CloseRoundEarlyButton
+                groupId={group.id}
+                roundId={round.id}
+                roundNumber={round.number}
+                albumId={round.album.id}
+                confirmationDescription={closeConfirmationText}
+                label={t('revealNowButton')}
+                testId="reveal-now-button"
+                className="shrink-0 px-3.5 py-2 text-caption"
+              />
             ) : null}
-
-            {closedEarlyLabel ? (
-              <p data-testid="round-closed-early-label" className="text-caption text-encarte">
-                {closedEarlyLabel}
-              </p>
-            ) : null}
-          </header>
-        </div>
+          </div>
+        ) : null}
 
         {/* State 1: Awaiting pick */}
         {round.state === 'awaiting_pick' || !round.album ? (
@@ -294,384 +406,179 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
               </div>
             ) : null}
           </Surface>
-        ) : (
-          <>
-            {/* Album header */}
-            <section
-              aria-label={t('roundAlbumAria')}
-              className="flex flex-col gap-4 sm:flex-row sm:items-start"
-            >
-              <Link href={`/album/${round.album.id}`} className="shrink-0">
-                <Cover
-                  src={round.album.coverUrl}
-                  alt={t('coverAlt', { title: round.album.title })}
-                  size="lg"
-                  seed={`${round.album.artist}-${round.album.title}`}
-                  className="h-32 w-32 sm:h-36 sm:w-36"
-                />
-              </Link>
-
-              <div className="min-w-0 flex-1 space-y-1">
-                <h2 className="display-condensed text-title text-papel">
-                  <Link href={`/album/${round.album.id}`} className="hover:text-agulha">
-                    {round.album.title}
-                  </Link>
-                </h2>
-                <p className="text-body text-papel/90">{round.album.artist}</p>
-                {round.album.year ? (
-                  <p className="text-caption tabular-nums text-encarte">{round.album.year}</p>
+        ) : !canSeeScores ? (
+          /* State 2: Open and viewer has NOT rated -> BLIND (zero hidden scores in HTML) */
+          <div className="space-y-5">
+            <Surface as="section" aria-label={t('blindSectionAria')} className="space-y-4">
+              <div className="space-y-0.5">
+                <p className="text-sub font-semibold tabular-nums text-papel">
+                  {formatRoundProgressLabel(ratedMembers.length, progress.length, locale)}
+                </p>
+                {blindMissingLabel ? (
+                  <p className="text-caption text-encarte">{blindMissingLabel}</p>
                 ) : null}
-
-                <div className="pt-2">
-                  <Link
-                    href={`/album/${round.album.id}`}
-                    className="inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80"
-                  >
-                    {t('openAlbumPage')}
-                  </Link>
-                </div>
               </div>
-            </section>
 
-            {/* State 2: Open and viewer has NOT rated -> BLIND (zero hidden scores in HTML) */}
-            {!canSeeScores ? (
-              <div className="space-y-6">
-                <Surface as="section" aria-label={t('blindSectionAria')} className="space-y-4">
-                  <div className="space-y-1">
-                    <p className="text-sub font-semibold tabular-nums text-papel">
-                      {formatRoundProgressLabel(ratedMembers.length, progress.length, locale)}
-                    </p>
-                    <p className="max-w-[58ch] text-body text-encarte">{t('blindNotice')}</p>
-                    {allRatedNotice ? (
-                      <p
-                        data-testid="round-all-rated-notice"
-                        className="max-w-[58ch] pt-1 text-caption font-medium text-papel"
-                      >
-                        {allRatedNotice}
-                      </p>
-                    ) : null}
-                  </div>
+              <ul
+                aria-label={t('participationAria')}
+                data-testid="blind-round-progress"
+                className="flex flex-wrap items-start gap-3.5"
+              >
+                {progress.map((member) => {
+                  const isViewer = member.userId === session.user.id;
+                  const faceName = isViewer ? t('youWord') : member.displayName;
+                  const accessibleStatus = member.hasReviewed
+                    ? t('blindMemberRatedAccessible', { name: faceName })
+                    : t('blindMemberPendingAccessible', { name: faceName });
 
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <RoundRatingSheet
-                      groupId={group.id}
-                      groupName={group.name}
-                      roundNumber={round.number}
-                      albumId={round.album.id}
-                      albumTitle={round.album.title}
-                      initialOpen={shouldOpenRatingSheet}
-                      tracks={sheetTracks?.tracks}
-                      trackRatings={sheetTracks?.trackRatings}
-                    />
-                    {canCloseEarly && closeConfirmationText ? (
-                      <CloseRoundEarlyButton
-                        groupId={group.id}
-                        roundId={round.id}
-                        roundNumber={round.number}
-                        albumId={round.album.id}
-                        confirmationDescription={closeConfirmationText}
-                      />
-                    ) : null}
-                  </div>
-                </Surface>
-
-                <section aria-labelledby="blind-progress-heading" className="space-y-3">
-                  <h2
-                    id="blind-progress-heading"
-                    className="text-caption font-semibold text-encarte"
-                  >
-                    {t('whoRatedHeading')}
-                  </h2>
-
-                  <ul
-                    aria-label={t('participationAria')}
-                    data-testid="blind-round-progress"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {progress.map((member) => {
-                      const isViewer = member.userId === session.user.id;
-                      return (
-                        <li
-                          key={member.userId}
-                          data-blind-member={member.hasReviewed ? 'rated' : 'pending'}
-                          className="inline-flex items-center gap-2 rounded-pill border border-linha bg-capa/70 py-1.5 pl-1.5 pr-3"
-                        >
-                          <Avatar
-                            name={member.displayName}
-                            src={member.avatarUrl}
-                            color={member.avatarColor}
-                            size="sm"
-                            decorative
-                          />
-                          <span aria-hidden="true" className="text-caption font-medium text-papel">
-                            {member.displayName}
-                            {isViewer ? (
-                              <span className="ml-1 font-normal text-agulha">{t('youParen')}</span>
-                            ) : null}
-                          </span>
+                  return (
+                    <li
+                      key={member.userId}
+                      data-blind-member={member.hasReviewed ? 'rated' : 'pending'}
+                      title={accessibleStatus}
+                      className="flex w-12 flex-col items-center gap-1.5 text-center"
+                    >
+                      <span className="relative inline-flex">
+                        <Avatar
+                          name={member.displayName}
+                          src={member.avatarUrl}
+                          color={member.avatarColor}
+                          size="md"
+                          decorative
+                          className={member.hasReviewed ? undefined : 'opacity-40'}
+                        />
+                        {member.hasReviewed ? (
                           <span
                             aria-hidden="true"
-                            className={
-                              member.hasReviewed
-                                ? 'h-2.5 w-2.5 shrink-0 rounded-pill bg-contraponto'
-                                : 'h-2.5 w-2.5 shrink-0 rounded-pill border-[1.5px] border-borda-controle bg-transparent'
-                            }
+                            className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-pill bg-agulha ring-2 ring-capa"
                           />
-                          <span className="sr-only">
-                            {formatBlindMemberStatus(
-                              member.displayName,
-                              member.hasReviewed,
-                              locale,
-                            )}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-
-                  <p
-                    aria-hidden="true"
-                    className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-encarte"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-pill bg-contraponto" />
-                      {t('legendRated')}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-pill border-[1.5px] border-borda-controle bg-transparent" />
-                      {t('legendPending')}
-                    </span>
-                  </p>
-                </section>
-              </div>
-            ) : (
-              /* State 3: Revealed (open + viewer rated, OR closed) */
-              <div className="space-y-8">
-                {round.state === 'open' &&
-                (allRatedNotice || (canCloseEarly && closeConfirmationText)) ? (
-                  <Surface as="section" aria-label={t('closeSectionAria')} className="space-y-3">
-                    {allRatedNotice ? (
-                      <p
-                        data-testid="round-all-rated-notice"
-                        className="max-w-[58ch] text-body text-papel"
-                      >
-                        {allRatedNotice}
-                      </p>
-                    ) : (
-                      <p className="max-w-[58ch] text-caption text-encarte">
-                        {pendingMembers.length === 0
-                          ? t('closeEarlyHintAllRated')
-                          : t('closeEarlyHintOpen')}
-                      </p>
-                    )}
-
-                    {canCloseEarly && closeConfirmationText ? (
-                      <div>
-                        <CloseRoundEarlyButton
-                          groupId={group.id}
-                          roundId={round.id}
-                          roundNumber={round.number}
-                          albumId={round.album.id}
-                          confirmationDescription={closeConfirmationText}
-                        />
-                      </div>
-                    ) : null}
-                  </Surface>
-                ) : null}
-
-                {comparison && comparison.ratings.length > 0 ? (
-                  <RoundReveal
-                    roundId={round.id}
-                    roundNumber={round.number}
-                    groupId={group.id}
-                    albumId={round.album.id}
-                    viewerId={session.user.id}
-                    canModerate={canModerate}
-                    mean={comparison.mean}
-                    ratingCount={comparison.ratingCount}
-                    groupScoreSummary={groupScoreSummary}
-                    roundPolemica={visibleRoundPolemica}
-                    entries={comparison.ratings.map((item) => ({
-                      reviewId: item.reviewId,
-                      userId: item.userId,
-                      username: item.username,
-                      displayName: item.displayName,
-                      avatarUrl: item.avatarUrl,
-                      avatarColor: item.avatarColor,
-                      score: item.score,
-                      body: item.body,
-                      favoriteTrackTitle: item.favoriteTrackTitle,
-                      tags: item.tags,
-                      createdAt: item.createdAt,
-                      social: socialByReviewId[item.reviewId] ?? {
-                        reactions: REACTION_KINDS.map((kind) => ({
-                          kind,
-                          count: 0,
-                          reactedByViewer: false,
-                        })),
-                        comments: [],
-                      },
-                    }))}
-                    afterReveal={
-                      <>
-                        {/* Round summary stats + M4 DotPlot */}
-                        <section
-                          aria-labelledby="round-stats-heading"
-                          className="space-y-5 border-t border-linha pt-6"
-                        >
-                          <h2
-                            id="round-stats-heading"
-                            className="text-sub font-semibold text-papel"
-                          >
-                            {t('summaryHeading')}
-                          </h2>
-
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                              <p className="text-caption tabular-nums text-encarte">
-                                {t('ratedOfTotal', {
-                                  rated: comparison.ratingCount,
-                                  total: groupScore?.memberCount ?? progress.length,
-                                })}
-                              </p>
-
-                              {stdDevText ? (
-                                <p className="text-caption tabular-nums text-papel/90">
-                                  {stdDevText}
-                                </p>
-                              ) : (
-                                <p className="text-caption text-encarte">
-                                  {t('onlyOneScoreSoFar')}
-                                </p>
-                              )}
-                            </div>
-
-                            {missingGroupScoreHint ? (
-                              <p className="text-caption text-encarte">{missingGroupScoreHint}</p>
-                            ) : null}
-                          </div>
-
-                          <DotPlot
-                            points={comparison.ratings.map((item) => ({
-                              id: item.reviewId,
-                              userId: item.userId,
-                              username: item.username,
-                              displayName: item.displayName,
-                              avatarUrl: item.avatarUrl,
-                              avatarColor: item.avatarColor,
-                              score: item.score,
-                              isViewer: item.userId === session.user.id,
-                            }))}
-                            mean={groupScoreSummary ? groupScoreSummary.exactMean : null}
-                            stdDev={comparison.stdDev}
-                            groupName={group.name}
-                          />
-
-                          {favoriteTrack ? (
-                            <div
-                              data-testid="round-favorite-track"
-                              className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
-                            >
-                              <div className="min-w-0 space-y-0.5">
-                                <p className="text-caption font-semibold text-encarte">
-                                  {t('groupFavoriteTrackHeading')}
-                                </p>
-                                <p className="break-words text-body font-semibold text-papel">
-                                  {formatTrackDisplayTitle(favoriteTrack.title)}
-                                </p>
-                                <p className="text-caption tabular-nums text-encarte">
-                                  {t('trackRatingsCount', { count: favoriteTrack.ratingCount })}
-                                </p>
-                              </div>
-
-                              <Score
-                                value={Math.round(favoriteTrack.averageScore * 10) / 10}
-                                size="md"
-                                tone="contraponto"
-                                className="shrink-0"
-                              />
-                            </div>
-                          ) : null}
-                        </section>
-
-                        {/* Pending members (if any) */}
-                        {pendingMembers.length > 0 ? (
-                          <section
-                            aria-label={
-                              round.state === 'open' ? t('pendingOpenAria') : t('pendingClosedAria')
-                            }
-                            className="space-y-2.5 border-t border-linha pt-5"
-                          >
-                            <h2 className="text-caption font-semibold text-encarte">
-                              {round.state === 'open'
-                                ? t('pendingOpenHeading')
-                                : t('pendingClosedHeading')}
-                            </h2>
-                            <ul className="flex flex-wrap gap-2">
-                              {pendingMembers.map((member) => (
-                                <li
-                                  key={member.userId}
-                                  className="inline-flex items-center gap-2 rounded-pill border border-linha bg-vinil px-3 py-1.5"
-                                >
-                                  <Avatar
-                                    name={member.displayName}
-                                    src={member.avatarUrl}
-                                    color={member.avatarColor}
-                                    size="sm"
-                                    decorative
-                                  />
-                                  <span className="text-caption text-encarte">
-                                    {member.displayName}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </section>
                         ) : null}
-                      </>
-                    }
-                  />
-                ) : (
-                  <section className="space-y-4 border-t border-linha pt-6">
-                    <p className="max-w-[56ch] text-body text-encarte">{t('noReviewsEmpty')}</p>
-                    {favoriteTrack ? (
-                      <div
-                        data-testid="round-favorite-track"
-                        className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={[
+                          'max-w-full truncate text-[0.75rem] leading-tight',
+                          member.hasReviewed ? 'font-medium text-papel' : 'text-encarte',
+                        ].join(' ')}
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="text-caption font-semibold text-encarte">
-                            {t('groupFavoriteTrackHeading')}
-                          </p>
-                          <p className="break-words text-body font-semibold text-papel">
-                            {formatTrackDisplayTitle(favoriteTrack.title)}
-                          </p>
-                          <p className="text-caption tabular-nums text-encarte">
-                            {t('trackRatingsCount', { count: favoriteTrack.ratingCount })}
-                          </p>
-                        </div>
+                        {faceName}
+                      </span>
+                      <span className="sr-only">{accessibleStatus}</span>
+                    </li>
+                  );
+                })}
+              </ul>
 
-                        <Score
-                          value={Math.round(favoriteTrack.averageScore * 10) / 10}
-                          size="md"
-                          tone="contraponto"
-                          className="shrink-0"
-                        />
-                      </div>
-                    ) : null}
-                    {!viewerHasReviewed ? (
-                      <Link
-                        href={`/album/${round.album.id}`}
-                        className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
-                      >
-                        {t('rateAlbumCta')}
-                      </Link>
-                    ) : null}
-                  </section>
-                )}
+              <div className="space-y-2 pt-1">
+                <RoundRatingSheet
+                  groupId={group.id}
+                  groupName={group.name}
+                  roundNumber={round.number}
+                  albumId={round.album.id}
+                  albumTitle={round.album.title}
+                  initialOpen={shouldOpenRatingSheet}
+                  tracks={sheetTracks?.tracks}
+                  trackRatings={sheetTracks?.trackRatings}
+                  triggerClassName="w-full"
+                />
+                <p className="text-caption text-encarte">{t('blindNotice')}</p>
               </div>
+            </Surface>
+
+            {streamingLinks ? (
+              <RoundListenActions
+                albumHref={`/album/${round.album.id}`}
+                streaming={streamingLinks}
+              />
+            ) : null}
+
+            <RoundTracksPreview tracks={tracks} />
+          </div>
+        ) : (
+          /* State 3: Revealed (open + viewer rated, OR closed) — static result immediately */
+          <div className="space-y-6">
+            {comparison && comparison.ratings.length > 0 ? (
+              <RoundReveal
+                roundNumber={round.number}
+                roundState={round.state}
+                groupId={group.id}
+                groupName={group.name}
+                albumId={round.album.id}
+                viewerId={session.user.id}
+                canModerate={canModerate}
+                mean={comparison.mean}
+                stdDev={comparison.stdDev}
+                ratingCount={comparison.ratingCount}
+                totalMembers={groupScore?.memberCount ?? progress.length}
+                groupScoreSummary={groupScoreSummary}
+                missingGroupScoreHint={missingGroupScoreHint}
+                roundPolemica={visibleRoundPolemica}
+                favoriteTrack={favoriteTrack}
+                pendingMembers={pendingMembers.map((member) => ({
+                  userId: member.userId,
+                  displayName: member.displayName,
+                }))}
+                entries={comparison.ratings.map((item) => ({
+                  reviewId: item.reviewId,
+                  userId: item.userId,
+                  username: item.username,
+                  displayName: item.displayName,
+                  avatarUrl: item.avatarUrl,
+                  avatarColor: item.avatarColor,
+                  score: item.score,
+                  body: item.body,
+                  favoriteTrackTitle: item.favoriteTrackTitle,
+                  tags: item.tags,
+                  createdAt: item.createdAt,
+                  social: socialByReviewId[item.reviewId] ?? {
+                    reactions: REACTION_KINDS.map((kind) => ({
+                      kind,
+                      count: 0,
+                      reactedByViewer: false,
+                    })),
+                    comments: [],
+                  },
+                }))}
+              />
+            ) : (
+              <section className="space-y-4 border-t border-linha pt-6">
+                <p className="max-w-[56ch] text-body text-encarte">{t('noReviewsEmpty')}</p>
+                {favoriteTrack ? (
+                  <div
+                    data-testid="round-favorite-track"
+                    className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-caption font-semibold text-encarte">
+                        {t('groupFavoriteTrackHeading')}
+                      </p>
+                      <p className="break-words text-body font-semibold text-papel">
+                        {formatTrackDisplayTitle(favoriteTrack.title)}
+                      </p>
+                      <p className="text-caption tabular-nums text-encarte">
+                        {t('trackRatingsCount', { count: favoriteTrack.ratingCount })}
+                      </p>
+                    </div>
+
+                    <Score
+                      value={Math.round(favoriteTrack.averageScore * 10) / 10}
+                      size="md"
+                      tone="contraponto"
+                      className="shrink-0"
+                    />
+                  </div>
+                ) : null}
+                {!viewerHasReviewed ? (
+                  <Link
+                    href={`/album/${round.album.id}`}
+                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+                  >
+                    {t('rateAlbumCta')}
+                  </Link>
+                ) : null}
+              </section>
             )}
-          </>
+          </div>
         )}
       </div>
     </TranslationsProvider>
