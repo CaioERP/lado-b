@@ -33,14 +33,20 @@ async function removeOwnRoundReview(page: Page, groupHref: string): Promise<stri
   await page.goto(albumHref!);
   const albumUrl = page.url();
 
-  const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-  const publishBtn = page.getByRole('button', { name: 'Publicar nota' });
-  await expect(deleteBtn.or(publishBtn)).toBeVisible();
+  const headerScore = page.getByTestId('album-header-score');
+  const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+  const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
+  await expect(editBtn.or(rateBtn)).toBeVisible();
 
-  if (await deleteBtn.isVisible()) {
-    await deleteBtn.click();
-    await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-    await expect(publishBtn).toBeVisible();
+  if (await editBtn.isVisible()) {
+    await editBtn.click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+    await dialog
+      .getByTestId('rating-delete-confirm')
+      .getByRole('button', { name: 'Apagar avaliação', exact: true })
+      .click();
+    await expect(rateBtn).toBeVisible();
   }
 
   return albumUrl;
@@ -197,16 +203,27 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       const albumUrl = await removeOwnRoundReview(page, groupHref);
 
       await page.goto(albumUrl);
-      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-      const banner = reviewRegion.getByTestId('composer-open-round-banner');
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText(
-        'Conta para a Rodada 5 em Domingo de Disco. Ao publicar, as notas dos amigos viram.',
+      const pageBanner = page.getByTestId('album-open-round-banner');
+      await expect(pageBanner).toBeVisible();
+      await expect(pageBanner).toContainText(
+        'Conta para a Rodada 5 · Domingo de Disco. As notas dos amigos viram quando você publicar.',
       );
 
-      // Banner sits above the score picker inside the composer
-      const bannerBox = await banner.boundingBox();
-      const scoreGroupBox = await reviewRegion
+      // Open rating drawer -> same banner sits above the score picker inside the sheet
+      await page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Avaliar', exact: true })
+        .click();
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+      const sheetBanner = ratingDialog.getByTestId('composer-open-round-banner');
+      await expect(sheetBanner).toBeVisible();
+      await expect(sheetBanner).toContainText(
+        'Conta para a Rodada 5 · Domingo de Disco. As notas dos amigos viram quando você publicar.',
+      );
+
+      const bannerBox = await sheetBanner.boundingBox();
+      const scoreGroupBox = await ratingDialog
         .getByRole('radiogroup', { name: 'Nota de 0 a 10' })
         .boundingBox();
       expect(bannerBox).not.toBeNull();
@@ -214,11 +231,11 @@ test.describe.serial('M5 rounds, blind rule, and vinyl reveal ("virar o disco")'
       expect(bannerBox!.y).toBeLessThan(scoreGroupBox!.y);
 
       // Publish redirects directly to Round 5 reveal
-      await reviewRegion
+      await ratingDialog
         .getByRole('radiogroup', { name: 'Nota de 0 a 10' })
         .getByRole('radio', { name: 'Nota 9', exact: true })
         .click();
-      await reviewRegion.getByRole('button', { name: 'Publicar nota' }).click();
+      await ratingDialog.getByRole('button', { name: 'Publicar nota' }).click();
       publishedReview = true;
 
       await expect(page).toHaveURL(new RegExp(`${groupHref}/rodadas/5$`));
