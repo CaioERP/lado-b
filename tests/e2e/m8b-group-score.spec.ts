@@ -218,12 +218,13 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       const kindOfBlueUrl = page.url();
 
-      await page.getByRole('button', { name: 'Adicionar a um grupo' }).click();
+      await page.getByTestId('album-more-actions').click();
+      await page.getByRole('button', { name: 'Indicar ao grupo' }).click();
       const dialog = page.locator('dialog[open]');
       const tempGroupRow = dialog.getByRole('listitem').filter({ hasText: groupName });
       await expect(tempGroupRow).toBeVisible();
       await tempGroupRow.getByRole('radio').check();
-      await dialog.getByRole('button', { name: 'Adicionar ao grupo' }).click();
+      await dialog.getByRole('button', { name: 'Indicar ao grupo' }).click();
       await expect(tempGroupRow.getByText('Já está no grupo')).toBeVisible();
 
       // 1-member group: NO Nota do grupo badge yet

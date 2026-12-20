@@ -28,9 +28,17 @@ test.describe('Share cards carry a link to the app', () => {
     expect(albumHref).toMatch(/^\/album\/[0-9a-f-]+$/);
     await page.goto(albumHref!);
 
+    // Open the rating edit drawer where "Compartilhar" lives after the album rework.
+    await page
+      .getByTestId('album-header-score')
+      .getByRole('button', { name: 'Editar', exact: true })
+      .click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+
     // Headless Chromium cannot share files, so the button downloads the card instead.
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Compartilhar', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Compartilhar', exact: true }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.png$/);
 

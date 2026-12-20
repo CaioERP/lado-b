@@ -51,7 +51,8 @@ test.describe
 
       await page.goto(`${domingoHref}/rodadas/2`);
       await scrollRevealIntoView(page, { skip: true });
-      await expect(page.getByRole('heading', { name: 'Rodada 2' })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Domingo de Disco · Rodada 2/i })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: /Blonde/i })).toBeVisible();
 
       const reviewsList = page.getByRole('list', { name: 'Avaliações da Rodada 2' });
       const rafaReviewItem = reviewsList.locator('> li').filter({ hasText: '@rafa' });

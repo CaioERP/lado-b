@@ -408,13 +408,14 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       await expect(createGroupBtn).toBeFocused();
       await page.keyboard.press('Enter');
 
+      const failures: RouteViolationSummary[] = [];
+
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toBeVisible();
       const sheetFailure = await runAxe(page, '/grupos (CreateGroupSheet open)', 'desktop');
-      expect(
-        sheetFailure ? [sheetFailure] : [],
-        formatFailures(sheetFailure ? [sheetFailure] : []),
-      ).toEqual([]);
+      if (sheetFailure) {
+        failures.push(sheetFailure);
+      }
 
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
@@ -433,41 +434,55 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
         `${groupHref}/rodadas/1 (comments open)`,
         'desktop',
       );
-      expect(
-        commentsFailure ? [commentsFailure] : [],
-        formatFailures(commentsFailure ? [commentsFailure] : []),
-      ).toEqual([]);
-
-      // 5. Album page: ReviewComposer in edit mode (radiogroup keyboard control + axe) and per-track chips focus
-      await page.goto(albumHref);
-      const editBtn = page.getByRole('button', { name: 'Editar avaliação' });
-      const scoreGroup = page.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
-      await expect(editBtn.or(scoreGroup)).toBeVisible();
-      if (await editBtn.isVisible()) {
-        await editBtn.click();
+      if (commentsFailure) {
+        failures.push(commentsFailure);
       }
+
+      // 5. Album page: RatingSheet drawer in edit mode (radiogroup keyboard control + axe) and per-track chips focus
+      await page.goto(albumHref);
+      const headerScore = page.getByTestId('album-header-score');
+      const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+      const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
+      await expect(editBtn.or(rateBtn)).toBeVisible();
+      await (await editBtn.isVisible() ? editBtn : rateBtn).click();
+
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+      const scoreGroup = ratingDialog.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
       await expect(scoreGroup).toBeVisible();
       const checkedRadio = scoreGroup.locator('[role="radio"][aria-checked="true"]');
       const initialLabel = await checkedRadio.getAttribute('aria-label');
       await checkedRadio.focus();
       await expect(checkedRadio).toBeFocused();
-      await page.keyboard.press(initialLabel === 'Nota 10' ? 'ArrowLeft' : 'ArrowRight');
+      const stepKey = initialLabel === 'Nota 10' ? 'ArrowLeft' : 'ArrowRight';
+      await page.keyboard.press(stepKey);
       const updatedLabel = await scoreGroup
         .locator('[role="radio"][aria-checked="true"]')
         .getAttribute('aria-label');
       expect(updatedLabel).not.toBe(initialLabel);
 
-      const composerFailure = await runAxe(page, `${albumHref} (composer edit mode)`, 'desktop');
-      expect(
-        composerFailure ? [composerFailure] : [],
-        formatFailures(composerFailure ? [composerFailure] : []),
-      ).toEqual([]);
+      // Let the 150ms radio transition-colors settle before Axe reads computed contrast.
+      await scoreGroup.evaluate((el) =>
+        Promise.all(
+          el.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+        ),
+      );
 
-      // Verify per-track rating trigger & expanded chip picker pass axe and keyboard focus
-      // (the tracklist starts collapsed, so open it first).
-      await page.getByRole('button', { name: /^Faixas/ }).click();
-      const firstTrackTrigger = page
-        .locator('section ol li[data-track-id] button[data-testid^="track-rate-trigger-"]')
+      const composerFailure = await runAxe(page, `${albumHref} (composer edit mode)`, 'desktop');
+      if (composerFailure) {
+        failures.push(composerFailure);
+      }
+
+      // Restore original radio selection so Escape closes cleanly without unsaved-draft prompt.
+      await page.keyboard.press(stepKey === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft');
+      await page.keyboard.press('Escape');
+      await expect(ratingDialog).toBeHidden();
+
+      // Verify per-track rating trigger & expanded chip picker in the desktop right rail pass axe and keyboard focus.
+      const tracksSection = page.getByTestId('album-tracks-rail-section');
+      await expect(tracksSection).toBeVisible();
+      const firstTrackTrigger = tracksSection
+        .locator('ol li[data-track-id] button[data-testid^="track-rate-trigger-"]')
         .first();
       await expect(firstTrackTrigger).toBeVisible();
       await firstTrackTrigger.focus();
@@ -478,12 +493,13 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
         `${albumHref} (track picker expanded)`,
         'desktop',
       );
-      expect(
-        trackPickerFailure ? [trackPickerFailure] : [],
-        formatFailures(trackPickerFailure ? [trackPickerFailure] : []),
-      ).toEqual([]);
+      if (trackPickerFailure) {
+        failures.push(trackPickerFailure);
+      }
       await page.keyboard.press('Escape');
       await expect(firstTrackTrigger).toBeFocused();
+
+      expect(failures, formatFailures(failures)).toEqual([]);
     } finally {
       await context.close();
     }

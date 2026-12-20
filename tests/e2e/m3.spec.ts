@@ -153,10 +153,11 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       await expect(page.getByRole('heading', { name: /Rumours/i })).toBeVisible();
 
-      // Open "Adicionar a um grupo" Sheet
-      await page.getByRole('button', { name: 'Adicionar a um grupo' }).click();
+      // Open "Indicar ao grupo" Sheet via the album header "⋯" menu
+      await page.getByTestId('album-more-actions').click();
+      await page.getByRole('button', { name: 'Indicar ao grupo' }).click();
       const dialog = page.locator('dialog[open]');
-      await expect(dialog.getByRole('heading', { name: 'Adicionar a um grupo' })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: 'Indicar ao grupo' })).toBeVisible();
 
       const domingoRow = dialog.getByRole('listitem').filter({ hasText: 'Domingo de Disco' });
       await expect(domingoRow).toBeVisible();
@@ -166,8 +167,8 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
         addedToDomingo = true;
       } else {
         await domingoRow.getByRole('radio').check();
-        await dialog.getByLabel(/Nota para o grupo/i).fill('Clássico de domingo.');
-        await dialog.getByRole('button', { name: 'Adicionar ao grupo' }).click();
+        await dialog.getByLabel(/Mensagem para o grupo/i).fill('Clássico de domingo.');
+        await dialog.getByRole('button', { name: 'Indicar ao grupo' }).click();
         addedToDomingo = true;
       }
 
