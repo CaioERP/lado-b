@@ -5,6 +5,7 @@ import {
   bannerPhotoPublicUrl,
   buildBannerPhotoPath,
   DEFAULT_SECTION_ORDER,
+  formatPinnedReviewDate,
   isNowPlayingActive,
   isOwnBannerPhotoPath,
   moveSection,
@@ -12,6 +13,7 @@ import {
   profileSectionDomId,
   resolveBanner,
   resolveHiddenSections,
+  resolveSectionContent,
   resolveSectionOrder,
   resolveVisibleSections,
   toggleHiddenSection,
@@ -133,6 +135,57 @@ describe('planSections', () => {
       isOwner: true,
     });
     expect(planned.map((section) => section.key)).not.toContain('review');
+  });
+});
+
+describe('resolveSectionContent', () => {
+  const base = {
+    isOwner: false,
+    reviewCount: 12,
+    hasPinnedReview: true,
+    topAlbumsShown: 4,
+    topAlbumsManual: false,
+    topTracksCount: 5,
+  };
+
+  it('marks everything but Gêneros for a visitor with data', () => {
+    expect(resolveSectionContent(base)).toEqual({
+      review: true,
+      top_discos: true,
+      musicas: true,
+      notas: true,
+      numeros: true,
+      generos: false,
+    });
+  });
+
+  it('shows Gêneros to the owner only, and keeps Músicas for them even when empty', () => {
+    expect(resolveSectionContent({ ...base, isOwner: true, topTracksCount: 0 })).toMatchObject({
+      generos: true,
+      musicas: true,
+    });
+    expect(resolveSectionContent({ ...base, topTracksCount: 0 }).musicas).toBe(false);
+  });
+
+  it('has nothing review-based without reviews', () => {
+    expect(
+      resolveSectionContent({ ...base, reviewCount: 0, hasPinnedReview: false, isOwner: true }),
+    ).toMatchObject({
+      review: false,
+      top_discos: false,
+      notas: false,
+      numeros: false,
+      generos: false,
+    });
+  });
+
+  it('keeps Top discos for the owner picking by hand, even with no picks yet', () => {
+    const empty = { ...base, topAlbumsShown: 0, topAlbumsManual: true };
+    expect(resolveSectionContent(empty).top_discos).toBe(false);
+    expect(resolveSectionContent({ ...empty, isOwner: true }).top_discos).toBe(true);
+    expect(
+      resolveSectionContent({ ...empty, isOwner: true, topAlbumsManual: false }).top_discos,
+    ).toBe(false);
   });
 });
 
@@ -312,6 +365,27 @@ describe('isNowPlayingActive', () => {
 
   it('ignores dates in the future', () => {
     expect(isNowPlayingActive('2026-12-21T12:00:00.000Z', now)).toBe(false);
+  });
+});
+
+describe('formatPinnedReviewDate', () => {
+  const now = new Date('2026-12-20T12:00:00.000Z');
+
+  it('writes day and month in the viewer language, without the year in the current one', () => {
+    expect(formatPinnedReviewDate('2026-11-03T15:00:00.000Z', 'pt-BR', now)).toBe('3 de novembro');
+    expect(formatPinnedReviewDate('2026-11-03T15:00:00.000Z', 'en', now)).toBe('November 3');
+  });
+
+  it('adds the year for other years and uses the São Paulo day', () => {
+    expect(formatPinnedReviewDate('2025-03-10T15:00:00.000Z', 'pt-BR', now)).toBe(
+      '10 de março de 2025',
+    );
+    // 01:30 UTC on the 4th is still the 3rd in São Paulo.
+    expect(formatPinnedReviewDate('2026-11-04T01:30:00.000Z', 'pt-BR', now)).toBe('3 de novembro');
+  });
+
+  it('returns an empty string for invalid dates', () => {
+    expect(formatPinnedReviewDate('nope', 'pt-BR', now)).toBe('');
   });
 });
 

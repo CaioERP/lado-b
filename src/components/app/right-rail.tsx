@@ -11,6 +11,8 @@ interface RightRailProps {
   trendingLabel: string;
   /** Label for `/notificacoes`, which renders its own rail (Para fazer + Avisos no celular). */
   notificationsLabel: string;
+  /** Label for `/u/<username>`, which renders its own rail (index, numbers, match, genres). */
+  profileLabel: string;
   /** Generic label for album, group and round pages, which render their own rail content. */
   contextLabel: string;
 }
@@ -26,6 +28,7 @@ export function RightRail({
   homeLabel,
   trendingLabel,
   notificationsLabel,
+  profileLabel,
   contextLabel,
 }: RightRailProps) {
   const kind = resolveRightRail(usePathname() ?? '/');
@@ -39,9 +42,11 @@ export function RightRail({
       ? homeLabel
       : kind === 'notifications'
         ? notificationsLabel
-        : kind === 'context'
-          ? contextLabel
-          : trendingLabel;
+        : kind === 'profile'
+          ? profileLabel
+          : kind === 'context'
+            ? contextLabel
+            : trendingLabel;
 
   return (
     // The rail scrolls on its own and may hold no links (e.g. a closed round's track list), so it

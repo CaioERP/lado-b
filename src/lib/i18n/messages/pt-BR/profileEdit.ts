@@ -6,6 +6,9 @@ const profileEdit = {
   heading: 'Editar perfil',
   subtitle:
     'Atualize seu nome, @username, bio, foto, idioma, Top de discos, privacidade, notificações e senha.',
+  appearanceLinkHeading: 'Aparência do perfil',
+  appearanceLinkDescription: 'Banner, review fixada, Ouvindo agora e a ordem das seções.',
+  appearanceLinkCta: 'Personalizar o perfil',
   selectPhotoAria: 'Selecionar foto de perfil',
   changePhoto: 'Trocar foto',
   uploadPhoto: 'Enviar foto',

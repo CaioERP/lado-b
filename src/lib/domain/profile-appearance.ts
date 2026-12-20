@@ -1,4 +1,5 @@
 import { AVATAR_COLORS, type AvatarColor } from '@/lib/design/tokens';
+import { intlLocale, type Locale } from '@/lib/i18n/config';
 import { resolveAvatarColor } from '@/lib/ui/avatar';
 
 /**
@@ -98,6 +99,32 @@ export function planSections(input: {
     }
   }
   return planned;
+}
+
+/**
+ * Which sections have something to show, mirroring what each section renders today: Top discos
+ * needs reviews (and picks, unless the owner is choosing by hand), Top músicas is always there for
+ * the owner (it holds the "pick songs" hint), Gêneros is the owner's alone.
+ */
+export function resolveSectionContent(input: {
+  isOwner: boolean;
+  reviewCount: number;
+  hasPinnedReview: boolean;
+  /** Albums that would show in the Top discos grid for this profile's size/mode. */
+  topAlbumsShown: number;
+  topAlbumsManual: boolean;
+  topTracksCount: number;
+}): Record<ProfileSectionKey, boolean> {
+  const hasReviews = input.reviewCount > 0;
+  return {
+    review: input.hasPinnedReview,
+    top_discos:
+      hasReviews && (input.topAlbumsShown > 0 || (input.isOwner && input.topAlbumsManual)),
+    musicas: input.topTracksCount > 0 || input.isOwner,
+    notas: hasReviews,
+    numeros: hasReviews,
+    generos: input.isOwner && hasReviews,
+  };
 }
 
 export function moveSection(
@@ -312,6 +339,31 @@ export function isNowPlayingActive(
   }
   const age = now.getTime() - setMs;
   return age >= 0 && age <= NOW_PLAYING_TTL_DAYS * DAY_MS;
+}
+
+const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
+
+/** "3 de novembro" (plus the year when it is not the current one), in the viewer's language. */
+export function formatPinnedReviewDate(
+  iso: string,
+  locale: Locale,
+  now: Date = new Date(),
+): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const formatYear = (value: Date) =>
+    new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: SAO_PAULO_TIMEZONE }).format(
+      value,
+    );
+  const sameYear = formatYear(date) === formatYear(now);
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    timeZone: SAO_PAULO_TIMEZONE,
+  }).format(date);
 }
 
 // ---------------------------------------------------------------------------------------------

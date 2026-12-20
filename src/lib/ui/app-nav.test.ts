@@ -74,6 +74,16 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/Notificacoes')).toBe('notifications');
   });
 
+  it('marks a profile as its own rail, but not its followers/following lists', () => {
+    expect(resolveRightRail('/u/nina')).toBe('profile');
+    expect(resolveRightRail('/u/nina/')).toBe('profile');
+    expect(resolveRightRail('/u/Nina')).toBe('profile');
+    expect(resolveRightRail('/u/nina/seguidores')).toBe('trending');
+    expect(resolveRightRail('/u/nina/seguindo')).toBe('trending');
+    expect(resolveRightRail('/u')).toBe('trending');
+    expect(resolveRightRail('/u/')).toBe('trending');
+  });
+
   it('keeps the trending rail on the other pages', () => {
     expect(resolveRightRail('/descobrir')).toBe('trending');
     expect(resolveRightRail('/grupos')).toBe('trending');

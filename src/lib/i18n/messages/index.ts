@@ -16,6 +16,7 @@ import enOnboarding from './en/onboarding';
 import enPrivacy from './en/privacy';
 import enProfile from './en/profile';
 import enProfileEdit from './en/profileEdit';
+import enProfileLook from './en/profileLook';
 import enPush from './en/push';
 import enQueue from './en/queue';
 import enReview from './en/review';
@@ -43,6 +44,7 @@ import ptOnboarding from './pt-BR/onboarding';
 import ptPrivacy from './pt-BR/privacy';
 import ptProfile from './pt-BR/profile';
 import ptProfileEdit from './pt-BR/profileEdit';
+import ptProfileLook from './pt-BR/profileLook';
 import ptPush from './pt-BR/push';
 import ptQueue from './pt-BR/queue';
 import ptReview from './pt-BR/review';
@@ -64,6 +66,7 @@ const ptBRMessages = {
   landing: ptLanding,
   privacy: ptPrivacy,
   profileEdit: ptProfileEdit,
+  profileLook: ptProfileLook,
   push: ptPush,
   home: ptHome,
   album: ptAlbum,
@@ -102,6 +105,7 @@ const enMessages: AllMessages = {
   landing: enLanding,
   privacy: enPrivacy,
   profileEdit: enProfileEdit,
+  profileLook: enProfileLook,
   push: enPush,
   home: enHome,
   album: enAlbum,

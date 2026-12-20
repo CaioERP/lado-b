@@ -7,6 +7,9 @@ const profileEdit = {
   heading: 'Edit profile',
   subtitle:
     'Update your name, @username, bio, photo, language, top albums, privacy, notifications, and password.',
+  appearanceLinkHeading: 'Profile look',
+  appearanceLinkDescription: 'Banner, pinned review, Now playing and the order of sections.',
+  appearanceLinkCta: 'Customize your profile',
   selectPhotoAria: 'Choose profile photo',
   changePhoto: 'Change photo',
   uploadPhoto: 'Upload photo',

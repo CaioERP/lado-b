@@ -13,6 +13,10 @@ import type { Database, Tables } from '@/lib/supabase/database.types';
 
 export type ProfileRow = Tables<'profiles'>;
 
+/** Every `profiles` column (kept in one place so `ProfileRow` and the selects never drift). */
+const PROFILE_COLUMNS =
+  'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, top_albums_size, top_tracks_mode, banner_mode, banner_color, banner_pattern, banner_album_id, banner_photo_path, pinned_review_id, now_playing_album_id, now_playing_set_at, section_order, hidden_sections, created_at, updated_at';
+
 export interface ProfileSummary {
   id: string;
   username: string;
@@ -44,9 +48,7 @@ export const getCurrentSession = cache(async (): Promise<CurrentSessionContext |
   try {
     const { data } = await supabase
       .from('profiles')
-      .select(
-        'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, top_albums_size, top_tracks_mode, created_at, updated_at',
-      )
+      .select(PROFILE_COLUMNS)
       .eq('id', user.id)
       .maybeSingle();
     profile = data;
@@ -68,9 +70,7 @@ export async function getProfileByUsername(
 
   const { data, error } = await supabase
     .from('profiles')
-    .select(
-      'id, username, display_name, bio, avatar_url, avatar_color, is_public, locale, top_albums_mode, top_albums_size, top_tracks_mode, created_at, updated_at',
-    )
+    .select(PROFILE_COLUMNS)
     .eq('username', cleaned)
     .maybeSingle();
 
