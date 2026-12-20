@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
+import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
@@ -191,11 +192,13 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         aria-label={tTrending('railAria')}
         className="hidden xl:sticky xl:top-0 xl:block xl:h-dvh xl:overflow-y-auto xl:py-10"
       >
-        <TrendingRailVisibility>
-          <Suspense fallback={<TrendingRailSkeleton />}>
-            <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
-          </Suspense>
-        </TrendingRailVisibility>
+        <AlbumRightRailHost>
+          <TrendingRailVisibility>
+            <Suspense fallback={<TrendingRailSkeleton />}>
+              <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+            </Suspense>
+          </TrendingRailVisibility>
+        </AlbumRightRailHost>
       </aside>
 
       {/* Mobile bottom navigation */}
