@@ -46,14 +46,21 @@ async function pickRumoursForRound(
 
 async function deleteOwnReviewIfPresent(page: Page, albumHref: string): Promise<void> {
   await page.goto(albumHref);
-  const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-  const publishBtn = page.getByRole('button', { name: 'Publicar nota' });
-  await expect(deleteBtn.or(publishBtn)).toBeVisible();
+  const headerScore = page.getByTestId('album-header-score');
+  const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+  const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
+  await expect(editBtn.or(rateBtn)).toBeVisible();
 
-  if (await deleteBtn.isVisible()) {
-    await deleteBtn.click();
-    await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-    await expect(publishBtn).toBeVisible();
+  if (await editBtn.isVisible()) {
+    await editBtn.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+    await dialog
+      .getByTestId('rating-delete-confirm')
+      .getByRole('button', { name: 'Apagar avaliação', exact: true })
+      .click();
+    await expect(rateBtn).toBeVisible();
   }
 }
 
