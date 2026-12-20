@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildGroupTabHref,
   filterIndications,
+  isGroupDetailRailPath,
   resolveFeaturedRoundView,
   resolveGroupTab,
   topViewerMatches,
@@ -172,5 +173,24 @@ describe('topViewerMatches', () => {
 
   it('returns nothing when the viewer has no pairs', () => {
     expect(topViewerMatches([pair('a', 'b', 80)], 'me')).toEqual([]);
+  });
+});
+
+describe('isGroupDetailRailPath', () => {
+  it('matches only the group detail page route', () => {
+    expect(isGroupDetailRailPath('/grupos/550e8400-e29b-41d4-a716-446655440000')).toBe(true);
+    expect(isGroupDetailRailPath('/grupos/abc/')).toBe(true);
+  });
+
+  it('does not match group subpages or other routes', () => {
+    expect(isGroupDetailRailPath('/grupos')).toBe(false);
+    expect(isGroupDetailRailPath('/grupos/')).toBe(false);
+    expect(isGroupDetailRailPath('/grupos/abc/rodadas/1')).toBe(false);
+    expect(isGroupDetailRailPath('/grupos/abc/configuracoes')).toBe(false);
+    expect(isGroupDetailRailPath('/grupos/abc/retrospectiva')).toBe(false);
+    expect(isGroupDetailRailPath('/')).toBe(false);
+    expect(isGroupDetailRailPath('/em-alta')).toBe(false);
+    expect(isGroupDetailRailPath(null)).toBe(false);
+    expect(isGroupDetailRailPath(undefined)).toBe(false);
   });
 });

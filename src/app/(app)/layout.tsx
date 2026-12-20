@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
+import { RouteRail } from '@/components/app/route-rail';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
@@ -48,7 +49,13 @@ function BellIcon() {
   );
 }
 
-export default async function AppShellLayout({ children }: { children: ReactNode }) {
+export default async function AppShellLayout({
+  children,
+  rail,
+}: {
+  children: ReactNode;
+  rail: ReactNode;
+}) {
   // Identity is verified locally (no round-trip), so the profile and the unread count can be
   // fetched concurrently instead of one after the other.
   const identity = await getSessionIdentity();
@@ -186,16 +193,18 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         <AppFooter isAdmin={isAdmin} />
       </main>
 
-      {/* Desktop right rail (xl+): weekly trending albums and who to follow */}
+      {/* Desktop right rail (xl+): route-specific rail on /grupos/[id], global trending elsewhere */}
       <aside
         aria-label={tTrending('railAria')}
         className="hidden xl:sticky xl:top-0 xl:block xl:h-dvh xl:overflow-y-auto xl:py-10"
       >
-        <TrendingRailVisibility>
-          <Suspense fallback={<TrendingRailSkeleton />}>
-            <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
-          </Suspense>
-        </TrendingRailVisibility>
+        <RouteRail slot={rail}>
+          <TrendingRailVisibility>
+            <Suspense fallback={<TrendingRailSkeleton />}>
+              <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+            </Suspense>
+          </TrendingRailVisibility>
+        </RouteRail>
       </aside>
 
       {/* Mobile bottom navigation */}
