@@ -61,6 +61,8 @@ const search = {
   groupNoteLabel: 'Message for the group (optional)',
   groupNotePlaceholder: 'e.g. Worth listening all the way through',
   groupNoteTooLong: 'The message can be at most {max} characters.',
+  whoWillLikeLabel: 'Who will like this?',
+  whoWillLikeHint: 'Optional — tagged members get a notification.',
   addAlbumSubmitCta: 'Recommend album',
   pickAlbumCta: 'Pick album',
   pickRoundSheetTitle: 'Open Round {roundNumber}?',

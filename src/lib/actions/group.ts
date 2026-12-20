@@ -13,6 +13,7 @@ import {
   validateInviteConfig,
   type InviteInvalidReason,
 } from '@/lib/domain/group';
+import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
@@ -513,10 +514,62 @@ export async function transferOwnershipAction(
   return { ok: true };
 }
 
+async function saveGroupAlbumTags(
+  supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+  groupId: string,
+  albumId: string,
+  taggedBy: string,
+  rawTaggedUserIds?: readonly string[],
+): Promise<void> {
+  if (!rawTaggedUserIds || rawTaggedUserIds.length === 0) {
+    return;
+  }
+
+  const candidateIds = Array.from(
+    new Set(
+      rawTaggedUserIds
+        .map((id) => id.trim())
+        .filter((id) => isUuid(id) && id !== taggedBy),
+    ),
+  );
+  if (candidateIds.length === 0) {
+    return;
+  }
+
+  // Validate server-side that every tagged user is a current member of this group.
+  const { data: validMembers } = await supabase
+    .from('group_members')
+    .select('user_id')
+    .eq('group_id', groupId)
+    .in('user_id', candidateIds);
+
+  const validIds = (validMembers ?? [])
+    .map((row) => row.user_id)
+    .filter((id) => id !== taggedBy);
+  if (validIds.length === 0) {
+    return;
+  }
+
+  const { error } = await supabase.from('group_album_tags').insert(
+    validIds.map((userId) => ({
+      group_id: groupId,
+      album_id: albumId,
+      user_id: userId,
+      tagged_by: taggedBy,
+    })),
+  );
+
+  // Gracefully ignore missing-table errors if the remote DB hasn't applied the mentions migration yet.
+  if (error && !isMissingRelationError(error) && error.code !== '23505') {
+    // Non-fatal: the indication itself already succeeded.
+  }
+}
+
 export async function addAlbumToGroupAction(
   groupId: string,
   albumId: string,
   rawNote?: string | null,
+  rawTaggedUserIds?: readonly string[],
 ): Promise<GroupActionResult<{ alreadyInGroup: boolean }>> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'groups');
@@ -552,6 +605,8 @@ export async function addAlbumToGroupAction(
     return { ok: false, error: t('errAddAlbumFailed') };
   }
 
+  await saveGroupAlbumTags(auth.supabase, groupId, albumId, auth.user.id, rawTaggedUserIds);
+
   revalidatePath('/grupos');
   revalidatePath(`/grupos/${groupId}`);
   revalidatePath(`/album/${albumId}`);
@@ -564,6 +619,7 @@ export async function addDeezerAlbumToGroupAction(
   groupId: string,
   deezerId: number,
   rawNote?: string | null,
+  rawTaggedUserIds?: readonly string[],
 ): Promise<GroupActionResult<{ albumId: string; alreadyInGroup: boolean }>> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'groups');
@@ -619,6 +675,14 @@ export async function addDeezerAlbumToGroupAction(
       error: t('errAddDeezerAlbumFailed'),
     };
   }
+
+  await saveGroupAlbumTags(
+    auth.supabase,
+    groupId,
+    importResult.albumId,
+    auth.user.id,
+    rawTaggedUserIds,
+  );
 
   revalidatePath('/grupos');
   revalidatePath(`/grupos/${groupId}`);

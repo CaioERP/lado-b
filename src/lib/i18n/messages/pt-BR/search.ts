@@ -63,6 +63,8 @@ const search = {
   groupNoteLabel: 'Mensagem para o grupo (opcional)',
   groupNotePlaceholder: 'Ex.: Vale ouvir inteiro sem pular faixa',
   groupNoteTooLong: 'A mensagem pode ter no máximo {max} caracteres.',
+  whoWillLikeLabel: 'Quem vai gostar?',
+  whoWillLikeHint: 'Opcional — quem for marcado recebe um aviso.',
   addAlbumSubmitCta: 'Indicar disco',
   pickAlbumCta: 'Escolher disco',
   pickRoundSheetTitle: 'Abrir Rodada {roundNumber}?',

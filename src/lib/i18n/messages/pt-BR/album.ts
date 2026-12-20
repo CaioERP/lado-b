@@ -42,6 +42,8 @@ const album = {
   groupNoteLabel: 'Mensagem para o grupo (opcional)',
   groupNotePlaceholder: 'Ex.: Ouçam a faixa 4 no fone',
   groupNoteTooLong: 'A mensagem pode ter no máximo {max} caracteres.',
+  whoWillLikeLabel: 'Quem vai gostar?',
+  whoWillLikeHint: 'Opcional — quem for marcado recebe um aviso.',
   addedToGroupNamed: 'Disco indicado para {groupName}',
   addedToGroupGeneric: 'Disco indicado ao grupo',
   addToGroupSubmit: 'Indicar ao grupo',

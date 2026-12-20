@@ -93,6 +93,8 @@ const groups = {
   indicatedBy: '{name} indicou',
   indicatedByYou: 'Você indicou',
   indicatedByUnknown: 'Indicado ao grupo',
+  forYouBadge: 'pra você',
+  taggedMembersSr: 'Marcados: {names}',
   editAlbumsAria: 'Editar lista de indicações do grupo',
   doneEditingAlbumsAria: 'Concluir edição das indicações do grupo',
   albumRemovedNotice: '"{title}" removido do grupo',

@@ -42,6 +42,8 @@ const album = {
   groupNoteLabel: 'Message for the group (optional)',
   groupNotePlaceholder: 'e.g. Listen to track 4 with headphones',
   groupNoteTooLong: 'The message can be at most {max} characters.',
+  whoWillLikeLabel: 'Who will like this?',
+  whoWillLikeHint: 'Optional — tagged members get a notification.',
   addedToGroupNamed: 'Album recommended to {groupName}',
   addedToGroupGeneric: 'Album recommended to group',
   addToGroupSubmit: 'Recommend to group',
