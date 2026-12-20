@@ -11,7 +11,6 @@ const shell = {
   navDiscover: 'Descobrir',
   navTrending: 'Em alta',
   navQueue: 'Fila',
-  navRetro: 'Retrospectiva',
   navNotifications: 'Notificações',
   navProfile: 'Perfil',
   unreadSuffix: {
