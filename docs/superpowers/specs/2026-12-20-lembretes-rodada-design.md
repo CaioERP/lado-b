@@ -30,13 +30,15 @@ a cada 15 min pelo `advance_all_rounds` no pg_cron.
 
 | etapa | dispara quando | travas extras | `dedupe_key` |
 |---|---|---|---|
-| `mid` | `closes_at <= now + make_interval(days => floor(D/2))`, com D = dias inteiros de `closes_at - opens_at` | D >= 7 e `closes_at > now + 72h` (nunca cola no aviso de 2 dias) | `'round:' ‖ id ‖ ':mid'` |
+| `mid` | `closes_at <= now + make_interval(days => floor(D/2))`, com D = dias inteiros de `closes_at - opens_at` | D >= 7 e `closes_at > now + 60h` (nunca cola no aviso de 2 dias; ver nota abaixo) | `'round:' ‖ id ‖ ':mid'` |
 | `48h` | `closes_at <= now + 48h` | janela maior que 72h e `closes_at > now + 24h` | `'round:' ‖ id ‖ ':48h'` |
 | `24h` | `closes_at <= now + 24h` | `closes_at > now + 3h` (trava nova: rodada já nas últimas 3h não recebe dois avisos de uma vez) | `'round:' ‖ id` (a chave que já existe, então o que foi enviado continua deduplicado) |
 | `3h` | `closes_at <= now + 3h` | nenhuma | `'round:' ‖ id ‖ ':3h'` |
 
 `groups.round_duration_days` vai de 1 a 30. Como o `mid` dispara quando restam `floor(D/2)` dias inteiros, uma
 rodada de 7 dias recebe com 3 dias restantes, uma de 10 dias com 5 e uma de 30 dias com 15.
+
+Nota sobre a trava do `mid`: com D = 7 o `mid` dispara com exatamente 72h restantes. Como o cron roda a cada 15 min, uma trava `> now + 72h` nunca deixaria esse caso disparar. Por isso a trava é 60h: o `mid` ainda sai para a rodada de 7 dias e fica pelo menos 12h longe do aviso de 48h.
 
 Quantos lembretes cada duração recebe:
 
