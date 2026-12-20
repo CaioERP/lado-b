@@ -4,6 +4,7 @@ import type ptShell from '../pt-BR/shell';
 const shell = {
   skipToMain: 'Skip to main content',
   homeAria: 'Lado B — Home',
+  homeRailAria: 'Open rounds and who to follow',
   visitorSignInAria: 'Lado B — Sign in',
   primaryNavAria: 'Main navigation',
   navHome: 'Home',

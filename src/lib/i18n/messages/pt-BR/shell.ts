@@ -3,6 +3,7 @@ import type { NamespaceCatalog } from '../../format';
 const shell = {
   skipToMain: 'Pular para o conteúdo principal',
   homeAria: 'Lado B — Início',
+  homeRailAria: 'Rodadas abertas e quem seguir',
   visitorSignInAria: 'Lado B — Entrar',
   primaryNavAria: 'Navegação principal',
   navHome: 'Início',
