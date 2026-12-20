@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
+import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -9,6 +10,7 @@ import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { formatGroupScoreAriaLabel, type GroupScoreSummary } from '@/lib/domain/group-score';
+import type { ResolvedReviewMentions } from '@/lib/domain/mentions';
 import { formatReviewDatePtBr, formatReviewTag, type ReviewQuickTag } from '@/lib/domain/review';
 import {
   formatMissingMembersLabel,
@@ -60,6 +62,7 @@ interface RoundRevealProps {
   missingGroupScoreHint: string | null;
   roundPolemica: PolemicaData | null;
   favoriteTrack: GroupFavoriteTrack | null;
+  resolvedMentions?: ResolvedReviewMentions;
 }
 
 /**
@@ -85,6 +88,7 @@ export function RoundReveal({
   missingGroupScoreHint,
   roundPolemica,
   favoriteTrack,
+  resolvedMentions,
 }: RoundRevealProps) {
   const locale = useLocale();
   const t = useTranslations('reveal');
@@ -341,7 +345,7 @@ export function RoundReveal({
 
                 {review.body ? (
                   <p className="max-w-[65ch] whitespace-pre-line text-body text-papel/90">
-                    {review.body}
+                    <ReviewMentionText text={review.body} resolved={resolvedMentions} />
                   </p>
                 ) : null}
 

@@ -7,6 +7,7 @@ import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { getRoundSheetTracks, isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
+import { resolveReviewMentionsForBodies, type ResolvedReviewMentions } from '@/lib/data/mentions';
 import { getRoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
 import { canManageGroup } from '@/lib/domain/group';
@@ -188,8 +189,8 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   });
   const isOpenStatusChip = round.state === 'open';
 
-  // Defense-in-depth: only load social threads and polêmica when the viewer can see scores.
-  const [socialByReviewId, roundPolemica] =
+  // Defense-in-depth: only load social threads, polêmica, and mentions when the viewer can see scores.
+  const [socialByReviewId, roundPolemica, resolvedMentions] =
     canSeeScores && comparison && comparison.ratings.length > 0
       ? await Promise.all([
           getGroupReviewsSocial(
@@ -201,8 +202,16 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
           round.state === 'closed'
             ? getRoundPolemica(session.supabase, round.id)
             : Promise.resolve(null),
+          resolveReviewMentionsForBodies(
+            session.supabase,
+            comparison.ratings.map((item) => item.body),
+          ),
         ])
-      : [{} as Record<string, ReviewSocialData>, null];
+      : [
+          {} as Record<string, ReviewSocialData>,
+          null,
+          { users: {}, albums: {}, deezerAlbums: {} } as ResolvedReviewMentions,
+        ];
 
   const visibleRoundPolemica =
     round.state === 'closed' &&
@@ -514,6 +523,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                 missingGroupScoreHint={missingGroupScoreHint}
                 roundPolemica={visibleRoundPolemica}
                 favoriteTrack={favoriteTrack}
+                resolvedMentions={resolvedMentions}
                 pendingMembers={pendingMembers.map((member) => ({
                   userId: member.userId,
                   displayName: member.displayName,
