@@ -1,7 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import type { PinnableTrackOption } from '@/lib/domain/top-picker';
 import { isTopTracksMode, TOP_TRACKS_SIZE, type TopTracksMode } from '@/lib/domain/top-tracks';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
@@ -193,4 +195,63 @@ export async function setTopTracksModeAction(mode: TopTracksMode): Promise<TopTr
   }
 
   return { ok: true };
+}
+
+export async function listPinnableTopTracksAction(): Promise<
+  { ok: true; items: PinnableTrackOption[] } | { ok: false; error: string }
+> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: tCommon('serviceUnavailable') };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: tProfile('errTopTracksSignIn') };
+  }
+
+  const { data, error } = await supabase
+    .from('track_ratings')
+    .select(
+      'track_id, album_id, score, created_at, track:tracks!track_ratings_track_same_album_fkey(id, title), album:albums!track_ratings_album_id_fkey(id, title, artist, cover_url)',
+    )
+    .eq('user_id', user.id)
+    .order('score', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('track_id', { ascending: true })
+    .limit(1000);
+
+  if (error) {
+    return { ok: false, error: tProfile('errTopPickerLoadFailed') };
+  }
+
+  const seen = new Set<string>();
+  const items: PinnableTrackOption[] = [];
+
+  for (const row of data ?? []) {
+    if (!row.track || !row.album || seen.has(row.track_id)) {
+      continue;
+    }
+    seen.add(row.track_id);
+
+    items.push({
+      trackId: row.track.id,
+      albumId: row.album.id,
+      title: formatTrackDisplayTitle(row.track.title),
+      artist: row.album.artist,
+      albumTitle: row.album.title,
+      coverUrl: row.album.cover_url,
+      score: Number(row.score),
+    });
+  }
+
+  return { ok: true, items };
 }

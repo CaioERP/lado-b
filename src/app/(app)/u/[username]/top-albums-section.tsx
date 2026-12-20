@@ -15,6 +15,7 @@ import {
   type TopAlbumsSize,
 } from '@/lib/domain/top-albums';
 import { useTranslations } from '@/lib/i18n/client';
+import { TopAlbumPickerModal } from './top-picker-modal';
 
 interface TopAlbumsSectionProps {
   albums: ProfileTopAlbumDisplayItem[];
@@ -39,6 +40,7 @@ export function TopAlbumsSection({
   );
   const [editing, setEditing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -63,13 +65,15 @@ export function TopAlbumsSection({
   }
 
   const pickSlotLabel =
-    nextSlotNumber === 2
-      ? t('top4PickSlot2')
-      : nextSlotNumber === 3
-        ? t('top4PickSlot3')
-        : nextSlotNumber === 4
-          ? t('top4PickSlot4')
-          : t('top4PickSlotFallback', { slot: nextSlotNumber });
+    nextSlotNumber === 1
+      ? t('top4PickSlot1')
+      : nextSlotNumber === 2
+        ? t('top4PickSlot2')
+        : nextSlotNumber === 3
+          ? t('top4PickSlot3')
+          : nextSlotNumber === 4
+            ? t('top4PickSlot4')
+            : t('top4PickSlotFallback', { slot: nextSlotNumber });
 
   const gridColsClass =
     activeSize === 10 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4';
@@ -138,6 +142,17 @@ export function TopAlbumsSection({
     </div>
   ) : null;
 
+  const pickerModal =
+    !isAuto && isOwnProfile ? (
+      <TopAlbumPickerModal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        size={activeSize}
+        pinnedAlbumIds={albums.map((item) => item.albumId)}
+        onPinned={() => router.refresh()}
+      />
+    ) : null;
+
   if (visibleAlbums.length === 0) {
     if (!isOwnProfile || isAuto) {
       return null;
@@ -162,6 +177,21 @@ export function TopAlbumsSection({
         <p className="max-w-[60ch] text-body text-encarte">
           {t('topEmptyHint', { size: activeSize })}
         </p>
+        <button
+          type="button"
+          data-testid="top4-empty-slot"
+          onClick={() => {
+            setError(null);
+            setPickerOpen(true);
+          }}
+          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-borda-controle bg-capa/40 px-4 py-2.5 text-caption font-semibold text-encarte transition-colors hover:border-agulha hover:text-agulha"
+        >
+          <span aria-hidden="true" className="text-body leading-none font-normal">
+            +
+          </span>
+          <span>{t('top4PickSlot1')}</span>
+        </button>
+        {pickerModal}
       </section>
     );
   }
@@ -281,9 +311,13 @@ export function TopAlbumsSection({
 
         {showAddSlot ? (
           <li data-testid="top4-empty-slot" className="flex flex-col gap-1.5">
-            <Link
-              href="#profile-reviews-heading"
-              className="group flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-cover border border-dashed border-borda-controle bg-capa/40 p-3 text-center text-encarte transition-colors hover:border-agulha hover:text-agulha"
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPickerOpen(true);
+              }}
+              className="group flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-cover border border-dashed border-borda-controle bg-capa/40 p-3 text-center text-encarte transition-colors hover:border-agulha hover:text-agulha"
             >
               <span aria-hidden="true" className="text-title leading-none font-normal">
                 +
@@ -291,10 +325,11 @@ export function TopAlbumsSection({
               <span className="text-[0.75rem] font-semibold leading-snug sm:text-caption">
                 {pickSlotLabel}
               </span>
-            </Link>
+            </button>
           </li>
         ) : null}
       </ol>
+      {pickerModal}
     </section>
   );
 }

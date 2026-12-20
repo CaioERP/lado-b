@@ -1,7 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { resolveAlbumYear } from '@/lib/domain/album';
 import { isTopAlbumsSize, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
+import type { PinnableAlbumOption } from '@/lib/domain/top-picker';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
@@ -193,4 +195,61 @@ export async function setTopAlbumsSizeAction(size: number): Promise<TopAlbumActi
   }
 
   return { ok: true, position: null };
+}
+
+export async function listPinnableTopAlbumsAction(): Promise<
+  { ok: true; items: PinnableAlbumOption[] } | { ok: false; error: string }
+> {
+  const locale = await getLocale();
+  const tCommon = getTranslator(locale, 'common');
+  const tProfile = getTranslator(locale, 'profile');
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: tCommon('serviceUnavailable') };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: tProfile('errTop4SignIn') };
+  }
+
+  const { data, error } = await supabase
+    .from('reviews')
+    .select(
+      'album_id, score, created_at, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+    )
+    .eq('user_id', user.id)
+    .order('score', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(500);
+
+  if (error) {
+    return { ok: false, error: tProfile('errTopPickerLoadFailed') };
+  }
+
+  const seen = new Set<string>();
+  const items: PinnableAlbumOption[] = [];
+
+  for (const row of data ?? []) {
+    if (!row.album || seen.has(row.album_id)) {
+      continue;
+    }
+    seen.add(row.album_id);
+
+    items.push({
+      albumId: row.album.id,
+      title: row.album.title,
+      artist: row.album.artist,
+      year: resolveAlbumYear(row.album),
+      coverUrl: row.album.cover_url,
+      score: Number(row.score),
+    });
+  }
+
+  return { ok: true, items };
 }

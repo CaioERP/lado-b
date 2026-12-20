@@ -362,9 +362,8 @@ test.describe
       // F29: Nina has 3 Top 4 albums -> 4th slot is dashed "Escolher 4º disco"
       const emptySlot = top4List.getByTestId('top4-empty-slot');
       await expect(emptySlot).toBeVisible();
-      const emptyLink = emptySlot.getByRole('link', { name: 'Escolher 4º disco' });
-      await expect(emptyLink).toBeVisible();
-      await expect(emptyLink).toHaveAttribute('href', '#profile-reviews-heading');
+      const emptyButton = emptySlot.getByRole('button', { name: 'Escolher 4º disco' });
+      await expect(emptyButton).toBeVisible();
 
       // F14: Remover buttons hidden by default, shown on Editar
       await expect(top4List.getByRole('button', { name: /Remover/i })).toHaveCount(0);
