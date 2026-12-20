@@ -12,12 +12,15 @@ import {
 } from '@/lib/domain/group';
 import {
   computeGroupScore,
+  MIN_GROUP_SCORE_MEMBERS,
   toGroupScoreSummary,
   type GroupScoreReviewInput,
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
+import type { GroupListExtraContextInput } from '@/lib/domain/groups-list';
 import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { ReviewQuickTag } from '@/lib/domain/review';
+import { deriveRoundState, isPickerDeadlineExpired } from '@/lib/domain/round';
 import type { Database } from '@/lib/supabase/database.types';
 
 export interface GroupRow {
@@ -69,6 +72,7 @@ export interface ViewerGroupListItem {
   viewerRole: GroupRole;
   memberCount: number;
   albumCount: number;
+  memberIds: string[];
   memberAvatars: GroupMemberAvatar[];
   createdAt: string;
 }
@@ -276,12 +280,201 @@ export async function getViewerGroups(
       viewerRole: parseGroupRole(viewerRow.role),
       memberCount: members.length,
       albumCount: (row.group_albums ?? []).length,
+      memberIds: members.map((m) => m.user_id),
       memberAvatars,
       createdAt: row.created_at,
     });
   }
 
   return items;
+}
+
+/**
+ * Loads lightweight per-group context for the `/grupos` cards (up to 10 groups):
+ * - active `awaiting_pick` round waiting on another member,
+ * - latest revealed (`closed`) round cover and joint group score (RLS-filtered, never blind),
+ * - latest 4 distinct `group_albums` cover URLs and most recent indication timestamp.
+ */
+export async function getViewerGroupsListContext(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+  groups: readonly Pick<ViewerGroupListItem, 'id' | 'memberIds'>[],
+  activeGroupIds: ReadonlySet<string>,
+): Promise<Map<string, GroupListExtraContextInput>> {
+  const result = new Map<string, GroupListExtraContextInput>();
+  if (groups.length === 0) {
+    return result;
+  }
+
+  const groupIds = groups.map((group) => group.id);
+  const nowMs = Date.now();
+
+  const [roundsRes, groupAlbumsRes] = await Promise.all([
+    supabase
+      .from('rounds')
+      .select(
+        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, cover_url), picker:profiles!rounds_picker_id_fkey(id, display_name)',
+      )
+      .in('group_id', groupIds)
+      .order('number', { ascending: false }),
+    supabase
+      .from('group_albums')
+      .select('group_id, added_at, album:albums!group_albums_album_id_fkey(cover_url)')
+      .in('group_id', groupIds)
+      .order('added_at', { ascending: false }),
+  ]);
+
+  type LastRevealedRaw = {
+    roundId: string;
+    roundNumber: number;
+    albumId: string;
+    albumTitle: string;
+    albumArtist: string;
+    coverUrl: string | null;
+    activityAt: string;
+  };
+
+  const awaitingOtherPickByGroup = new Map<
+    string,
+    NonNullable<GroupListExtraContextInput['awaitingOtherPick']>
+  >();
+  const lastRevealedByGroup = new Map<string, LastRevealedRaw>();
+
+  for (const row of roundsRes.data ?? []) {
+    const state = deriveRoundState(
+      {
+        albumId: row.album_id,
+        pickerDeadline: row.picker_deadline,
+        opensAt: row.opens_at,
+        closesAt: row.closes_at,
+        closedEarlyBy: row.closed_early_by,
+      },
+      nowMs,
+    );
+
+    if (
+      !awaitingOtherPickByGroup.has(row.group_id) &&
+      state === 'awaiting_pick' &&
+      row.picker_id !== viewerId &&
+      !isPickerDeadlineExpired(row.picker_deadline, nowMs)
+    ) {
+      awaitingOtherPickByGroup.set(row.group_id, {
+        roundId: row.id,
+        roundNumber: row.number,
+        pickerName: row.picker?.display_name ?? null,
+        pickerDeadline: row.picker_deadline,
+        createdAt: row.created_at,
+      });
+    }
+
+    if (!lastRevealedByGroup.has(row.group_id) && state === 'closed' && row.album !== null) {
+      lastRevealedByGroup.set(row.group_id, {
+        roundId: row.id,
+        roundNumber: row.number,
+        albumId: row.album.id,
+        albumTitle: row.album.title,
+        albumArtist: row.album.artist,
+        coverUrl: row.album.cover_url,
+        activityAt: row.closes_at ?? row.created_at,
+      });
+    }
+  }
+
+  const mosaicCoversByGroup = new Map<string, string[]>();
+  const latestIndicationAtByGroup = new Map<string, string>();
+
+  for (const row of groupAlbumsRes.data ?? []) {
+    if (!latestIndicationAtByGroup.has(row.group_id)) {
+      latestIndicationAtByGroup.set(row.group_id, row.added_at);
+    }
+
+    const coverUrl = row.album?.cover_url?.trim();
+    if (!coverUrl) {
+      continue;
+    }
+
+    const list = mosaicCoversByGroup.get(row.group_id) ?? [];
+    if (list.length < 4 && !list.includes(coverUrl)) {
+      list.push(coverUrl);
+      mosaicCoversByGroup.set(row.group_id, list);
+    }
+  }
+
+  // Defense-in-depth: only query reviews for strictly closed (revealed) rounds on groups that
+  // do not have an active round, using the viewer's RLS-enforced client (`review_visible_to`).
+  const scoreAlbumIdSet = new Set<string>();
+  const scoreMemberIdSet = new Set<string>();
+
+  for (const group of groups) {
+    if (activeGroupIds.has(group.id) || awaitingOtherPickByGroup.has(group.id)) {
+      continue;
+    }
+    const revealed = lastRevealedByGroup.get(group.id);
+    if (!revealed || group.memberIds.length < MIN_GROUP_SCORE_MEMBERS) {
+      continue;
+    }
+    scoreAlbumIdSet.add(revealed.albumId);
+    for (const memberId of group.memberIds) {
+      scoreMemberIdSet.add(memberId);
+    }
+  }
+
+  const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
+  if (scoreAlbumIdSet.size > 0 && scoreMemberIdSet.size > 0) {
+    const { data: reviewRows } = await supabase
+      .from('reviews')
+      .select('album_id, user_id, score')
+      .in('album_id', Array.from(scoreAlbumIdSet))
+      .in('user_id', Array.from(scoreMemberIdSet));
+
+    for (const rev of reviewRows ?? []) {
+      const entry: GroupScoreReviewInput = {
+        userId: rev.user_id,
+        score: Number(rev.score),
+      };
+      const list = reviewsByAlbumId.get(rev.album_id);
+      if (list) {
+        list.push(entry);
+      } else {
+        reviewsByAlbumId.set(rev.album_id, [entry]);
+      }
+    }
+  }
+
+  for (const group of groups) {
+    const awaitingOtherPick = awaitingOtherPickByGroup.get(group.id) ?? null;
+    const revealed = lastRevealedByGroup.get(group.id) ?? null;
+    const shouldComputeScore =
+      revealed !== null &&
+      !activeGroupIds.has(group.id) &&
+      !awaitingOtherPick &&
+      group.memberIds.length >= MIN_GROUP_SCORE_MEMBERS;
+
+    const groupScoreFormatted = shouldComputeScore
+      ? (toGroupScoreSummary(
+          computeGroupScore(group.memberIds, reviewsByAlbumId.get(revealed.albumId) ?? []),
+        )?.formatted ?? null)
+      : null;
+
+    result.set(group.id, {
+      awaitingOtherPick,
+      lastRevealedRound: revealed
+        ? {
+            roundId: revealed.roundId,
+            roundNumber: revealed.roundNumber,
+            albumTitle: revealed.albumTitle,
+            albumArtist: revealed.albumArtist,
+            coverUrl: revealed.coverUrl,
+            groupScoreFormatted,
+            activityAt: revealed.activityAt,
+          }
+        : null,
+      mosaicCoverUrls: mosaicCoversByGroup.get(group.id) ?? [],
+      latestIndicationAt: latestIndicationAtByGroup.get(group.id) ?? null,
+    });
+  }
+
+  return result;
 }
 
 /**
