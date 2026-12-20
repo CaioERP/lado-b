@@ -47,7 +47,8 @@ const push = {
   optPickDeadlineLabel: 'Prazo para escolher acabando',
   optPickDeadlineDesc: 'Lembrete antes do fim do prazo para escolher o disco.',
   optRoundClosingLabel: 'Rodada fechando',
-  optRoundClosingDesc: 'Avisos antes da rodada encerrar quando faltar a sua nota.',
+  optRoundClosingDesc:
+    'Lembretes se faltar a sua nota: na metade do prazo, 2 dias, 1 dia e 3 horas antes de fechar.',
   optRoundRevealedLabel: 'Notas reveladas',
   optRoundRevealedDesc: 'Quando a rodada encerrar e as notas do grupo forem reveladas.',
   optNewFollowerLabel: 'Novos seguidores',
@@ -97,10 +98,19 @@ const push = {
   bodyRoundClosingWithAlbum:
     '{roundLabel} em {groupName} fecha em breve: falta sua nota em {albumTitle}',
   bodyRoundClosingNoAlbum: '{roundLabel} em {groupName} fecha em breve: falta a sua nota',
-  bodyRoundClosingHoursWithAlbum:
-    '{remaining} para fechar {roundLabel} em {groupName} — falta sua nota em {albumTitle}',
-  bodyRoundClosingHoursNoAlbum:
-    '{remaining} para fechar {roundLabel} em {groupName} — falta a sua nota',
+  bodyRoundClosingMid: {
+    one: 'Resta 1 dia para você avaliar {albumTitle} no grupo {groupName}',
+    other: 'Restam {count} dias para você avaliar {albumTitle} no grupo {groupName}',
+  },
+  bodyRoundClosingDays: {
+    one: 'Resta só 1 dia para você avaliar {albumTitle} no grupo {groupName}',
+    other: 'Restam só {count} dias para você avaliar {albumTitle} no grupo {groupName}',
+  },
+  bodyRoundClosingLastHours: {
+    one: 'Última hora para avaliar {albumTitle} no grupo {groupName}',
+    other: 'Últimas {count} horas para avaliar {albumTitle} no grupo {groupName}',
+  },
+  fallbackRoundAlbum: 'o disco da rodada',
   bodyRoundRevealedWithAlbum: 'Notas reveladas na {roundLabel} em {groupName}: {albumTitle}',
   bodyRoundRevealedNoAlbum: 'Notas reveladas na {roundLabel} em {groupName}',
   bodyNewFollower: '{actorName} começou a seguir você',
