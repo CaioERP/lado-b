@@ -38,24 +38,28 @@ test.describe('M8f Phase C — Groups, rounds reveal, social, and notifications 
       const domingoHref = await domingoLink.getAttribute('href');
       expect(domingoHref).toMatch(/^\/grupos\/[0-9a-f-]+$/);
 
-      // 2. Group page in English (tabs, header actions, Manage menu, controversy block)
+      // 2. Group page in English (tabs, header actions, ⋯ Manage menu, controversy badge)
       await page.goto(domingoHref!);
       await expect(page.getByRole('link', { name: 'Back to groups' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Add album' })).toBeVisible();
-      // The sidebar nav also has a 'Recap' link; target the group header one.
-      await expect(page.locator('main').getByRole('link', { name: 'Recap' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Manage' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Recommend album' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Manage group' })).toBeVisible();
 
       const tabsNav = page.getByRole('navigation', { name: 'Group sections' });
       await expect(tabsNav.getByRole('link', { name: 'Rounds' })).toBeVisible();
-      await expect(tabsNav.getByRole('link', { name: 'Albums' })).toBeVisible();
-      await expect(tabsNav.getByRole('link', { name: 'Activity' })).toBeVisible();
-      await expect(tabsNav.getByRole('link', { name: 'Awards' })).toBeVisible();
+      await expect(tabsNav.getByRole('link', { name: 'Picks' })).toBeVisible();
+      await expect(tabsNav.getByRole('link', { name: 'Ranking' })).toBeVisible();
       await expect(tabsNav.getByRole('link', { name: 'Members' })).toBeVisible();
 
-      const groupPolemica = page.getByTestId('group-polemica');
-      await expect(groupPolemica).toBeVisible();
-      await expect(groupPolemica).toContainText('Group controversy');
+      await expect(page.getByTestId('group-polemica')).toHaveCount(0);
+      const round3Row = page
+        .getByRole('list', { name: 'Rounds history' })
+        .locator('> li')
+        .filter({ hasText: 'Round 3' });
+      await expect(round3Row.getByTestId('group-score-polemica')).toHaveText('Controversy');
+
+      // Recap link moved inside Ranking tab
+      await tabsNav.getByRole('link', { name: 'Ranking' }).click();
+      await expect(page.locator('main').getByRole('link', { name: 'See recap' })).toBeVisible();
 
       // 3. Closed round reveal (Round 3: BRAT — complete + controversial) in English
       await page.goto(`${domingoHref}/rodadas/3`);

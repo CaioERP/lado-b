@@ -49,24 +49,20 @@ export function GroupManageMenu({ groupId }: GroupManageMenuProps) {
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
+        aria-label={t('manageMenuAria')}
+        className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border border-linha bg-capa text-papel transition-colors hover:bg-linha"
       >
-        <span>{t('manageButton')}</span>
-        <span
-          aria-hidden="true"
-          className={[
-            'inline-block text-caption text-encarte transition-transform motion-reduce:transition-none',
-            open ? 'rotate-180' : '',
-          ].join(' ')}
-        >
-          ▾
-        </span>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+          <circle cx="3.5" cy="9" r="1.6" />
+          <circle cx="9" cy="9" r="1.6" />
+          <circle cx="14.5" cy="9" r="1.6" />
+        </svg>
       </button>
 
       {open ? (
         <div
           id={menuId}
-          className="absolute right-0 z-20 mt-2 min-w-44 rounded-control border border-borda-controle bg-capa p-1.5 sm:left-0 sm:right-auto"
+          className="absolute right-0 z-20 mt-2 min-w-44 rounded-control border border-borda-controle bg-capa p-1.5"
         >
           <ul aria-label={t('manageMenuAria')} className="space-y-0.5">
             <li>

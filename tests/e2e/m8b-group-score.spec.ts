@@ -24,39 +24,32 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await devLoginAs(page, 'Nina');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // 1. Group page — Álbuns tab
-    await page.goto(`${domingoHref}?aba=albuns`);
-    const albumsList = page.getByRole('list', { name: 'Discos do grupo' });
+    // 1. Group page — Indicações tab (non-round albums only)
+    await page.goto(`${domingoHref}?aba=indicacoes`);
+    const albumsList = page.getByRole('list', { name: 'Discos indicados ao grupo' });
     await expect(albumsList).toBeVisible();
 
-    const expectedComplete = [
-      { title: /Clube Da Esquina/i, score: '9.0', controversial: false },
-      { title: /Blonde/i, score: '8.2', controversial: false },
-      { title: /BRAT/i, score: '6.3', controversial: true },
-      { title: /In Rainbows/i, score: '8.6', controversial: false },
-      { title: /Sobrevivendo no Inferno/i, score: '8.4', controversial: false },
-    ];
+    const sobreRow = albumsList
+      .locator('> li')
+      .filter({ hasText: /Sobrevivendo no Inferno/i })
+      .first();
+    await expect(sobreRow).toBeVisible();
+    const sobreBadge = sobreRow.getByTestId('group-score-badge');
+    await expect(sobreBadge).toBeVisible();
+    await expect(sobreBadge).toHaveAttribute('data-group-score', '8.4');
+    await expect(sobreBadge).toContainText('Nota do grupo');
+    await expect(sobreRow.getByTestId('group-score-polemica')).toHaveCount(0);
 
-    for (const item of expectedComplete) {
-      const row = albumsList.locator('> li').filter({ hasText: item.title }).first();
-      await expect(row).toBeVisible();
-      const badge = row.getByTestId('group-score-badge');
-      await expect(badge).toBeVisible();
-      await expect(badge).toHaveAttribute('data-group-score', item.score);
-      await expect(badge).toContainText('Nota do grupo');
-
-      if (item.controversial) {
-        await expect(row.getByTestId('group-score-polemica')).toBeVisible();
-      } else {
-        await expect(row.getByTestId('group-score-polemica')).toHaveCount(0);
-      }
-    }
-
-    // Incomplete albums (Kind Of Blue 5/6, Discovery 4/6, Acabou Chorare 4/6) must NOT show Nota do grupo
-    for (const incompleteTitle of [/Kind Of Blue/i, /Discovery/i, /Acabou Chorare/i]) {
+    // Incomplete non-round albums (Kind Of Blue 5/6, Discovery 4/6) must NOT show Nota do grupo
+    for (const incompleteTitle of [/Kind Of Blue/i, /Discovery/i]) {
       const row = albumsList.locator('> li').filter({ hasText: incompleteTitle }).first();
       await expect(row).toBeVisible();
       await expect(row.getByTestId('group-score-badge')).toHaveCount(0);
+    }
+
+    // Round albums stay in Rodadas and do not duplicate in Indicações
+    for (const roundAlbumTitle of [/Clube Da Esquina/i, /Blonde/i, /BRAT/i, /Acabou Chorare/i]) {
+      await expect(albumsList.locator('> li').filter({ hasText: roundAlbumTitle })).toHaveCount(0);
     }
 
     // 2. Group page — Rodadas tab
@@ -64,12 +57,24 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     const roundsList = page.getByRole('list', { name: 'Histórico de rodadas' });
     await expect(roundsList).toBeVisible();
 
-    const round3Row = roundsList.locator('> li').filter({ hasText: 'Rodada 3' });
-    await expect(round3Row.getByTestId('group-score-badge')).toHaveAttribute(
-      'data-group-score',
-      '6.3',
-    );
-    await expect(round3Row.getByTestId('group-score-polemica')).toBeVisible();
+    const expectedRounds = [
+      { round: 'Rodada 1', score: '9.0', controversial: false },
+      { round: 'Rodada 2', score: '8.2', controversial: false },
+      { round: 'Rodada 3', score: '6.3', controversial: true },
+      { round: 'Rodada 4', score: '8.6', controversial: false },
+    ];
+    for (const item of expectedRounds) {
+      const roundRow = roundsList.locator('> li').filter({ hasText: item.round });
+      await expect(roundRow.getByTestId('group-score-badge')).toHaveAttribute(
+        'data-group-score',
+        item.score,
+      );
+      if (item.controversial) {
+        await expect(roundRow.getByTestId('group-score-polemica')).toBeVisible();
+      } else {
+        await expect(roundRow.getByTestId('group-score-polemica')).toHaveCount(0);
+      }
+    }
 
     const round5Row = roundsList.locator('> li').filter({ hasText: 'Rodada 5' });
     await expect(round5Row.getByTestId('group-score-badge')).toHaveCount(0);
@@ -101,9 +106,10 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(page.getByText('Faltam 2 membros para a nota do grupo')).toBeVisible();
 
     // 4. Album page group comparison — Blonde switches between Domingo de Disco (8.2) and Clube do vinil (8.8)
-    await page.goto(`${domingoHref}?aba=albuns`);
+    const clubeHref = await getGroupHrefByName(page, 'Clube do vinil');
+    await page.goto(`${clubeHref}?aba=indicacoes`);
     await page
-      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('list', { name: 'Discos indicados ao grupo' })
       .getByRole('link', { name: /Blonde/i })
       .first()
       .click();
@@ -123,9 +129,9 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await expect(clubeBlondeBadge).toContainText('3 de 3 avaliaram');
 
     // 5. Album page for incomplete album (Kind Of Blue: 5/6 in Domingo de Disco) hides Nota do grupo
-    await page.goto(`${domingoHref}?aba=albuns`);
+    await page.goto(`${domingoHref}?aba=indicacoes`);
     await page
-      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('list', { name: 'Discos indicados ao grupo' })
       .getByRole('link', { name: /Kind Of Blue/i })
       .first()
       .click();
@@ -142,16 +148,20 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
     await devLoginAs(page, 'Léo');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // Group page album list: Acabou Chorare shows hidden notice and zero group score badge
-    await page.goto(`${domingoHref}?aba=albuns`);
-    const acabRow = page
-      .getByRole('list', { name: 'Discos do grupo' })
+    // Group page Indicações tab excludes round albums (Acabou Chorare is Round 5),
+    // and the Rodadas tab shows zero group score badge for open Round 5
+    await page.goto(`${domingoHref}?aba=indicacoes`);
+    const indicationsList = page.getByRole('list', { name: 'Discos indicados ao grupo' });
+    await expect(indicationsList).toBeVisible();
+    await expect(indicationsList.locator('> li').filter({ hasText: /Acabou Chorare/i })).toHaveCount(
+      0,
+    );
+    await page.goto(domingoHref);
+    const round5Row = page
+      .getByRole('list', { name: 'Histórico de rodadas' })
       .locator('> li')
-      .filter({ hasText: /Acabou Chorare/i })
-      .first();
-    await expect(acabRow).toBeVisible();
-    await expect(acabRow).toContainText('notas ocultas');
-    await expect(acabRow.getByTestId('group-score-badge')).toHaveCount(0);
+      .filter({ hasText: 'Rodada 5' });
+    await expect(round5Row.getByTestId('group-score-badge')).toHaveCount(0);
 
     // Round 5 page: blind state must not contain Nota do grupo or any hidden average
     await page.goto(`${domingoHref}/rodadas/5`);
@@ -199,9 +209,9 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
 
       // Add Kind Of Blue (Nina = 8.5, Theo = 10.0, Você = unrated) to the temporary group
       const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
-      await page.goto(`${domingoHref}?aba=albuns`);
+      await page.goto(`${domingoHref}?aba=indicacoes`);
       await page
-        .getByRole('list', { name: 'Discos do grupo' })
+        .getByRole('list', { name: 'Discos indicados ao grupo' })
         .getByRole('link', { name: /Kind Of Blue/i })
         .first()
         .click();
@@ -217,7 +227,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await expect(tempGroupRow.getByText('Já está no grupo')).toBeVisible();
 
       // 1-member group: NO Nota do grupo badge yet
-      await page.goto(`/grupos/${createdGroupId}?aba=albuns`);
+      await page.goto(`/grupos/${createdGroupId}?aba=indicacoes`);
       await expect(page.getByTestId('group-score-badge')).toHaveCount(0);
 
       // Create an invite link
@@ -238,7 +248,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await theoPage.goto(invitePath!);
       await theoPage.getByRole('button', { name: 'Entrar no grupo' }).click();
       await expect(theoPage).toHaveURL(new RegExp(`/grupos/${createdGroupId}$`));
-      await theoPage.goto(`/grupos/${createdGroupId}?aba=albuns`);
+      await theoPage.goto(`/grupos/${createdGroupId}?aba=indicacoes`);
 
       const groupBadgeAfterTheo = theoPage.getByTestId('group-score-badge');
       await expect(groupBadgeAfterTheo).toBeVisible();
@@ -255,7 +265,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await vocePage.goto(invitePath!);
       await vocePage.getByRole('button', { name: 'Entrar no grupo' }).click();
       await expect(vocePage).toHaveURL(new RegExp(`/grupos/${createdGroupId}$`));
-      await vocePage.goto(`/grupos/${createdGroupId}?aba=albuns`);
+      await vocePage.goto(`/grupos/${createdGroupId}?aba=indicacoes`);
       await expect(vocePage.getByTestId('group-score-badge')).toHaveCount(0);
 
       await page.goto(`${kindOfBlueUrl}?grupo=${createdGroupId}`);
@@ -269,7 +279,7 @@ test.describe.serial('M8b Nota do grupo (joint group score when all current memb
       await vocePage.locator('dialog[open]').getByRole('button', { name: 'Sair do grupo' }).click();
       await expect(vocePage).toHaveURL(/\/grupos$/);
 
-      await page.goto(`/grupos/${createdGroupId}?aba=albuns`);
+      await page.goto(`/grupos/${createdGroupId}?aba=indicacoes`);
       const restoredBadge = page.getByTestId('group-score-badge');
       await expect(restoredBadge).toBeVisible();
       await expect(restoredBadge).toHaveAttribute('data-group-score', '9.3');
