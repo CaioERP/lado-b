@@ -180,6 +180,65 @@ describe('notification rendering (pt-BR)', () => {
     expect(closeSoon.iconKind).toBe('clock');
   });
 
+  it('renders round_closing_soon by reminder stage with the time left until closes_at', () => {
+    const now = new Date('2026-12-14T12:00:00.000Z');
+    const at = (hours: number) => new Date(now.getTime() + hours * 3_600_000).toISOString();
+    const payload = {
+      round_number: 5,
+      group_id: 'g-1',
+      group_name: 'Domingo de Disco',
+      album_title: 'Acabou Chorare',
+    };
+    const render = (extra: Record<string, unknown>, locale: 'pt-BR' | 'en' = 'pt-BR') =>
+      renderNotification('round_closing_soon', { ...payload, ...extra }, locale, now);
+
+    expect(render({ reminder_stage: 'mid', closes_at: at(120) }).text).toBe(
+      'Restam 5 dias para você avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '48h', closes_at: at(48) }).text).toBe(
+      'Restam só 2 dias para você avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '24h', closes_at: at(24) }).text).toBe(
+      'Resta só 1 dia para você avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '3h', closes_at: at(3) }).text).toBe(
+      'Últimas 3 horas para avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '3h', closes_at: at(0.5) }).text).toBe(
+      'Última hora para avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+
+    expect(render({ reminder_stage: 'mid', closes_at: at(120) }, 'en').text).toBe(
+      '5 days left to rate Acabou Chorare in Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '24h', closes_at: at(24) }, 'en').text).toBe(
+      'Only 1 day left to rate Acabou Chorare in Domingo de Disco',
+    );
+    expect(render({ reminder_stage: '3h', closes_at: at(3) }, 'en').text).toBe(
+      'Last 3 hours to rate Acabou Chorare in Domingo de Disco',
+    );
+
+    // Old rows without a stage: hours wording under 20h, days wording otherwise.
+    expect(render({ closes_at: at(6) }).text).toBe(
+      'Últimas 6 horas para avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+    expect(render({ closes_at: at(24) }).text).toBe(
+      'Resta só 1 dia para você avaliar Acabou Chorare no grupo Domingo de Disco',
+    );
+
+    // Missing album title, and the href still opens the rating sheet.
+    const noAlbum = render({ album_title: undefined, reminder_stage: '48h', closes_at: at(48) });
+    expect(noAlbum.text).toBe(
+      'Restam só 2 dias para você avaliar o disco da rodada no grupo Domingo de Disco',
+    );
+    expect(noAlbum.href).toBe('/grupos/g-1/rodadas/5?avaliar=1');
+
+    // Already closed: generic fallback.
+    expect(render({ reminder_stage: '3h', closes_at: at(-1) }).text).toBe(
+      'Rodada 5 em Domingo de Disco fecha em breve: falta sua nota em Acabou Chorare',
+    );
+  });
+
   it('renders round_revealed without any scores', () => {
     const rendered = renderNotification('round_revealed', {
       round_number: 5,

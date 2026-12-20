@@ -48,7 +48,8 @@ const push = {
   optPickDeadlineLabel: 'Pick deadline coming up',
   optPickDeadlineDesc: 'Reminder before the deadline to pick an album.',
   optRoundClosingLabel: 'Round closing soon',
-  optRoundClosingDesc: 'Reminders before a round closes when your score is still missing.',
+  optRoundClosingDesc:
+    'Reminders if your score is missing: halfway through the window, 2 days, 1 day and 3 hours before it closes.',
   optRoundRevealedLabel: 'Scores revealed',
   optRoundRevealedDesc: 'When the round ends and the group’s scores are revealed.',
   optNewFollowerLabel: 'New followers',
@@ -98,10 +99,19 @@ const push = {
   bodyRoundClosingWithAlbum:
     '{roundLabel} in {groupName} closes soon: your score for {albumTitle} is still missing',
   bodyRoundClosingNoAlbum: '{roundLabel} in {groupName} closes soon: your score is still missing',
-  bodyRoundClosingHoursWithAlbum:
-    '{remaining} until {roundLabel} closes in {groupName} — your score for {albumTitle} is still missing',
-  bodyRoundClosingHoursNoAlbum:
-    '{remaining} until {roundLabel} closes in {groupName} — your score is still missing',
+  bodyRoundClosingMid: {
+    one: '1 day left to rate {albumTitle} in {groupName}',
+    other: '{count} days left to rate {albumTitle} in {groupName}',
+  },
+  bodyRoundClosingDays: {
+    one: 'Only 1 day left to rate {albumTitle} in {groupName}',
+    other: 'Only {count} days left to rate {albumTitle} in {groupName}',
+  },
+  bodyRoundClosingLastHours: {
+    one: 'Last hour to rate {albumTitle} in {groupName}',
+    other: 'Last {count} hours to rate {albumTitle} in {groupName}',
+  },
+  fallbackRoundAlbum: "this round's album",
   bodyRoundRevealedWithAlbum: 'Scores revealed for {roundLabel} in {groupName}: {albumTitle}',
   bodyRoundRevealedNoAlbum: 'Scores revealed for {roundLabel} in {groupName}',
   bodyNewFollower: '{actorName} started following you',

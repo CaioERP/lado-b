@@ -291,8 +291,9 @@ function buildPushTag(kind: NotificationKind, payload: NotificationPayloadRecord
 
 /**
  * Builds a blind-safe Web Push payload from a notification kind and JSON payload, reusing
- * `renderNotification()` copy in the recipient's locale and enriching deadline reminders with
- * rounded remaining hours.
+ * `renderNotification()` copy in the recipient's locale. Round-closing reminders pick their wording by
+ * `reminder_stage` (see `renderNotification`) and pick-deadline reminders get rounded remaining hours. The
+ * tag stays per round so each new reminder replaces the previous one on the device.
  */
 export function buildPushMessage(
   kind: NotificationKind,
@@ -302,44 +303,10 @@ export function buildPushMessage(
 ): PushMessage {
   const t = getTranslator(locale, 'push');
   const payload = normalizePayload(rawPayload);
-  const rendered = renderNotification(kind, payload, locale);
+  const rendered = renderNotification(kind, payload, locale, now);
   const url = sanitizePushUrl(rendered.href);
   const tag = buildPushTag(kind, payload);
   const title = getPushTitle(kind, locale) || 'Lado B';
-
-  if (kind === 'round_closing_soon') {
-    const remainingPhrase = formatRemainingHoursPhrase(
-      readString(payload, 'closes_at'),
-      now,
-      locale,
-    );
-    if (remainingPhrase) {
-      const roundNumber = readPositiveInt(payload, 'round_number');
-      const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
-      const albumTitle = readString(payload, 'album_title');
-      const roundLabel =
-        roundNumber !== null
-          ? t('roundLabelLowerNumber', { number: roundNumber })
-          : t('roundLabelLowerThe');
-      return {
-        title,
-        body: albumTitle
-          ? t('bodyRoundClosingHoursWithAlbum', {
-              remaining: remainingPhrase,
-              roundLabel,
-              groupName,
-              albumTitle,
-            })
-          : t('bodyRoundClosingHoursNoAlbum', {
-              remaining: remainingPhrase,
-              roundLabel,
-              groupName,
-            }),
-        url,
-        tag,
-      };
-    }
-  }
 
   if (kind === 'pick_deadline_soon') {
     const remainingPhrase = formatRemainingHoursPhrase(
