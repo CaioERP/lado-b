@@ -4,7 +4,6 @@ import type ptSearch from '../pt-BR/search';
 const search = {
   metadataTitle: 'Search',
   loading: 'Loading search',
-  exploreNavAria: 'Explore',
   backToRound: 'Back to Round {roundNumber}',
   backToGroup: 'Back to {groupName}',
   headingRoundPick: 'Pick album for Round {roundNumber}',

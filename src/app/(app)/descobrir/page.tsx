@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { DiscoveryList } from '@/components/discovery/discovery-list';
 import { DiscoveryRefreshButton } from '@/components/discovery/discovery-refresh-button';
-import { ExploreMobileTabs } from '@/components/discovery/explore-mobile-tabs';
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
 import { loadDiscoveryPageData } from '@/lib/data/discovery';
 import {
@@ -134,14 +133,21 @@ export default async function DescobrirPage({ searchParams }: DescobrirPageProps
   }
 
   const t = getTranslator(locale, 'discover');
+  const tShell = getTranslator(locale, 'shell');
   const level = parseDiscoveryLevel(query.nivel);
 
   return (
     <TranslationsProvider namespaces={['discover']}>
       <div className="space-y-6">
-        <ExploreMobileTabs active="descobrir" />
-
         <header className="space-y-2">
+          <div className="pb-1">
+            <Link
+              href="/?aba=descobrir"
+              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+            >
+              {tShell('backToHome')}
+            </Link>
+          </div>
           <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
           <p className="max-w-[58ch] text-body text-encarte">{t('subtitle')}</p>
         </header>

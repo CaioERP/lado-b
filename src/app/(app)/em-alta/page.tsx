@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ExploreMobileTabs } from '@/components/discovery/explore-mobile-tabs';
 import { FollowButton } from '@/components/profile/follow-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
@@ -45,6 +44,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
 
   const sort = parseTrendingSort(query.ordem);
   const t = getTranslator(locale, 'trending');
+  const tShell = getTranslator(locale, 'shell');
   const data = await getTrendingPageData(session.supabase, session.user.id, sort);
 
   const sortLabels: Record<TrendingSort, string> = {
@@ -55,9 +55,15 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
   return (
     <TranslationsProvider namespaces={['profile']}>
       <div className="space-y-6">
-        <ExploreMobileTabs active="em-alta" />
-
         <header className="space-y-2">
+          <div className="pb-1">
+            <Link
+              href="/?aba=descobrir"
+              className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel"
+            >
+              {tShell('backToHome')}
+            </Link>
+          </div>
           <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
           <p className="max-w-[58ch] text-body text-encarte">{t('subtitle')}</p>
         </header>
