@@ -7,8 +7,8 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Léo'): Promise<void> 
   await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
 }
 
-test.describe('Rating flow design fixes (F4, F7, F8, F16, F23, F32 — read-only)', () => {
-  test('F7 & F23: outside a round, album hides friends scores behind opt-in gate until revealed and strips (Remastered) from track titles', async ({
+test.describe('Rating flow & album rework (read-only)', () => {
+  test('desktop album page shows header Avaliar drawer, anti-anchoring gate with raters, inline global avg, and full tracklist in right rail', async ({
     page,
   }) => {
     await devLoginAs(page, 'Nina');
@@ -23,16 +23,61 @@ test.describe('Rating flow design fixes (F4, F7, F8, F16, F23, F32 — read-only
       .click();
     await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
 
-    // F4: composer starts empty and Publish is disabled
-    const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-    await expect(reviewRegion.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
-    await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText(
+    // Desktop right rail shows the full tracklist instead of Em alta
+    await expect(page.getByTestId('trending-rail')).toHaveCount(0);
+    const tracksRail = page.getByTestId('album-tracks-rail-section');
+    await expect(tracksRail).toBeVisible();
+    const tracksText = await tracksRail.innerText();
+    expect(tracksText).not.toContain('(Remastered)');
+    await expect(tracksRail.getByText('Miserere Nobis', { exact: true })).toBeVisible();
+    await expect(tracksRail.getByText('Baby', { exact: true })).toBeVisible();
+    await expect(
+      tracksRail.getByText('Três Caravelas (Las Tres Carabelas)', { exact: true }),
+    ).toBeVisible();
+
+    // Header actions: Ouvir, Quero ouvir, and ⋯ menu with Indicar ao grupo
+    await expect(page.getByRole('button', { name: 'Ouvir', exact: true })).toBeVisible();
+    await expect(page.getByTestId('album-more-actions')).toBeVisible();
+
+    // Header Avaliar opens the rating drawer with empty score, 3 visible tags + "+ tags", and disabled Publish
+    const headerScore = page.getByTestId('album-header-score');
+    await expect(headerScore).toBeVisible();
+    await headerScore.getByRole('button', { name: 'Avaliar', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
+    await expect(dialog.getByTestId('composer-score-status')).toHaveText(
       'Escolha uma nota de 0 a 10',
     );
 
-    // F7: friends' average and reviews are hidden behind the anti-anchoring button
+    // 3 quick tags visible initially + "+ tags" expands the remaining tags
+    const moreTagsBtn = dialog.getByTestId('toggle-more-tags');
+    await expect(moreTagsBtn).toHaveText('+ tags');
+    await moreTagsBtn.click();
+    await expect(dialog.getByRole('button', { name: 'Clássico', exact: true })).toBeVisible();
+
+    // Closing with unsaved draft asks for confirmation and keeps draft when reopened
+    const draftText = 'Rascunho que não deve sumir ao fechar';
+    await dialog.getByLabel('Comentário').fill(draftText);
+    await page.keyboard.press('Escape');
+    const unsavedConfirm = dialog.getByTestId('rating-unsaved-confirm');
+    await expect(unsavedConfirm).toBeVisible();
+    await unsavedConfirm.getByRole('button', { name: 'Fechar e guardar rascunho' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Reopening restores the draft text
+    await headerScore.getByRole('button', { name: 'Avaliar', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Comentário')).toHaveValue(draftText);
+    // Clear draft so Escape closes cleanly
+    await dialog.getByLabel('Comentário').fill('');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+
+    // Friends' scores gate shows who rated count + avatars without leaking scores
     const gate = page.getByTestId('friends-scores-gate');
     await expect(gate).toBeVisible();
+    await expect(gate).toContainText(/já avaliou|já avaliaram/);
     const peekBtn = gate.getByRole('button', {
       name: 'Ver notas dos amigos (pode influenciar)',
     });
@@ -40,29 +85,63 @@ test.describe('Rating flow design fixes (F4, F7, F8, F16, F23, F32 — read-only
     await expect(page.getByRole('heading', { name: 'Notas no grupo' })).toHaveCount(0);
     await expect(page.getByTestId('group-dot-plot')).toHaveCount(0);
 
-    // Clicking the opt-in button reveals friends' stats and reviews
+    // Clicking the opt-in button reveals group scores + inline global average + dot plot
     await peekBtn.click();
     await expect(page.getByTestId('friends-scores-gate')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Notas no grupo' })).toBeVisible();
+    await expect(page.getByTestId('album-global-average')).toContainText(/média geral/i);
     await expect(page.getByTestId('group-dot-plot')).toBeVisible();
-
-    // F23: tracklist strips trailing "(Remastered)" while preserving real subtitles
-    const tracksSection = page.locator('section', {
-      has: page.getByRole('heading', { name: 'Faixas' }),
-    });
-    await expect(tracksSection).toBeVisible();
-    // Tracklist starts collapsed; open it to read the titles.
-    await page.getByRole('button', { name: /^Faixas/ }).click();
-    const tracksText = await tracksSection.innerText();
-    expect(tracksText).not.toContain('(Remastered)');
-    await expect(tracksSection.getByText('Miserere Nobis', { exact: true })).toBeVisible();
-    await expect(tracksSection.getByText('Baby', { exact: true })).toBeVisible();
-    await expect(
-      tracksSection.getByText('Três Caravelas (Las Tres Carabelas)', { exact: true }),
-    ).toBeVisible();
   });
 
-  test('F8 & F32: ?avaliar=1 opens rating sheet for unrated member on open round and is ignored on closed rounds', async ({
+  test('mobile album page shows sticky Sua nota bar, 5-track preview with "Ver todas as N", and auto-opens sheet with ?avaliar=1', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+
+    try {
+      await devLoginAs(page, 'Nina');
+
+      await page.goto('/buscar?q=Tropicalia');
+      const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
+      await expect(resultsList).toBeVisible();
+      await resultsList
+        .getByRole('link', { name: /Tropicália/i })
+        .first()
+        .click();
+      await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+      const albumUrl = page.url();
+
+      // Mobile sticky bar is visible; desktop header score is hidden
+      const stickyBar = page.getByTestId('album-sticky-rating-bar');
+      await expect(stickyBar).toBeVisible();
+      await expect(stickyBar).toContainText('Sua nota');
+      await expect(stickyBar.getByRole('button', { name: 'Avaliar', exact: true })).toBeVisible();
+
+      // Track preview shows 5 tracks + "Ver todas as N"
+      const tracksSection = page.getByTestId('album-tracks-section');
+      await expect(tracksSection).toBeVisible();
+      await expect(tracksSection.locator('ol li[data-track-id]')).toHaveCount(5);
+      const seeAllBtn = tracksSection.getByTestId('tracks-see-all');
+      await expect(seeAllBtn).toBeVisible();
+      await expect(seeAllBtn).toContainText(/Ver todas as \d+/);
+      await seeAllBtn.click();
+      expect(await tracksSection.locator('ol li[data-track-id]').count()).toBeGreaterThan(5);
+
+      // ?avaliar=1 opens the rating sheet automatically
+      await page.goto(`${albumUrl}?avaliar=1`);
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(page).toHaveURL(albumUrl);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('F8 & F32: ?avaliar=1 opens shared rating sheet for unrated member on open round and is ignored on closed rounds', async ({
     page,
   }) => {
     // Léo has NOT rated Round 5 (open) and HAS rated Round 3 (closed) — read-only across all specs.

@@ -75,11 +75,19 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       await expect(page.getByRole('heading', { name: /Discovery/i })).toBeVisible();
 
       // If a previous failed run left Nina's review on Discovery, remove it first for a clean start.
-      const existingDeleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-      if (await existingDeleteBtn.isVisible()) {
-        await existingDeleteBtn.click();
-        await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-        await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible();
+      const headerScore = page.getByTestId('album-header-score');
+      const existingEditBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+      if (await existingEditBtn.isVisible()) {
+        await existingEditBtn.click();
+        const cleanupDialog = page.locator('dialog[open]');
+        await cleanupDialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+        await cleanupDialog
+          .getByTestId('rating-delete-confirm')
+          .getByRole('button', { name: 'Apagar avaliação', exact: true })
+          .click();
+        await expect(
+          headerScore.getByRole('button', { name: 'Avaliar', exact: true }),
+        ).toBeVisible();
       }
 
       // Check Nina's current review count before publishing
@@ -91,22 +99,11 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
         (await statsSection.locator('p.display-condensed').first().textContent()) ?? '0';
       const initialReviewCount = Number.parseInt(initialCountText.trim(), 10);
 
-      // Return to Discovery: verify empty initial state (F4), large 0-10 control + ±0.5 (F5),
-      // compact "Ouvir em…" menu (F16), and no duplicate favorite-track select (F17).
+      // Return to Discovery: verify "Ouvir" disclosure and rating drawer flow.
       await page.goto(albumUrl);
-      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-      const publishBtn = reviewRegion.getByRole('button', { name: 'Publicar nota' });
-      await expect(publishBtn).toBeDisabled();
-      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText(
-        'Escolha uma nota de 0 a 10',
-      );
-      await expect(
-        reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }),
-      ).toBeDisabled();
-      await expect(reviewRegion.locator('#review-favorite-track')).toHaveCount(0);
 
-      // Verify "Ouvir em…" disclosure toggles streaming links cleanly
-      const listenBtn = page.getByRole('button', { name: 'Ouvir em…' });
+      // Verify "Ouvir" disclosure toggles streaming links cleanly
+      const listenBtn = page.getByRole('button', { name: 'Ouvir', exact: true });
       await expect(listenBtn).toHaveAttribute('aria-expanded', 'false');
       await listenBtn.click();
       await expect(listenBtn).toHaveAttribute('aria-expanded', 'true');
@@ -116,33 +113,46 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
       await page.keyboard.press('Escape');
       await expect(listenBtn).toHaveAttribute('aria-expanded', 'false');
 
+      // Open rating drawer via desktop header "Avaliar"
+      await page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Avaliar', exact: true })
+        .click();
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+
+      const publishBtn = ratingDialog.getByRole('button', { name: 'Publicar nota' });
+      await expect(publishBtn).toBeDisabled();
+      await expect(ratingDialog.getByTestId('composer-score-status')).toHaveText(
+        'Escolha uma nota de 0 a 10',
+      );
+      await expect(
+        ratingDialog.getByRole('button', { name: 'Aumentar nota em 0.5' }),
+      ).toBeDisabled();
+      await expect(ratingDialog.locator('#review-favorite-track')).toHaveCount(0);
+
       // Pick 8, then +0.5 => 8.5, unlocking "Publicar nota"
-      const scoreGroup = reviewRegion.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
+      const scoreGroup = ratingDialog.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
       await scoreGroup.getByRole('radio', { name: 'Nota 8', exact: true }).click();
       await expect(publishBtn).toBeEnabled();
-      await reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
-      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
+      await ratingDialog.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(ratingDialog.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
 
       // Toggle two quick tags
-      await page.getByRole('button', { name: 'Viciante', exact: true }).click();
-      await page.getByRole('button', { name: 'Produção impecável', exact: true }).click();
+      await ratingDialog.getByRole('button', { name: 'Viciante', exact: true }).click();
+      await ratingDialog.getByRole('button', { name: 'Produção impecável', exact: true }).click();
 
       // Fill review comment
       const initialBody = `Som impecável do começo ao fim (e2e ${Date.now()}).`;
-      await page.getByLabel('Comentário').fill(initialBody);
+      await ratingDialog.getByLabel('Comentário').fill(initialBody);
 
       // Publish
       await publishBtn.click();
       reviewPublished = true;
 
-      await expect(reviewRegion.getByRole('status')).toContainText('Nota publicada');
+      await expect(ratingDialog).toBeHidden();
+      await expect(page.getByTestId('album-rating-notice')).toContainText('Nota publicada');
       await expect(page.getByText(initialBody)).toBeVisible();
-      await expect(
-        page.getByRole('list', { name: 'Suas tags' }).getByText('Viciante'),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('list', { name: 'Suas tags' }).getByText('Produção impecável'),
-      ).toBeVisible();
 
       // Verify on Nina's profile: review count incremented and Discovery appears in her reviews
       await page.goto('/u/nina');
@@ -157,37 +167,58 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
 
       // Return to Discovery, edit review (starts at saved 8.5) to 9.0 with updated comment
       await page.goto(albumUrl);
-      await page.getByRole('button', { name: 'Editar avaliação' }).click();
-      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
-      await expect(reviewRegion.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
-      await reviewRegion.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
-      await expect(reviewRegion.getByTestId('composer-score-status')).toHaveText('Nota 9.0 de 10');
+      await page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Editar', exact: true })
+        .click();
+      await expect(ratingDialog).toBeVisible();
+      await expect(ratingDialog.getByTestId('composer-score-status')).toHaveText('Nota 8.5 de 10');
+      await expect(ratingDialog.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
+      await ratingDialog.getByRole('button', { name: 'Aumentar nota em 0.5' }).click();
+      await expect(ratingDialog.getByTestId('composer-score-status')).toHaveText('Nota 9.0 de 10');
       const editedBody = `Ainda melhor na segunda ouvida (e2e ${Date.now()}).`;
-      await page.getByLabel('Comentário').fill(editedBody);
-      await page.getByRole('button', { name: 'Salvar alterações' }).click();
+      await ratingDialog.getByLabel('Comentário').fill(editedBody);
+      await ratingDialog.getByRole('button', { name: 'Salvar alterações' }).click();
 
-      await expect(reviewRegion.getByRole('status')).toContainText('Avaliação atualizada');
+      await expect(ratingDialog).toBeHidden();
+      await expect(page.getByTestId('album-rating-notice')).toContainText('Avaliação atualizada');
       await expect(page.getByText(editedBody)).toBeVisible();
 
-      // Delete review via confirmation Sheet -> returns to empty state with Publish disabled
-      await page.getByRole('button', { name: 'Excluir', exact: true }).click();
-      await expect(page.getByRole('heading', { name: 'Excluir avaliação?' })).toBeVisible();
-      await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
+      // Delete review from inside the edit drawer -> returns to empty state
+      await page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Editar', exact: true })
+        .click();
+      await expect(ratingDialog).toBeVisible();
+      await ratingDialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+      const deleteConfirm = ratingDialog.getByTestId('rating-delete-confirm');
+      await expect(deleteConfirm).toBeVisible();
+      await deleteConfirm.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
       reviewPublished = false;
 
-      await expect(reviewRegion.getByRole('status')).toContainText('Avaliação excluída');
-      await expect(reviewRegion.getByRole('button', { name: 'Publicar nota' })).toBeDisabled();
+      await expect(ratingDialog).toBeHidden();
+      await expect(page.getByTestId('album-rating-notice')).toContainText('Avaliação apagada');
+      await expect(
+        page
+          .getByTestId('album-header-score')
+          .getByRole('button', { name: 'Avaliar', exact: true }),
+      ).toBeVisible();
     } finally {
       if (reviewPublished && albumUrl) {
         try {
           await page.goto(albumUrl);
-          const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-          if (await deleteBtn.isVisible({ timeout: 3000 })) {
-            await deleteBtn.click();
-            await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-            await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible({
-              timeout: 5000,
-            });
+          const editBtn = page
+            .getByTestId('album-header-score')
+            .getByRole('button', { name: 'Editar', exact: true });
+          if (await editBtn.isVisible({ timeout: 3000 })) {
+            await editBtn.click();
+            const dialog = page.locator('dialog[open]');
+            await dialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+            await dialog
+              .getByTestId('rating-delete-confirm')
+              .getByRole('button', { name: 'Apagar avaliação', exact: true })
+              .click();
+            await expect(dialog).toBeHidden({ timeout: 5000 });
           }
         } catch {
           // Best-effort cleanup

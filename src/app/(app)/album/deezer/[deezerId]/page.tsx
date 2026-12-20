@@ -52,7 +52,11 @@ export default async function ImportDeezerAlbumPage({
     t: firstParam(query.t),
     d: firstParam(query.d),
   });
-  const hintQuery = hint ? encodeTrackHintQuery(hint) : '';
+  const redirectParams = new URLSearchParams(hint ? encodeTrackHintQuery(hint) : '');
+  if (firstParam(query.avaliar) === '1') {
+    redirectParams.set('avaliar', '1');
+  }
+  const hintQuery = redirectParams.toString();
 
   const result = await importOrGetAlbumByDeezerId(deezerId);
   if (result.ok) {
