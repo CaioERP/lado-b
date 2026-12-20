@@ -36,7 +36,7 @@ test.describe
       await devLoginAs(rafaPage, 'Rafa');
       await rafaPage.goto('/notificacoes');
       await expect(rafaPage.getByRole('heading', { name: 'Notificações' })).toBeVisible();
-      const markAllBtn = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      const markAllBtn = rafaPage.getByRole('button', { name: 'Marcar como lidas' });
       if (await markAllBtn.isVisible()) {
         await markAllBtn.click();
         await expect(markAllBtn).toBeHidden();
@@ -119,7 +119,7 @@ test.describe
 
       // Clean up Rafa's unread notifications from this test run.
       await rafaPage.goto('/notificacoes');
-      const rafaMarkAll = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      const rafaMarkAll = rafaPage.getByRole('button', { name: 'Marcar como lidas' });
       if (await rafaMarkAll.isVisible()) {
         await rafaMarkAll.click();
         await expect(rafaMarkAll).toBeHidden();
