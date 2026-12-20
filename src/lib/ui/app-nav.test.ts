@@ -68,10 +68,17 @@ describe('resolveRightRail', () => {
     );
   });
 
+  it('marks /notificacoes as its own notifications rail (Para fazer + Avisos no celular)', () => {
+    expect(resolveRightRail('/notificacoes')).toBe('notifications');
+    expect(resolveRightRail('/notificacoes/')).toBe('notifications');
+    expect(resolveRightRail('/Notificacoes')).toBe('notifications');
+  });
+
   it('keeps the trending rail on the other pages', () => {
     expect(resolveRightRail('/descobrir')).toBe('trending');
     expect(resolveRightRail('/grupos')).toBe('trending');
     expect(resolveRightRail('/album/deezer/12345')).toBe('trending');
     expect(resolveRightRail('/em-altaX')).toBe('trending');
+    expect(resolveRightRail('/notificacoesX')).toBe('trending');
   });
 });

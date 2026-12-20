@@ -2,23 +2,39 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
-import { markAllNotificationsReadAction, markNotificationReadAction } from '@/lib/actions/social';
-import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { followUserAction } from '@/lib/actions/profile';
 import {
-  groupNotificationsByTime,
-  type NotificationIconKind,
-  type NotificationListItem,
-} from '@/lib/domain/social';
+  loadMoreNotificationsAction,
+  markAllNotificationsReadAction,
+  markNotificationsReadAction,
+} from '@/lib/actions/social';
+import {
+  groupActivityNotifications,
+  TASK_NOTIFICATION_KINDS,
+  type ActivityVisual,
+  type EnrichedNotificationItem,
+  type GroupedActivityItem,
+  type NotificationCursor,
+} from '@/lib/domain/notifications';
+import { formatReviewDatePtBr } from '@/lib/domain/review';
+import { groupNotificationsByTime, type NotificationIconKind } from '@/lib/domain/social';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
 
 interface NotificationsListProps {
-  initialItems: NotificationListItem[];
+  initialItems: EnrichedNotificationItem[];
+  initialHasMore: boolean;
+  initialNextCursor: NotificationCursor | null;
+  activeTodoTagAlbumIds: string[];
+  hasTodoTasks: boolean;
+  hasUnreadTaskNotifications: boolean;
 }
 
-function NotificationIcon({ kind }: { kind: NotificationIconKind }) {
+function NotificationFallbackIcon({ kind }: { kind: NotificationIconKind }) {
   switch (kind) {
     case 'round':
     case 'reveal':
@@ -130,82 +146,281 @@ function NotificationIcon({ kind }: { kind: NotificationIconKind }) {
   }
 }
 
-export function NotificationsList({ initialItems }: NotificationsListProps) {
+function ActivityVisualSlot({ visual }: { visual: ActivityVisual }) {
+  if (visual.kind === 'cover') {
+    return <Cover src={visual.coverUrl} alt="" size="xs" seed={visual.seed} />;
+  }
+
+  if (visual.kind === 'retro') {
+    return (
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-linha bg-capa text-encarte">
+        <NotificationFallbackIcon kind="retro" />
+      </span>
+    );
+  }
+
+  if (visual.actors.length >= 2) {
+    const [front, back] = visual.actors;
+    return (
+      <span className="relative block h-10 w-10 shrink-0" aria-hidden="true">
+        <Avatar
+          name={back!.displayName}
+          src={back!.avatarUrl}
+          color={back!.avatarColor}
+          size="sm"
+          decorative
+          className="absolute left-0 top-0"
+        />
+        <Avatar
+          name={front!.displayName}
+          src={front!.avatarUrl}
+          color={front!.avatarColor}
+          size="sm"
+          decorative
+          className="absolute bottom-0 right-0 ring-2 ring-vinil"
+        />
+      </span>
+    );
+  }
+
+  if (visual.actors.length === 1) {
+    const actor = visual.actors[0]!;
+    return (
+      <Avatar
+        name={actor.displayName}
+        src={actor.avatarUrl}
+        color={actor.avatarColor}
+        size="md"
+        decorative
+      />
+    );
+  }
+
+  return (
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-linha bg-vinil text-encarte">
+      <NotificationFallbackIcon kind={visual.fallbackIcon} />
+    </span>
+  );
+}
+
+export function NotificationsList({
+  initialItems,
+  initialHasMore,
+  initialNextCursor,
+  activeTodoTagAlbumIds,
+  hasTodoTasks,
+  hasUnreadTaskNotifications,
+}: NotificationsListProps) {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('notifications');
-  const [items, setItems] = useState<NotificationListItem[]>(initialItems);
+
+  const [extraItems, setExtraItems] = useState<EnrichedNotificationItem[]>([]);
+  const [optimisticReadIds, setOptimisticReadIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [markedAllReadAt, setMarkedAllReadAt] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
+  const [nextCursor, setNextCursor] = useState<NotificationCursor | null>(initialNextCursor);
+  const [followedBackIds, setFollowedBackIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [followingPendingIds, setFollowingPendingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isMarkingAll, startMarkAllTransition] = useTransition();
+  const [isLoadingMore, startLoadMoreTransition] = useTransition();
 
-  const unreadCount = useMemo(() => items.filter((item) => item.readAt === null).length, [items]);
+  const rawItems = useMemo(() => {
+    const freshIds = new Set(initialItems.map((item) => item.id));
+    const combined = [...initialItems, ...extraItems.filter((item) => !freshIds.has(item.id))];
+
+    if (!markedAllReadAt && optimisticReadIds.size === 0) {
+      return combined;
+    }
+
+    const fallbackReadAt = markedAllReadAt ?? new Date(0).toISOString();
+    return combined.map((item) => {
+      if (item.readAt) {
+        return item;
+      }
+      if (markedAllReadAt || optimisticReadIds.has(item.id)) {
+        return { ...item, readAt: fallbackReadAt };
+      }
+      return item;
+    });
+  }, [initialItems, extraItems, markedAllReadAt, optimisticReadIds]);
+
+  // Mark task-kind notifications (your_turn_to_pick, pick_deadline_soon, round_closing_soon)
+  // read once when opening the page so the shell badge stays accurate without writing during render.
+  const markedTasksRef = useRef(false);
+  useEffect(() => {
+    if (!hasUnreadTaskNotifications || markedTasksRef.current) {
+      return;
+    }
+    markedTasksRef.current = true;
+    void markAllNotificationsReadAction({ kinds: TASK_NOTIFICATION_KINDS }).then((res) => {
+      if (res.ok) {
+        router.refresh();
+      }
+    });
+  }, [hasUnreadTaskNotifications, router]);
+
+  const activeTagAlbumSet = useMemo(() => new Set(activeTodoTagAlbumIds), [activeTodoTagAlbumIds]);
+
+  const groupedItems = useMemo(
+    () =>
+      groupActivityNotifications(rawItems, {
+        activeTodoTagAlbumIds: activeTagAlbumSet,
+        locale,
+      }),
+    [rawItems, activeTagAlbumSet, locale],
+  );
+
+  const unreadCount = useMemo(
+    () => groupedItems.filter((item) => item.unread).length,
+    [groupedItems],
+  );
 
   const sections = useMemo(
-    () => groupNotificationsByTime(items, undefined, locale),
-    [items, locale],
+    () => groupNotificationsByTime(groupedItems, undefined, locale),
+    [groupedItems, locale],
   );
 
   function handleMarkAllRead() {
     setError(null);
     setNotice(null);
 
-    startTransition(async () => {
+    startMarkAllTransition(async () => {
       const result = await markAllNotificationsReadAction();
       if (!result.ok) {
         setError(result.error);
         return;
       }
 
-      const nowIso = new Date().toISOString();
-      setItems((current) =>
-        current.map((item) => (item.readAt ? item : { ...item, readAt: nowIso })),
-      );
+      setMarkedAllReadAt(new Date().toISOString());
       setNotice(result.notice ?? t('allMarkedReadNotice'));
       router.refresh();
     });
   }
 
-  function handleItemClick(item: NotificationListItem) {
-    if (item.readAt !== null) {
+  function handleItemClick(item: GroupedActivityItem) {
+    if (!item.unread || item.unreadIds.length === 0) {
       return;
     }
 
-    const nowIso = new Date().toISOString();
-    setItems((current) =>
-      current.map((row) => (row.id === item.id ? { ...row, readAt: nowIso } : row)),
-    );
-    void markNotificationReadAction(item.id);
+    setOptimisticReadIds((current) => {
+      const next = new Set(current);
+      for (const id of item.ids) {
+        next.add(id);
+      }
+      return next;
+    });
+    void markNotificationsReadAction(item.unreadIds);
   }
 
-  if (items.length === 0) {
-    return (
-      <div className="space-y-4 py-6">
-        <p className="max-w-[56ch] text-body text-encarte">{t('empty')}</p>
-        <div>
-          <Link
-            href="/grupos"
-            className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
-          >
-            {t('viewGroupsCta')}
-          </Link>
+  async function handleFollowBack(followBack: NonNullable<GroupedActivityItem['followBack']>) {
+    setError(null);
+    setFollowingPendingIds((current) => {
+      const next = new Set(current);
+      next.add(followBack.actorId);
+      return next;
+    });
+
+    try {
+      const result = await followUserAction(followBack.actorId, followBack.actorUsername);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setFollowedBackIds((current) => {
+        const next = new Set(current);
+        next.add(followBack.actorId);
+        return next;
+      });
+      router.refresh();
+    } finally {
+      setFollowingPendingIds((current) => {
+        if (!current.has(followBack.actorId)) {
+          return current;
+        }
+        const next = new Set(current);
+        next.delete(followBack.actorId);
+        return next;
+      });
+    }
+  }
+
+  function handleLoadMore() {
+    if (!nextCursor) {
+      return;
+    }
+    setError(null);
+
+    startLoadMoreTransition(async () => {
+      const result = await loadMoreNotificationsAction(nextCursor);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      setExtraItems((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        const additions = result.data.items.filter((item) => !seen.has(item.id));
+        return [...current, ...additions];
+      });
+      setHasMore(result.data.hasMore);
+      setNextCursor(result.data.nextCursor);
+    });
+  }
+
+  if (groupedItems.length === 0) {
+    if (!hasTodoTasks) {
+      return (
+        <div className="space-y-4 py-6" data-testid="notifications-empty">
+          <p className="max-w-[56ch] text-body text-encarte">{t('empty')}</p>
+          <div>
+            <Link
+              href="/grupos"
+              className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+            >
+              {t('viewGroupsCta')}
+            </Link>
+          </div>
         </div>
-      </div>
+      );
+    }
+
+    return (
+      <section aria-labelledby="notifications-activity-heading" className="space-y-2">
+        <h2 id="notifications-activity-heading" className="text-sub font-semibold text-papel">
+          {t('activityHeading')}
+        </h2>
+        <p className="text-body text-encarte">{t('activityEmpty')}</p>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {unreadCount > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-caption tabular-nums text-encarte">
-            {t('unreadCount', { count: unreadCount })}
-          </p>
-          <Button variant="secondary" loading={isPending} onClick={handleMarkAllRead}>
+    <section
+      aria-labelledby="notifications-activity-heading"
+      data-testid="notifications-activity"
+      className="space-y-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="notifications-activity-heading" className="text-sub font-semibold text-papel">
+          {t('activityHeading')}
+        </h2>
+
+        {unreadCount > 0 ? (
+          <button
+            type="button"
+            disabled={isMarkingAll}
+            onClick={handleMarkAllRead}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2 text-caption font-semibold text-encarte transition-colors hover:text-papel disabled:cursor-not-allowed disabled:opacity-50"
+          >
             {t('markAllReadButton')}
-          </Button>
-        </div>
-      ) : null}
+          </button>
+        ) : null}
+      </div>
 
       {error ? (
         <p role="alert" className="text-caption font-semibold text-atrito">
@@ -214,7 +429,7 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
       ) : null}
 
       {notice ? (
-        <p role="status" className="text-caption font-semibold text-agulha">
+        <p role="status" className="text-caption font-semibold text-papel">
           {notice}
         </p>
       ) : null}
@@ -222,57 +437,110 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
       <div className="space-y-7">
         {sections.map((section) => (
           <section key={section.key} aria-label={section.label} className="space-y-2">
-            <h2 className="text-caption font-semibold text-encarte">{section.label}</h2>
+            <h3 className="text-caption font-semibold text-encarte">{section.label}</h3>
 
             <List aria-label={t('sectionListAria', { label: section.label })}>
               {section.items.map((item) => {
-                const unread = item.readAt === null;
-                return (
-                  <li
-                    key={item.id}
-                    data-unread={unread ? 'true' : 'false'}
-                    className={unread ? 'border-l-2 border-agulha pl-3' : undefined}
-                  >
-                    <Link
-                      href={item.href}
-                      onClick={() => handleItemClick(item)}
-                      className="group -mx-2 flex min-h-14 items-start gap-3 rounded-control px-2 py-3.5 transition-colors hover:bg-capa/70 active:bg-capa"
-                    >
-                      <span
+                const followBack = item.followBack;
+                const alreadyFollowedInSession =
+                  followBack !== null && followedBackIds.has(followBack.actorId);
+                const showFollowBackButton = followBack !== null && !alreadyFollowedInSession;
+
+                const rowContent = (
+                  <>
+                    <ActivityVisualSlot visual={item.visual} />
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p
                         className={[
-                          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-pill border',
-                          unread
-                            ? 'border-agulha/50 bg-capa text-agulha'
-                            : 'border-linha bg-vinil text-encarte',
+                          'text-body leading-snug',
+                          item.unread ? 'font-semibold text-papel' : 'text-papel/85',
                         ].join(' ')}
                       >
-                        <NotificationIcon kind={item.iconKind} />
-                      </span>
+                        {showFollowBackButton ? (
+                          <Link
+                            href={item.href}
+                            onClick={() => handleItemClick(item)}
+                            className="rounded-control after:absolute after:inset-0 after:content-[''] group-hover:text-agulha"
+                          >
+                            {item.text}
+                          </Link>
+                        ) : (
+                          <span className="group-hover:text-agulha">{item.text}</span>
+                        )}
+                      </p>
 
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p
-                          className={[
-                            'text-body leading-snug group-hover:text-agulha',
-                            unread ? 'font-semibold text-papel' : 'text-papel/85',
-                          ].join(' ')}
-                        >
-                          {item.text}
-                        </p>
-                        <p className="text-caption text-encarte/80">
-                          {formatReviewDatePtBr(item.createdAt, undefined, locale)}
-                        </p>
-                      </div>
-
-                      {unread ? (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-agulha"
-                          />
-                          <span className="sr-only">{t('unreadSr')}</span>
-                        </>
+                      {item.subtext ? (
+                        <p className="text-caption text-encarte">{item.subtext}</p>
                       ) : null}
-                    </Link>
+
+                      {item.mentionExcerpt ? (
+                        <p
+                          data-testid="notification-mention-excerpt"
+                          className="border-l-2 border-linha pl-2.5 text-caption text-encarte"
+                        >
+                          {item.mentionExcerpt.before}
+                          {item.mentionExcerpt.highlight ? (
+                            <span className="font-semibold text-contraponto">
+                              {item.mentionExcerpt.highlight}
+                            </span>
+                          ) : null}
+                          {item.mentionExcerpt.after}
+                        </p>
+                      ) : null}
+
+                      <p className="text-caption text-encarte/80">
+                        {formatReviewDatePtBr(item.createdAt, undefined, locale)}
+                      </p>
+                    </div>
+
+                    {showFollowBackButton ? (
+                      <button
+                        type="button"
+                        disabled={followingPendingIds.has(followBack.actorId)}
+                        onClick={() => void handleFollowBack(followBack)}
+                        className="relative z-10 inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-capa px-3 text-caption font-semibold leading-none text-papel transition-colors hover:bg-linha disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {t('followBackButton')}
+                      </button>
+                    ) : alreadyFollowedInSession ? (
+                      <span className="shrink-0 self-center text-caption font-semibold text-encarte">
+                        {t('followingBackLabel')}
+                      </span>
+                    ) : null}
+
+                    {item.unread ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-agulha"
+                        />
+                        <span className="sr-only">{t('unreadSr')}</span>
+                      </>
+                    ) : null}
+                  </>
+                );
+
+                return (
+                  <li
+                    key={item.key}
+                    data-unread={item.unread ? 'true' : 'false'}
+                    data-notification-kind={item.kind}
+                    data-grouped-count={item.ids.length}
+                  >
+                    {showFollowBackButton ? (
+                      <div className="group relative -mx-2 flex min-h-14 items-start gap-3 rounded-control px-2 py-3.5 transition-colors hover:bg-capa/70">
+                        {rowContent}
+                      </div>
+                    ) : (
+                      <Link
+                        href={item.href}
+                        onClick={() => handleItemClick(item)}
+                        className="group -mx-2 flex min-h-14 items-start gap-3 rounded-control px-2 py-3.5 transition-colors hover:bg-capa/70 active:bg-capa"
+                      >
+                        {rowContent}
+                      </Link>
+                    )}
                   </li>
                 );
               })}
@@ -280,6 +548,19 @@ export function NotificationsList({ initialItems }: NotificationsListProps) {
           </section>
         ))}
       </div>
-    </div>
+
+      {hasMore && nextCursor ? (
+        <div className="pt-2">
+          <Button
+            variant="secondary"
+            loading={isLoadingMore}
+            onClick={handleLoadMore}
+            className="w-full sm:w-auto"
+          >
+            {isLoadingMore ? t('loadingMoreButton') : t('loadMoreButton')}
+          </Button>
+        </div>
+      ) : null}
+    </section>
   );
 }

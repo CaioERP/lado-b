@@ -41,15 +41,18 @@ export function isNavItemActive(pathname: string, key: NavKey, username: string)
   }
 }
 
-export type RightRailKind = 'home' | 'context' | 'trending' | 'none';
+export type RightRailKind = 'home' | 'context' | 'notifications' | 'trending' | 'none';
 
 /** `/album/<id>` (not `/album/deezer/<id>`), `/grupos/<id>` and `/grupos/<id>/rodadas/<n>`. */
 const CONTEXT_RAIL_PATH_RE =
   /^\/(?:album\/(?!deezer(?:\/|$))[^/]+|grupos\/[^/]+(?:\/rodadas\/[^/]+)?)\/?$/;
 
+const NOTIFICATIONS_RAIL_PATH_RE = /^\/notificacoes\/?$/;
+
 /**
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
- * tracks, group or round details) inside the same shell, so the shell gets a generic label.
+ * tracks, group or round details) inside the same shell, so the shell gets a generic label;
+ * `/notificacoes` renders its own rail (to-do tasks + phone alerts) with its own landmark label.
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
@@ -58,6 +61,9 @@ export function resolveRightRail(pathname: string): RightRailKind {
   }
   if (isUnder(path, '/em-alta')) {
     return 'none';
+  }
+  if (NOTIFICATIONS_RAIL_PATH_RE.test(path)) {
+    return 'notifications';
   }
   if (CONTEXT_RAIL_PATH_RE.test(path)) {
     return 'context';
