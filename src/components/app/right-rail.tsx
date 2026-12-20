@@ -9,20 +9,23 @@ interface RightRailProps {
   trending: ReactNode;
   homeLabel: string;
   trendingLabel: string;
+  /** Label for `/notificacoes`, which renders its own rail (Para fazer + Avisos no celular). */
+  notificationsLabel: string;
   /** Generic label for album, group and round pages, which render their own rail content. */
   contextLabel: string;
 }
 
 /**
  * Desktop right rail (xl+): open rounds + who to follow on Início, the page's own rail on album,
- * group and round pages (through `trending`, which hosts those slots), weekly trending + who to
- * follow elsewhere, hidden on /em-alta itself.
+ * group, round and notifications pages (through `trending`, which hosts those slots), weekly
+ * trending + who to follow elsewhere, hidden on /em-alta itself.
  */
 export function RightRail({
   home,
   trending,
   homeLabel,
   trendingLabel,
+  notificationsLabel,
   contextLabel,
 }: RightRailProps) {
   const kind = resolveRightRail(usePathname() ?? '/');
@@ -31,7 +34,14 @@ export function RightRail({
     return null;
   }
 
-  const label = kind === 'home' ? homeLabel : kind === 'context' ? contextLabel : trendingLabel;
+  const label =
+    kind === 'home'
+      ? homeLabel
+      : kind === 'notifications'
+        ? notificationsLabel
+        : kind === 'context'
+          ? contextLabel
+          : trendingLabel;
 
   return (
     // The rail scrolls on its own and may hold no links (e.g. a closed round's track list), so it

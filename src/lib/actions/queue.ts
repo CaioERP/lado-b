@@ -69,6 +69,7 @@ export async function toggleListenQueueAction(
 
   revalidatePath('/');
   revalidatePath('/fila');
+  revalidatePath('/notificacoes');
   revalidatePath(`/album/${albumId}`);
 
   return { ok: true, inQueue: nextInQueue };

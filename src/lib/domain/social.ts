@@ -273,6 +273,53 @@ function buildRoundHref(
   return '/grupos';
 }
 
+const ROUND_REMINDER_STAGES = ['mid', '48h', '24h', '3h'] as const;
+type RoundReminderStage = (typeof ROUND_REMINDER_STAGES)[number];
+
+/** Rows without a stage (or sent before the stages existed) switch to the hours wording under this. */
+const LAST_HOURS_THRESHOLD = 20;
+
+function readReminderStage(payload: NotificationPayloadRecord): RoundReminderStage | null {
+  const value = readString(payload, 'reminder_stage');
+  return ROUND_REMINDER_STAGES.find((stage) => stage === value) ?? null;
+}
+
+/**
+ * Friendly "X days left to rate <album> in <group>" copy for round_closing_soon, picked by
+ * `reminder_stage` and using the time left until `closes_at`. Returns null when `closes_at` is
+ * missing, invalid or already past so callers can fall back to the generic "closes soon" copy.
+ */
+function buildRoundClosingText(
+  payload: NotificationPayloadRecord,
+  now: Date,
+  locale: Locale,
+): string | null {
+  const closesAt = readString(payload, 'closes_at');
+  if (!closesAt) {
+    return null;
+  }
+  const closesMs = Date.parse(closesAt);
+  if (Number.isNaN(closesMs) || closesMs <= now.getTime()) {
+    return null;
+  }
+
+  const t = getTranslator(locale, 'push');
+  const hours = (closesMs - now.getTime()) / (1000 * 60 * 60);
+  const days = Math.max(1, Math.round(hours / 24));
+  const lastHours = Math.max(1, Math.round(hours));
+  const groupName = readString(payload, 'group_name') ?? t('fallbackGroupName');
+  const albumTitle = readString(payload, 'album_title') ?? t('fallbackRoundAlbum');
+  const stage = readReminderStage(payload);
+
+  if (stage === 'mid') {
+    return t('bodyRoundClosingMid', { count: days, albumTitle, groupName });
+  }
+  if (stage === '3h' || (stage === null && hours < LAST_HOURS_THRESHOLD)) {
+    return t('bodyRoundClosingLastHours', { count: lastHours, albumTitle, groupName });
+  }
+  return t('bodyRoundClosingDays', { count: days, albumTitle, groupName });
+}
+
 /**
  * Renders blind-safe notification copy and target URL from a notification
  * kind and its JSON payload in the requested locale (defaults to pt-BR).
@@ -281,6 +328,7 @@ export function renderNotification(
   kind: NotificationKind,
   rawPayload: unknown,
   locale: Locale = DEFAULT_LOCALE,
+  now: Date = new Date(),
 ): RenderedNotification {
   const t = getTranslator(locale, 'push');
   const payload: NotificationPayloadRecord =
@@ -331,9 +379,11 @@ export function renderNotification(
       const albumTitle = readString(payload, 'album_title');
       const roundLabel =
         roundNumber !== null ? t('roundLabelNumber', { number: roundNumber }) : t('roundLabelThe');
-      const text = albumTitle
-        ? t('bodyRoundClosingWithAlbum', { roundLabel, groupName, albumTitle })
-        : t('bodyRoundClosingNoAlbum', { roundLabel, groupName });
+      const text =
+        buildRoundClosingText(payload, now, locale) ??
+        (albumTitle
+          ? t('bodyRoundClosingWithAlbum', { roundLabel, groupName, albumTitle })
+          : t('bodyRoundClosingNoAlbum', { roundLabel, groupName }));
       return {
         text,
         href: buildRoundHref(payload, { openRating: true }),

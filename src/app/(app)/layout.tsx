@@ -195,10 +195,11 @@ export default async function AppShellLayout({
         <AppFooter isAdmin={isAdmin} />
       </main>
 
-      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id] and /grupos/[id], weekly trending elsewhere */}
+      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, weekly trending elsewhere */}
       <RightRail
         homeLabel={t('homeRailAria')}
         trendingLabel={tTrending('railAria')}
+        notificationsLabel={t('notificationsRailAria')}
         contextLabel={t('sideRailAria')}
         home={
           <Suspense fallback={<TrendingRailSkeleton />}>

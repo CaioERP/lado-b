@@ -3,8 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { isUuid } from '@/lib/data/albums';
 import {
+  getNotificationsActivityPage,
+  type NotificationsActivityPage,
+} from '@/lib/data/notifications';
+import { NOTIFICATIONS_PAGE_SIZE, type NotificationCursor } from '@/lib/domain/notifications';
+import {
+  isValidNotificationKind,
   isValidReactionKind,
   validateCommentBody,
+  type NotificationKind,
   type ReactionKind,
   type ReviewCommentItem,
 } from '@/lib/domain/social';
@@ -303,10 +310,17 @@ export async function deleteCommentAction(input: {
 export async function markNotificationReadAction(
   notificationId: string,
 ): Promise<SocialActionResult> {
+  return markNotificationsReadAction([notificationId]);
+}
+
+export async function markNotificationsReadAction(
+  notificationIds: readonly string[],
+): Promise<SocialActionResult> {
   const locale = await getLocale();
   const tNotif = getTranslator(locale, 'notifications');
 
-  if (!isUuid(notificationId)) {
+  const validIds = Array.from(new Set(notificationIds.filter((id) => isUuid(id)))).slice(0, 100);
+  if (validIds.length === 0) {
     return { ok: false, error: tNotif('errInvalidNotification') };
   }
 
@@ -318,7 +332,7 @@ export async function markNotificationReadAction(
   const { error } = await auth.supabase
     .from('notifications')
     .update({ read_at: new Date().toISOString() })
-    .eq('id', notificationId)
+    .in('id', validIds)
     .eq('user_id', auth.user.id)
     .is('read_at', null);
 
@@ -331,20 +345,42 @@ export async function markNotificationReadAction(
   return { ok: true };
 }
 
-export async function markAllNotificationsReadAction(): Promise<SocialActionResult> {
+export async function markAllNotificationsReadAction(options?: {
+  kinds?: readonly NotificationKind[];
+}): Promise<SocialActionResult> {
   const locale = await getLocale();
   const tNotif = getTranslator(locale, 'notifications');
+
+  const requestedKinds = options?.kinds;
+  let validKinds: NotificationKind[] | null = null;
+  if (requestedKinds !== undefined) {
+    const filtered = Array.from(
+      new Set(
+        requestedKinds.filter((kind): kind is NotificationKind => isValidNotificationKind(kind)),
+      ),
+    );
+    if (filtered.length === 0) {
+      return { ok: false, error: tNotif('errInvalidNotification') };
+    }
+    validKinds = filtered;
+  }
 
   const auth = await getAuthenticatedClient(locale);
   if (!auth.ok) {
     return auth;
   }
 
-  const { error } = await auth.supabase
+  let query = auth.supabase
     .from('notifications')
     .update({ read_at: new Date().toISOString() })
     .eq('user_id', auth.user.id)
     .is('read_at', null);
+
+  if (validKinds) {
+    query = query.in('kind', validKinds);
+  }
+
+  const { error } = await query;
 
   if (error) {
     return { ok: false, error: tNotif('errMarkAllReadFailed') };
@@ -353,4 +389,43 @@ export async function markAllNotificationsReadAction(): Promise<SocialActionResu
   revalidatePath('/', 'layout');
   revalidatePath('/notificacoes');
   return { ok: true, notice: tNotif('allMarkedReadNotice') };
+}
+
+export async function loadMoreNotificationsAction(
+  cursor: NotificationCursor,
+): Promise<SocialActionResult<NotificationsActivityPage>> {
+  const locale = await getLocale();
+  const tNotif = getTranslator(locale, 'notifications');
+
+  if (!cursor || !isUuid(cursor.id)) {
+    return { ok: false, error: tNotif('errLoadMoreFailed') };
+  }
+
+  // Keep the timestamp exactly as the database returned it: Postgres stores microseconds, and
+  // rounding to milliseconds would skip rows created in the same millisecond as the cursor row.
+  const createdAt = typeof cursor.createdAt === 'string' ? cursor.createdAt.trim() : '';
+  if (
+    !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(
+      createdAt,
+    ) ||
+    !Number.isFinite(Date.parse(createdAt))
+  ) {
+    return { ok: false, error: tNotif('errLoadMoreFailed') };
+  }
+
+  const auth = await getAuthenticatedClient(locale);
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const page = await getNotificationsActivityPage(auth.supabase, auth.user.id, {
+    limit: NOTIFICATIONS_PAGE_SIZE,
+    cursor: {
+      createdAt,
+      id: cursor.id,
+    },
+    locale,
+  });
+
+  return { ok: true, data: page };
 }

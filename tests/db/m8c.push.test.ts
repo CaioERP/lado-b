@@ -181,7 +181,7 @@ describe.skipIf(!DB_URL)('M8c Web Push schema, RLS, limits, and 3h closing remin
     });
   });
 
-  it('emits both 24h and 3h round_closing_soon reminders for unrated members without breaking notification inserts', async () => {
+  it('emits only the 3h round_closing_soon reminder (no 24h duplicate) for unrated members under 3h left, without breaking notification inserts', async () => {
     await withRollback(client, async (db) => {
       const alice = await createThrowawayUser(db, 'rem_a');
       const bob = await createThrowawayUser(db, 'rem_b');
@@ -242,14 +242,12 @@ describe.skipIf(!DB_URL)('M8c Web Push schema, RLS, limits, and 3h closing remin
         [roundId],
       );
 
-      expect(closingNotifs.rows).toHaveLength(2);
+      // Closing in 2h: the 24h stage stands down so Bob doesn't get two pushes at once.
+      expect(closingNotifs.rows).toHaveLength(1);
       expect(closingNotifs.rows.every((r) => r.user_id === bob)).toBe(true);
-      expect(closingNotifs.rows.map((r) => r.dedupe_key)).toEqual([
-        `round:${roundId}`,
-        `round:${roundId}:3h`,
-      ]);
+      expect(closingNotifs.rows.map((r) => r.dedupe_key)).toEqual([`round:${roundId}:3h`]);
       expect(typeof closingNotifs.rows[0]?.payload.closes_at).toBe('string');
-      expect(typeof closingNotifs.rows[1]?.payload.closes_at).toBe('string');
+      expect(closingNotifs.rows[0]?.payload.reminder_stage).toBe('3h');
     });
   });
 });

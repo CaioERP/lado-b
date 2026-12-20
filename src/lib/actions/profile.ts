@@ -424,6 +424,7 @@ export async function followUserAction(
   revalidatePath(`/u/${targetUsername}/seguidores`);
   revalidatePath('/buscar');
   revalidatePath('/em-alta');
+  revalidatePath('/notificacoes');
   if (viewerProfile?.username) {
     revalidatePath(`/u/${viewerProfile.username}`);
     revalidatePath(`/u/${viewerProfile.username}/seguindo`);
@@ -478,6 +479,7 @@ export async function unfollowUserAction(
   revalidatePath(`/u/${targetUsername}/seguidores`);
   revalidatePath('/buscar');
   revalidatePath('/em-alta');
+  revalidatePath('/notificacoes');
   if (viewerProfile?.username) {
     revalidatePath(`/u/${viewerProfile.username}`);
     revalidatePath(`/u/${viewerProfile.username}/seguindo`);

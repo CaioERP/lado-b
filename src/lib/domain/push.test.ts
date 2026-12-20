@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPushMessage,
   buildTestPushMessage,
+  getPushKindOptions,
   getPushUrgency,
   isPushKindEnabled,
   PUSH_KIND_GROUPS,
@@ -66,8 +67,7 @@ describe('buildPushMessage', () => {
           album_title: 'Acabou Chorare',
           closes_at: '2026-12-14T15:00:00.000Z', // 3h
         },
-        expectedBody:
-          'Faltam 3h para fechar a Rodada 4 em Domingo de Disco — falta sua nota em Acabou Chorare',
+        expectedBody: 'Últimas 3 horas para avaliar Acabou Chorare no grupo Domingo de Disco',
         expectedUrl: '/grupos/g-1/rodadas/4?avaliar=1',
         expectedTag: 'round:r-4',
       },
@@ -173,7 +173,7 @@ describe('buildPushMessage', () => {
     }
   });
 
-  it('formats round_closing_soon remaining time across <1h, 1h, multi-hour, past, and missing closes_at', () => {
+  describe('round_closing_soon reminder stages', () => {
     const base = {
       round_id: 'r-4',
       round_number: 4,
@@ -181,47 +181,161 @@ describe('buildPushMessage', () => {
       group_name: 'Vinil Club',
       album_title: 'Clube da Esquina',
     };
+    const hoursFromNow = (hours: number) =>
+      new Date(now.getTime() + hours * 60 * 60 * 1000).toISOString();
+    const build = (
+      extra: Record<string, unknown>,
+      locale: 'pt-BR' | 'en' = 'pt-BR',
+      at: Date = now,
+    ) => buildPushMessage('round_closing_soon', { ...base, ...extra }, at, locale);
 
-    const underOneHour = buildPushMessage(
-      'round_closing_soon',
-      { ...base, closes_at: '2026-12-14T12:35:00.000Z' },
-      now,
-    );
-    expect(underOneHour.body).toBe(
-      'Falta menos de 1h para fechar a Rodada 4 em Vinil Club — falta sua nota em Clube da Esquina',
-    );
+    it('mid: counts the days left, plural in pt-BR and en', () => {
+      expect(build({ reminder_stage: 'mid', closes_at: hoursFromNow(72) }).body).toBe(
+        'Restam 3 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: 'mid', closes_at: hoursFromNow(15 * 24) }).body).toBe(
+        'Restam 15 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: 'mid', closes_at: hoursFromNow(72) }, 'en').body).toBe(
+        '3 days left to rate Clube da Esquina in Vinil Club',
+      );
+    });
 
-    const oneHour = buildPushMessage(
-      'round_closing_soon',
-      { ...base, closes_at: '2026-12-14T13:10:00.000Z' },
-      now,
-    );
-    expect(oneHour.body).toBe(
-      'Falta 1h para fechar a Rodada 4 em Vinil Club — falta sua nota em Clube da Esquina',
-    );
+    it('mid: a late delivery that rounds to 1 day uses the singular', () => {
+      expect(build({ reminder_stage: 'mid', closes_at: hoursFromNow(20) }).body).toBe(
+        'Resta 1 dia para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: 'mid', closes_at: hoursFromNow(20) }, 'en').body).toBe(
+        '1 day left to rate Clube da Esquina in Vinil Club',
+      );
+    });
 
-    const twentyFourHours = buildPushMessage(
-      'round_closing_soon',
-      { ...base, closes_at: '2026-12-15T11:45:00.000Z' },
-      now,
-    );
-    expect(twentyFourHours.body).toBe(
-      'Faltam 24h para fechar a Rodada 4 em Vinil Club — falta sua nota em Clube da Esquina',
-    );
+    it('48h: "só N dias" with days rounded from the time left', () => {
+      expect(build({ reminder_stage: '48h', closes_at: hoursFromNow(48) }).body).toBe(
+        'Restam só 2 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '48h', closes_at: hoursFromNow(47.75) }).body).toBe(
+        'Restam só 2 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '48h', closes_at: hoursFromNow(47.75) }, 'en').body).toBe(
+        'Only 2 days left to rate Clube da Esquina in Vinil Club',
+      );
+    });
 
-    const alreadyPassed = buildPushMessage(
-      'round_closing_soon',
-      { ...base, closes_at: '2026-12-14T11:59:00.000Z' },
-      now,
-    );
-    expect(alreadyPassed.body).toBe(
-      'Rodada 4 em Vinil Club fecha em breve: falta sua nota em Clube da Esquina',
-    );
+    it('24h: singular "1 dia" / "1 day", including 23h45 that must not round to 25h or 0', () => {
+      expect(build({ reminder_stage: '24h', closes_at: hoursFromNow(24) }).body).toBe(
+        'Resta só 1 dia para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '24h', closes_at: hoursFromNow(23.75) }).body).toBe(
+        'Resta só 1 dia para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '24h', closes_at: hoursFromNow(23.75) }, 'en').body).toBe(
+        'Only 1 day left to rate Clube da Esquina in Vinil Club',
+      );
+    });
 
-    const missingClosesAt = buildPushMessage('round_closing_soon', base, now);
-    expect(missingClosesAt.body).toBe(
-      'Rodada 4 em Vinil Club fecha em breve: falta sua nota em Clube da Esquina',
-    );
+    it('3h: "Últimas N horas" with hours rounded, minimum 1 and singular wording', () => {
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(3) }).body).toBe(
+        'Últimas 3 horas para avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(2.4) }, 'en').body).toBe(
+        'Last 2 hours to rate Clube da Esquina in Vinil Club',
+      );
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(1.2) }).body).toBe(
+        'Última hora para avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(0.4) }).body).toBe(
+        'Última hora para avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(0.4) }, 'en').body).toBe(
+        'Last hour to rate Clube da Esquina in Vinil Club',
+      );
+    });
+
+    it('uses a stage-specific wording even when the stage disagrees with the time left', () => {
+      // Late delivery: a 24h row that only reaches the device with 10h left still says "1 dia".
+      expect(build({ reminder_stage: '24h', closes_at: hoursFromNow(10) }).body).toBe(
+        'Resta só 1 dia para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+    });
+
+    it('without a stage (old rows) picks by time left: under 20h hours, otherwise days', () => {
+      expect(build({ closes_at: hoursFromNow(19.5) }).body).toBe(
+        'Últimas 20 horas para avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ closes_at: hoursFromNow(3) }, 'en').body).toBe(
+        'Last 3 hours to rate Clube da Esquina in Vinil Club',
+      );
+      expect(build({ closes_at: hoursFromNow(20) }).body).toBe(
+        'Resta só 1 dia para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+      expect(build({ closes_at: hoursFromNow(24) }, 'en').body).toBe(
+        'Only 1 day left to rate Clube da Esquina in Vinil Club',
+      );
+      expect(build({ closes_at: hoursFromNow(48) }).body).toBe(
+        'Restam só 2 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+    });
+
+    it('treats an unknown stage like a missing one', () => {
+      expect(build({ reminder_stage: '72h', closes_at: hoursFromNow(48) }).body).toBe(
+        'Restam só 2 dias para você avaliar Clube da Esquina no grupo Vinil Club',
+      );
+    });
+
+    it('falls back to "o disco da rodada" / "this round\'s album" without an album title', () => {
+      const noAlbum = { album_title: undefined };
+      expect(build({ ...noAlbum, reminder_stage: '48h', closes_at: hoursFromNow(48) }).body).toBe(
+        'Restam só 2 dias para você avaliar o disco da rodada no grupo Vinil Club',
+      );
+      expect(
+        build({ album_title: '   ', reminder_stage: '3h', closes_at: hoursFromNow(3) }, 'en').body,
+      ).toBe("Last 3 hours to rate this round's album in Vinil Club");
+    });
+
+    it('uses the existing group fallback without a group name', () => {
+      expect(
+        build({ group_name: undefined, reminder_stage: 'mid', closes_at: hoursFromNow(96) }).body,
+      ).toBe('Restam 4 dias para você avaliar Clube da Esquina no grupo seu grupo');
+      expect(
+        build({ group_name: undefined, reminder_stage: 'mid', closes_at: hoursFromNow(96) }, 'en')
+          .body,
+      ).toBe('4 days left to rate Clube da Esquina in your group');
+    });
+
+    it('keeps the generic "fecha em breve" copy when closes_at is past, missing or invalid', () => {
+      const expected = 'Rodada 4 em Vinil Club fecha em breve: falta sua nota em Clube da Esquina';
+      expect(build({ reminder_stage: '3h', closes_at: '2026-12-14T11:59:00.000Z' }).body).toBe(
+        expected,
+      );
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(0) }).body).toBe(expected);
+      expect(build({ reminder_stage: '3h' }).body).toBe(expected);
+      expect(build({ reminder_stage: '3h', closes_at: 'not-a-date' }).body).toBe(expected);
+      expect(build({ reminder_stage: '3h' }, 'en').body).toBe(
+        'Round 4 in Vinil Club closes soon: your score for Clube da Esquina is still missing',
+      );
+    });
+
+    it('keeps the title and a per-round tag across every stage so each reminder replaces the last', () => {
+      const stages = [
+        ['mid', 96],
+        ['48h', 48],
+        ['24h', 24],
+        ['3h', 3],
+      ] as const;
+      const messages = stages.map(([stage, hours]) =>
+        build({ reminder_stage: stage, closes_at: hoursFromNow(hours) }),
+      );
+      for (const message of messages) {
+        expect(message.title).toBe('Rodada fechando');
+        expect(message.tag).toBe('round:r-4');
+        expect(message.url).toBe('/grupos/g-1/rodadas/4?avaliar=1');
+      }
+      expect(new Set(messages.map((message) => message.body)).size).toBe(stages.length);
+      expect(build({ reminder_stage: '3h', closes_at: hoursFromNow(3) }, 'en').title).toBe(
+        'Round closing soon',
+      );
+    });
   });
 
   it('formats pick_deadline_soon remaining time across <1h, 1h, and expired fallback', () => {
@@ -312,9 +426,7 @@ describe('buildPushMessage', () => {
       'en',
     );
     expect(enClosingSoon.title).toBe('Round closing soon');
-    expect(enClosingSoon.body).toBe(
-      '3h left until Round 4 closes in Sunday Vinyl — your score for Acabou Chorare is still missing',
-    );
+    expect(enClosingSoon.body).toBe('Last 3 hours to rate Acabou Chorare in Sunday Vinyl');
 
     const enReaction = buildPushMessage(
       'reaction',
@@ -387,6 +499,18 @@ describe('push urgency and preferences metadata', () => {
     expect(getPushUrgency('group_album_tag')).toBe('normal');
     expect(getPushUrgency('review_mention')).toBe('normal');
     expect(getPushUrgency('weekly_retro')).toBe('normal');
+  });
+
+  it('describes every round_closing_soon reminder in the push preference toggle', () => {
+    const description = (locale?: 'en') =>
+      getPushKindOptions(locale).find((option) => option.kind === 'round_closing_soon')
+        ?.description;
+    expect(description()).toBe(
+      'Lembretes se faltar a sua nota: na metade do prazo, 2 dias, 1 dia e 3 horas antes de fechar.',
+    );
+    expect(description('en')).toBe(
+      'Reminders if your score is missing: halfway through the window, 2 days, 1 day and 3 hours before it closes.',
+    );
   });
 
   it('covers all 11 notification kinds in PUSH_KIND_OPTIONS and groups without technical jargon', () => {

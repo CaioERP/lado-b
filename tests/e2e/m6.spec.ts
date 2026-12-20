@@ -36,7 +36,7 @@ test.describe
       await devLoginAs(rafaPage, 'Rafa');
       await rafaPage.goto('/notificacoes');
       await expect(rafaPage.getByRole('heading', { name: 'Notificações' })).toBeVisible();
-      const markAllBtn = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      const markAllBtn = rafaPage.getByRole('button', { name: 'Marcar como lidas' });
       if (await markAllBtn.isVisible()) {
         await markAllBtn.click();
         await expect(markAllBtn).toBeHidden();
@@ -100,7 +100,8 @@ test.describe
       await expect(rafaPage.getByRole('heading', { name: 'Hoje' })).toBeVisible();
 
       const commentNotifLink = rafaPage
-        .getByRole('link', { name: /Nina comentou na sua avaliação de Blonde/i })
+        // Comments on the same review are grouped into one row ("comentou N vezes" on reruns).
+        .getByRole('link', { name: /Nina comentou(?: \d+ vezes)? na sua avaliação de Blonde/i })
         .first();
       await expect(commentNotifLink).toBeVisible();
       const notifHref = await commentNotifLink.getAttribute('href');
@@ -119,7 +120,7 @@ test.describe
 
       // Clean up Rafa's unread notifications from this test run.
       await rafaPage.goto('/notificacoes');
-      const rafaMarkAll = rafaPage.getByRole('button', { name: 'Marcar todas como lidas' });
+      const rafaMarkAll = rafaPage.getByRole('button', { name: 'Marcar como lidas' });
       if (await rafaMarkAll.isVisible()) {
         await rafaMarkAll.click();
         await expect(rafaMarkAll).toBeHidden();
