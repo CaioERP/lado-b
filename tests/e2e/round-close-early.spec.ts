@@ -5,7 +5,7 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Rafa' | 'Léo'): Promi
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function pickRumoursForRound(
@@ -46,14 +46,21 @@ async function pickRumoursForRound(
 
 async function deleteOwnReviewIfPresent(page: Page, albumHref: string): Promise<void> {
   await page.goto(albumHref);
-  const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-  const publishBtn = page.getByRole('button', { name: 'Publicar nota' });
-  await expect(deleteBtn.or(publishBtn)).toBeVisible();
+  const headerScore = page.getByTestId('album-header-score');
+  const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+  const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
+  await expect(editBtn.or(rateBtn)).toBeVisible();
 
-  if (await deleteBtn.isVisible()) {
-    await deleteBtn.click();
-    await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-    await expect(publishBtn).toBeVisible();
+  if (await editBtn.isVisible()) {
+    await editBtn.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+    await dialog
+      .getByTestId('rating-delete-confirm')
+      .getByRole('button', { name: 'Apagar avaliação', exact: true })
+      .click();
+    await expect(rateBtn).toBeVisible();
   }
 }
 
@@ -120,17 +127,20 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
       rumoursAlbumHref = await pickRumoursForRound(page, createdGroupId!, 1);
       await deleteOwnReviewIfPresent(page, rumoursAlbumHref);
 
-      // 2. Regular member (Rafa, not picker, not admin) does NOT see "Encerrar rodada agora".
+      // 2. Regular member (Rafa, not picker, not admin) does NOT see "Encerrar rodada agora" in the "⋯" menu.
       await rafaPage.goto(`/grupos/${createdGroupId}/rodadas/1`);
       await scrollRevealIntoView(rafaPage);
       await expect(rafaPage.getByTestId('round-reveal')).toBeVisible();
+      await rafaPage.getByTestId('round-actions-menu').click();
       await expect(rafaPage.getByRole('button', { name: 'Encerrar rodada agora' })).toHaveCount(0);
+      await rafaPage.keyboard.press('Escape');
 
-      // 3. Picker (Nina, blind) sees both primary "Avaliar" and secondary "Encerrar rodada agora".
+      // 3. Picker (Nina, blind) sees primary "Avaliar" and "Encerrar rodada agora" inside the "⋯" menu.
       await page.goto(`/grupos/${createdGroupId}/rodadas/1`);
       await expect(page.getByTestId('blind-round-progress')).toBeVisible();
       await expect(page.getByText('2 de 3 já avaliaram')).toBeVisible();
 
+      await page.getByTestId('round-actions-menu').click();
       const closeBtn = page.getByRole('button', { name: 'Encerrar rodada agora' });
       await expect(closeBtn).toBeVisible();
       await closeBtn.click();
@@ -144,7 +154,7 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
       await expect(confirmDialog).toContainText('Falta 1 nota: você.');
       await expect(confirmDialog).toContainText('a vez de escolher passa para Rafa');
 
-      // Confirm "Encerrar e revelar" -> round closes, notes reveal, closed-early label appears.
+      // Confirm "Encerrar e revelar" -> round closes, notes reveal statically, closed-early label appears.
       await confirmDialog.getByRole('button', { name: 'Encerrar e revelar' }).click();
       await expect(confirmDialog).toBeHidden();
 
@@ -153,13 +163,10 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
       await expect(page.getByTestId('round-closed-early-label')).toHaveText(
         'Encerrada antes do prazo por você',
       );
+      await page.getByTestId('round-actions-menu').click();
       await expect(page.getByRole('button', { name: 'Encerrar rodada agora' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
 
-      // Skip reveal animation if running and verify friends' scores are visible to Nina.
-      const skipBtn = page.getByRole('button', { name: 'Virar tudo' });
-      if (await skipBtn.isVisible().catch(() => false)) {
-        await skipBtn.click();
-      }
       await expect(page.getByTestId('round-reviews-list')).toBeVisible();
       await expect(page.getByTestId('round-reviews-list')).toContainText('Rafa');
       await expect(page.getByTestId('round-reviews-list')).toContainText('Léo');
@@ -201,14 +208,14 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
       await expect(leoNotice).toContainText('Todo mundo avaliou.');
       await expect(leoNotice).toContainText('em até 24 horas.');
       await expect(leoNotice).not.toContainText('ou agora');
-      await expect(leoPage.getByRole('button', { name: 'Encerrar rodada agora' })).toHaveCount(0);
+      await expect(leoPage.getByRole('button', { name: 'Revelar agora' })).toHaveCount(0);
 
-      // Rafa (picker of Round 2, regular member role) sees the button and all-rated confirmation text.
+      // Rafa (picker of Round 2, regular member role) sees the neutral "Revelar agora" button and all-rated confirmation text.
       await rafaPage.goto(`/grupos/${createdGroupId}/rodadas/2`);
       await expect(rafaPage.getByTestId('round-all-rated-notice')).toContainText(
         'ou agora, se você encerrar',
       );
-      await rafaPage.getByRole('button', { name: 'Encerrar rodada agora' }).click();
+      await rafaPage.getByRole('button', { name: 'Revelar agora' }).click();
       const rafaConfirm = rafaPage.locator('dialog[open]');
       await expect(rafaConfirm).toBeVisible();
       await expect(rafaConfirm).toContainText(

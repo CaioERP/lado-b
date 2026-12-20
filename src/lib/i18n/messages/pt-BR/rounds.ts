@@ -13,6 +13,14 @@ const rounds = {
 
   // Header & state labels
   heading: 'Rodada {number}',
+  headerBackLink: '{groupName} · Rodada {number}',
+  actionsMenuAria: 'Ações da rodada',
+  menuAlbumPage: 'Página do disco',
+  menuHowItWorks: 'Como funciona a rodada',
+  chipAwaitingPick: 'esperando escolha',
+  chipClosed: 'fechada',
+  chipOpen: 'aberta',
+  chipOpenClosesIn: 'aberta · fecha em {time}',
   stateAwaitingPick: 'Aguardando escolha',
   stateClosed: 'Encerrada',
   fallbackPicker: 'um membro',
@@ -34,40 +42,58 @@ const rounds = {
 
   // Blind state
   blindSectionAria: 'Rodada às cegas',
-  blindNotice: 'As notas ficam viradas até você publicar a sua ou a rodada fechar.',
-  whoRatedHeading: 'Quem já avaliou',
+  blindNotice: 'As notas ficam viradas até você publicar a sua.',
   participationAria: 'Participação dos membros na rodada',
-  legendRated: 'Já avaliou',
-  legendPending: 'Ainda não',
+  blindMemberRatedAccessible: '{name}, já avaliou',
+  blindMemberPendingAccessible: '{name}, ainda não avaliou',
+  listenButton: 'Ouvir',
+  streamingServicesAria: 'Onde ouvir este disco',
+  tracksHeading: 'Faixas',
+  tracksSeeAll: 'Ver todas as {count}',
+  tracksShowLess: 'Mostrar menos',
+  discHeading: 'Disco {number}',
 
   // Rating sheet
   rateButton: 'Avaliar',
   rateSheetTitle: 'Avaliar {title}',
-  rateSheetDescription: 'Rodada {number} em {groupName}. Ao publicar, as notas dos amigos viram.',
+  rateSheetDescription: 'Rodada {number} em {groupName}. Ao publicar, você vê as notas dos amigos.',
 
-  // Close early surface & button
-  closeSectionAria: 'Encerrar rodada',
-  closeEarlyHintAllRated:
-    'Todo mundo já avaliou. Você pode encerrar a rodada agora para abrir a próxima.',
-  closeEarlyHintOpen:
-    'Rodada aberta. Você pode encerrar antes do prazo para revelar as notas para todo mundo.',
+  // Close early sheet & actions
   closeEarlyButton: 'Encerrar rodada agora',
+  revealNowButton: 'Revelar agora',
   closeEarlySheetTitle: 'Encerrar rodada agora?',
   closeEarlyConfirmButton: 'Encerrar e revelar',
 
-  // Round summary stats & favorite track & pending members
-  summaryHeading: 'Resumo da rodada',
+  // Group card, face ruler, favorite track & desktop rail
   ratedOfTotal: '{rated} de {total} avaliaram',
+  ratedShortOfTotal: '{rated} de {total}',
+  missingMembers: {
+    one: 'falta {names}',
+    other: 'faltam {names}',
+  },
   onlyOneScoreSoFar: 'Só 1 nota até agora',
+  onlyYourScoreSoFar: 'Só a sua nota até agora',
   groupFavoriteTrackHeading: 'Faixa favorita do grupo',
   trackRatingsCount: {
     one: '1 avaliação',
     other: '{count} avaliações',
   },
-  pendingOpenAria: 'Ainda não avaliaram',
-  pendingClosedAria: 'Não avaliaram na rodada',
-  pendingOpenHeading: 'Ainda faltam avaliar',
-  pendingClosedHeading: 'Não avaliaram',
+  faceRulerAria: 'Distribuição das notas na rodada',
+  faceRulerListAria: 'Notas da rodada em {group}',
+  faceRulerItemLabel: '{name}, {score}',
+  faceRulerViewerItemLabel: '{name} (você), {score}',
+  railAria: 'Detalhes da rodada',
+  railPendingHeading: 'Quem falta',
+  railPendingListAria: 'Membros que ainda não avaliaram',
+  railAllRated: 'Todo mundo já avaliou',
+  railTracksHeading: 'Faixas',
+  railTracksListAria: 'Faixas do disco da rodada',
+  railTrackAvgSr: {
+    one: 'Média do grupo {avg} em 1 avaliação',
+    other: 'Média do grupo {avg} em {count} avaliações',
+  },
+  railFavoriteTrackBadge: 'Favorita',
+  railFavoriteTrackSr: 'Faixa favorita do grupo',
   noReviewsEmpty: 'Nenhuma avaliação foi publicada para este disco nesta rodada.',
   rateAlbumCta: 'Avaliar disco',
 

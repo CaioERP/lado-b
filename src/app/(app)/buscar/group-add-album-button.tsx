@@ -2,9 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type FormEvent } from 'react';
+import { MemberTagPicker } from '@/components/groups/member-tag-picker';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { addDeezerAlbumToGroupAction } from '@/lib/actions/group';
+import type { GroupMemberAvatar } from '@/lib/data/groups';
 import { GROUP_ALBUM_NOTE_MAX_LENGTH } from '@/lib/domain/group';
 import { useTranslations } from '@/lib/i18n/client';
 
@@ -14,6 +16,7 @@ interface GroupAddAlbumButtonProps {
   deezerId: number;
   albumTitle: string;
   initiallyInGroup: boolean;
+  members?: readonly GroupMemberAvatar[];
 }
 
 export function GroupAddAlbumButton({
@@ -22,6 +25,7 @@ export function GroupAddAlbumButton({
   deezerId,
   albumTitle,
   initiallyInGroup,
+  members = [],
 }: GroupAddAlbumButtonProps) {
   const router = useRouter();
   const t = useTranslations('search');
@@ -29,6 +33,7 @@ export function GroupAddAlbumButton({
   const [inGroup, setInGroup] = useState(initiallyInGroup);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -50,7 +55,12 @@ export function GroupAddAlbumButton({
 
     setError(null);
     startTransition(async () => {
-      const result = await addDeezerAlbumToGroupAction(groupId, deezerId, trimmed || null);
+      const result = await addDeezerAlbumToGroupAction(
+        groupId,
+        deezerId,
+        trimmed || null,
+        taggedMemberIds,
+      );
       if (!result.ok) {
         setError(result.error);
         return;
@@ -59,6 +69,7 @@ export function GroupAddAlbumButton({
       setInGroup(true);
       setOpen(false);
       setNote('');
+      setTaggedMemberIds([]);
       router.refresh();
     });
   }
@@ -110,6 +121,15 @@ export function GroupAddAlbumButton({
               {note.trim().length}/{GROUP_ALBUM_NOTE_MAX_LENGTH}
             </p>
           </div>
+
+          <MemberTagPicker
+            members={members}
+            selectedIds={taggedMemberIds}
+            onChange={setTaggedMemberIds}
+            label={t('whoWillLikeLabel')}
+            hint={t('whoWillLikeHint')}
+            disabled={isPending}
+          />
 
           {error ? (
             <p

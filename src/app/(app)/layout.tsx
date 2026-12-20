@@ -2,13 +2,16 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
+import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
+import { RightRail } from '@/components/app/right-rail';
+import { RouteRail } from '@/components/app/route-rail';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
+import { HomeRail } from '@/components/home/home-rail';
 import { TrendingRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
-import { TrendingRailVisibility } from '@/components/trending/trending-rail-visibility';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -48,7 +51,13 @@ function BellIcon() {
   );
 }
 
-export default async function AppShellLayout({ children }: { children: ReactNode }) {
+export default async function AppShellLayout({
+  children,
+  rail,
+}: {
+  children: ReactNode;
+  rail: ReactNode;
+}) {
   // Identity is verified locally (no round-trip), so the profile and the unread count can be
   // fetched concurrently instead of one after the other.
   const identity = await getSessionIdentity();
@@ -186,17 +195,30 @@ export default async function AppShellLayout({ children }: { children: ReactNode
         <AppFooter isAdmin={isAdmin} />
       </main>
 
-      {/* Desktop right rail (xl+): weekly trending albums and who to follow */}
-      <aside
-        aria-label={tTrending('railAria')}
-        className="hidden xl:sticky xl:top-0 xl:block xl:h-dvh xl:overflow-y-auto xl:py-10"
-      >
-        <TrendingRailVisibility>
+      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id] and /grupos/[id], weekly trending elsewhere */}
+      <RightRail
+        homeLabel={t('homeRailAria')}
+        trendingLabel={tTrending('railAria')}
+        contextLabel={t('sideRailAria')}
+        home={
           <Suspense fallback={<TrendingRailSkeleton />}>
-            <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+            <HomeRail
+              supabase={identity.supabase}
+              viewerId={identity.user.id}
+              activeRounds={activeRounds}
+            />
           </Suspense>
-        </TrendingRailVisibility>
-      </aside>
+        }
+        trending={
+          <AlbumRightRailHost>
+            <RouteRail slot={rail}>
+              <Suspense fallback={<TrendingRailSkeleton />}>
+                <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+              </Suspense>
+            </RouteRail>
+          </AlbumRightRailHost>
+        }
+      />
 
       {/* Mobile bottom navigation */}
       <AppNav username={username} variant="bottom" pendingRoundRatings={pendingRoundRatings} />

@@ -56,6 +56,10 @@ const push = {
   optReactionDesc: 'Quando alguém reagir a uma avaliação sua.',
   optCommentLabel: 'Comentários',
   optCommentDesc: 'Quando comentarem em uma avaliação sua ou em uma conversa que você participa.',
+  optGroupAlbumTagLabel: 'Indicações pra você',
+  optGroupAlbumTagDesc: 'Quando alguém marcar você numa indicação de disco no grupo.',
+  optReviewMentionLabel: 'Menções em reviews',
+  optReviewMentionDesc: 'Quando alguém citar você com @ numa avaliação.',
   optWeeklyRetroLabel: 'Retrospectiva da semana',
   optWeeklyRetroDesc: 'Resumo semanal nas segundas com os discos que você avaliou.',
   titleRoundOpened: 'Nova rodada',
@@ -66,6 +70,8 @@ const push = {
   titleNewFollower: 'Novo seguidor',
   titleReaction: 'Nova reação',
   titleComment: 'Novo comentário',
+  titleGroupAlbumTag: 'Indicação pra você',
+  titleReviewMention: 'Menção em review',
   titleWeeklyRetro: 'Retrospectiva da semana',
   testPushTitle: 'Lado B',
   testPushBody: 'Tudo certo! Você vai receber avisos neste aparelho.',
@@ -107,6 +113,8 @@ const push = {
   bodyCommentOtherWithAuthor:
     '{actorName} também comentou na avaliação de {reviewAuthorName} sobre {albumTitle}',
   bodyCommentOtherGeneric: '{actorName} também comentou numa avaliação de {albumTitle}',
+  bodyGroupAlbumTag: '{actorName} acha que você vai gostar de {albumTitle}',
+  bodyReviewMention: '{actorName} citou você numa review de {albumTitle}',
   bodyWeeklyRetroCount: {
     one: 'Sua retrospectiva da semana chegou: 1 disco avaliado',
     other: 'Sua retrospectiva da semana chegou: {count} discos avaliados',

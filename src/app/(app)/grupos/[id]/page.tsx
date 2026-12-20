@@ -1,33 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { MatchNumber } from '@/components/match/match-number';
+import { FeaturedRoundCard } from '@/components/groups/featured-round-card';
+import { GroupMatchRanking } from '@/components/groups/group-match-ranking';
+import { GroupTabsNav } from '@/components/groups/group-tabs-nav';
 import { GroupAwardsSection } from '@/components/retention/group-awards-section';
-import { RoundHowItWorks } from '@/components/rounds/round-how-it-works';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
-import { PolemicaBlock } from '@/components/social/polemica-block';
-import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
-import { Score } from '@/components/ui/score';
-import { Surface } from '@/components/ui/surface';
 import { isUuid } from '@/lib/data/albums';
-import { getGroupActivity, getGroupDetail, getGroupRow } from '@/lib/data/groups';
+import { getGroupDetail, getGroupRow } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
 import { getGroupSeasonAwards } from '@/lib/data/retention';
 import { advanceGroupRounds, getGroupRoundsOverview } from '@/lib/data/rounds';
-import { getGroupPolemica, getGroupReviewsSocial } from '@/lib/data/social';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
-import type { MatchConfidence } from '@/lib/domain/match';
+import { buildGroupTabHref, filterIndications, resolveGroupTab } from '@/lib/domain/group-page';
 import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
-import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
-import {
-  formatPickerTurnHeadline,
-  formatRoundClosesLabel,
-  formatRoundProgressLabel,
-} from '@/lib/domain/round';
-import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
+import { formatRoundClosesLabel } from '@/lib/domain/round';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
@@ -43,27 +33,14 @@ interface GroupPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-type GroupTab = 'albuns' | 'rodadas' | 'atividade' | 'match' | 'premios' | 'membros';
+const NEUTRAL_BUTTON_CLASS =
+  'inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha';
 
 function firstParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
     return value[0] ?? '';
   }
   return value ?? '';
-}
-
-function parseTab(raw: string): GroupTab {
-  const normalized = raw.trim().toLowerCase();
-  if (
-    normalized === 'albuns' ||
-    normalized === 'atividade' ||
-    normalized === 'match' ||
-    normalized === 'premios' ||
-    normalized === 'membros'
-  ) {
-    return normalized;
-  }
-  return 'rodadas';
 }
 
 export async function generateMetadata({ params }: GroupPageProps): Promise<Metadata> {
@@ -103,19 +80,30 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
     notFound();
   }
 
+  const resolvedTab = resolveGroupTab(query.aba);
+  const rawSeason = firstParam(query.temporada).trim();
+  if (resolvedTab.legacy) {
+    // Links from before the rework (?aba=albuns|match|premios|atividade) keep working.
+    redirect(
+      buildGroupTabHref(id, resolvedTab.tab, {
+        temporada: resolvedTab.tab === 'ranking' ? rawSeason || null : null,
+        anchor: resolvedTab.anchor,
+      }),
+    );
+  }
+
   const t = getTranslator(locale, 'groups');
-  const activeTab = parseTab(firstParam(query.aba));
+  const activeTab = resolvedTab.tab;
   const selectedSeason = parseSeasonKey(query.temporada);
   const justCreated = firstParam(query.criado) === '1';
 
   // Wave 1: lazy round advancement (only creates/updates awaiting_pick rounds) runs alongside
-  // group detail (without activity), group polêmica, and tab-specific read queries.
-  const [, detail, groupPolemica, matchRanking, seasonAwards] = await Promise.all([
+  // group detail (without activity) and the Ranking tab's read queries.
+  const [, detail, matchRanking, seasonAwards] = await Promise.all([
     advanceGroupRounds(session.supabase, id),
     getGroupDetail(session.supabase, id, session.user.id, { includeActivity: false }),
-    getGroupPolemica(session.supabase, id),
-    activeTab === 'match' ? getGroupMatchRanking(session.supabase, id) : Promise.resolve([]),
-    activeTab === 'premios'
+    activeTab === 'ranking' ? getGroupMatchRanking(session.supabase, id) : Promise.resolve([]),
+    activeTab === 'ranking'
       ? getGroupSeasonAwards(session.supabase, id, selectedSeason)
       : Promise.resolve([]),
   ]);
@@ -129,67 +117,21 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
 
-  const memberIds = detail.members.map((m) => m.userId);
-  const albumIds = detail.albums.map((a) => a.albumId);
-
-  // Wave 2 + 3: rounds overview (already advanced in Wave 1) and, only on `atividade`,
-  // group activity followed by its social threads run concurrently.
-  const [roundsOverview, activityBundle] = await Promise.all([
-    getGroupRoundsOverview(
-      session.supabase,
-      detail.group.id,
-      session.user.id,
-      detail.group.roundsEnabled,
-      detail.allMemberIds,
-      { skipAdvance: true },
-    ),
-    activeTab === 'atividade'
-      ? (async () => {
-          const activity = await getGroupActivity(session.supabase, albumIds, memberIds);
-          const activitySocial =
-            activity.length > 0
-              ? await getGroupReviewsSocial(
-                  session.supabase,
-                  detail.group.id,
-                  activity.map((item) => item.id),
-                  session.user.id,
-                )
-              : ({} as Record<string, ReviewSocialData>);
-          return { activity, activitySocial };
-        })()
-      : Promise.resolve({
-          activity: detail.activity,
-          activitySocial: {} as Record<string, ReviewSocialData>,
-        }),
-  ]);
-
-  const { activity, activitySocial } = activityBundle;
-
-  const viewerPairs = matchRanking.filter(
-    (pair) => pair.userA.id === session.user.id || pair.userB.id === session.user.id,
+  // Wave 2: rounds overview (already advanced in Wave 1).
+  const roundsOverview = await getGroupRoundsOverview(
+    session.supabase,
+    detail.group.id,
+    session.user.id,
+    detail.group.roundsEnabled,
+    detail.allMemberIds,
+    { skipAdvance: true },
   );
 
   const featuredRound = roundsOverview.featuredRound;
-  const isViewerPicker = featuredRound?.picker?.id === session.user.id;
-  const roundHasPrimaryCta = Boolean(
-    featuredRound &&
-    ((featuredRound.state === 'awaiting_pick' && isViewerPicker) ||
-      (featuredRound.state === 'open' && !roundsOverview.viewerHasReviewedFeatured)),
+  const indications = filterIndications(
+    detail.albums,
+    roundsOverview.rounds.map((round) => round.album?.id),
   );
-  const featuredRatedCount = roundsOverview.featuredProgress.filter((m) => m.hasReviewed).length;
-  const openRoundNumber = roundsOverview.rounds.find((r) => r.state === 'open')?.number ?? null;
-  const now = new Date();
-
-  function formatConfidence(confidence: MatchConfidence): string {
-    switch (confidence) {
-      case 'preliminar':
-        return t('confidencePreliminar');
-      case 'confiavel':
-        return t('confidenceConfiavel');
-      case 'solido':
-        return t('confidenceSolido');
-    }
-  }
 
   return (
     <TranslationsProvider namespaces={['groups', 'social']}>
@@ -238,23 +180,10 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href={`/buscar?grupo=${detail.group.id}`}
-                className={
-                  roundHasPrimaryCta
-                    ? 'inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha'
-                    : 'inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80'
-                }
-              >
+            <div className="flex items-center gap-2.5">
+              {/* Always neutral: the round card holds the screen's only lime action. */}
+              <Link href={`/buscar?grupo=${detail.group.id}`} className={NEUTRAL_BUTTON_CLASS}>
                 {t('addAlbumCta')}
-              </Link>
-
-              <Link
-                href={`/grupos/${detail.group.id}/retrospectiva`}
-                className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha"
-              >
-                {t('retrospectiveCta')}
               </Link>
 
               {canManage ? <GroupManageMenu groupId={detail.group.id} /> : null}
@@ -262,297 +191,25 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           </header>
         </div>
 
-        {/* Featured round block at top inside Surface */}
         {featuredRound ? (
-          <Surface as="section" aria-label={t('featuredRoundAria')} className="space-y-4">
-            {featuredRound.state === 'awaiting_pick' ? (
-              <>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="display-condensed text-title text-papel">
-                    {t('roundNumberHeading', { number: featuredRound.number })}
-                  </h2>
-                  <span className="text-caption text-encarte">{t('awaitingPickStatus')}</span>
-                </div>
-
-                <p className="text-body text-papel">
-                  {formatPickerTurnHeadline(
-                    featuredRound.picker?.displayName ?? t('fallbackPicker'),
-                    isViewerPicker,
-                    featuredRound.pickerDeadline,
-                    undefined,
-                    locale,
-                  )}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {isViewerPicker ? (
-                    <Link
-                      href={`/buscar?grupo=${detail.group.id}&rodada=${featuredRound.id}`}
-                      className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
-                    >
-                      {t('pickAlbumCta')}
-                    </Link>
-                  ) : null}
-                  <Link
-                    href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
-                  >
-                    {t('viewRoundCta')}
-                  </Link>
-                </div>
-              </>
-            ) : featuredRound.state === 'open' && featuredRound.album ? (
-              <>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="display-condensed text-title text-papel">
-                    {t('roundNumberHeading', { number: featuredRound.number })}
-                  </h2>
-                  {featuredRound.closesAt ? (
-                    <span className="text-caption tabular-nums text-encarte">
-                      {formatRoundClosesLabel(featuredRound.closesAt, undefined, locale)}
-                    </span>
-                  ) : null}
-                </div>
-
-                <Link
-                  href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
-                  className="group flex items-start gap-3.5 rounded-control"
-                >
-                  <Cover
-                    src={featuredRound.album.coverUrl}
-                    alt=""
-                    size="md"
-                    seed={`${featuredRound.album.artist}-${featuredRound.album.title}`}
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                      {featuredRound.album.title}
-                    </p>
-                    <p className="truncate text-caption text-encarte">
-                      {featuredRound.album.artist}
-                    </p>
-                    {featuredRound.picker ? (
-                      <p className="pt-0.5 text-caption text-encarte/80">
-                        {t('pickedBy', { name: featuredRound.picker.displayName })}
-                      </p>
-                    ) : null}
-                  </div>
-                </Link>
-
-                <div className="space-y-2.5">
-                  <p className="text-caption font-semibold tabular-nums text-papel">
-                    {formatRoundProgressLabel(
-                      featuredRatedCount,
-                      roundsOverview.featuredProgress.length,
-                      locale,
-                    )}
-                  </p>
-
-                  <ul
-                    aria-label={t('roundParticipationAria')}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    {roundsOverview.featuredProgress.map((member) => (
-                      <li
-                        key={member.userId}
-                        className="inline-flex items-center gap-1.5 rounded-pill border border-linha bg-vinil py-1 pl-1 pr-2.5"
-                      >
-                        <Avatar
-                          name={member.displayName}
-                          src={member.avatarUrl}
-                          color={member.avatarColor}
-                          size="sm"
-                          decorative
-                          className={member.hasReviewed ? '' : 'opacity-45'}
-                        />
-                        <span
-                          className={[
-                            'text-[0.75rem]',
-                            member.hasReviewed ? 'font-semibold text-papel' : 'text-encarte',
-                          ].join(' ')}
-                        >
-                          {member.displayName}
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className={[
-                            'h-2 w-2 rounded-pill',
-                            member.hasReviewed ? 'bg-agulha' : 'border border-borda-controle',
-                          ].join(' ')}
-                        />
-                        <span className="sr-only">
-                          {member.hasReviewed
-                            ? t('memberStatusRatedSr')
-                            : t('memberStatusPendingSr')}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                  {!roundsOverview.viewerHasReviewedFeatured ? (
-                    <>
-                      <Link
-                        href={`/album/${featuredRound.album.id}`}
-                        className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
-                      >
-                        {t('rateCta')}
-                      </Link>
-                      <Link
-                        href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
-                        className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-caption font-semibold text-papel transition-colors hover:bg-linha"
-                      >
-                        {t('viewRoundCta')}
-                      </Link>
-                    </>
-                  ) : (
-                    <Link
-                      href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
-                      className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
-                    >
-                      {t('viewRoundScoresCta')}
-                    </Link>
-                  )}
-                </div>
-              </>
-            ) : featuredRound.album ? (
-              <>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="display-condensed text-title text-papel">
-                    {t('roundNumberHeading', { number: featuredRound.number })}
-                  </h2>
-                  <span className="text-caption text-encarte">{t('closedStatus')}</span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Cover
-                      src={featuredRound.album.coverUrl}
-                      alt={t('coverAlt', { title: featuredRound.album.title })}
-                      size="sm"
-                      seed={`${featuredRound.album.artist}-${featuredRound.album.title}`}
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-body font-semibold text-papel">
-                        {featuredRound.album.title}
-                      </p>
-                      <p className="truncate text-caption text-encarte">
-                        {featuredRound.album.artist}
-                      </p>
-                    </div>
-                  </div>
-
-                  {featuredRound.groupScore ? (
-                    <GroupScoreBadge groupScore={featuredRound.groupScore} variant="compact" />
-                  ) : null}
-                </div>
-
-                <div>
-                  <Link
-                    href={`/grupos/${detail.group.id}/rodadas/${featuredRound.number}`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-vinil px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
-                  >
-                    {t('viewRevealCta')}
-                  </Link>
-                </div>
-              </>
-            ) : null}
-
-            <RoundHowItWorks />
-          </Surface>
+          <FeaturedRoundCard
+            groupId={detail.group.id}
+            round={featuredRound}
+            progress={roundsOverview.featuredProgress}
+            viewerId={session.user.id}
+            viewerHasReviewed={roundsOverview.viewerHasReviewedFeatured}
+            locale={locale}
+          />
         ) : null}
 
-        {groupPolemica ? (
-          <PolemicaBlock polemica={groupPolemica} groupId={detail.group.id} variant="group" />
-        ) : null}
+        <GroupTabsNav groupId={detail.group.id} active={activeTab} locale={locale} />
 
-        <nav
-          aria-label={t('tabsAria')}
-          className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-linha [scrollbar-width:none] sm:gap-2 [&>a]:shrink-0"
-        >
-          <Link
-            href={`/grupos/${detail.group.id}`}
-            aria-current={activeTab === 'rodadas' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'rodadas'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabRounds')}
-          </Link>
-          <Link
-            href={`/grupos/${detail.group.id}?aba=albuns`}
-            aria-current={activeTab === 'albuns' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'albuns'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabAlbums')}
-          </Link>
-          <Link
-            href={`/grupos/${detail.group.id}?aba=atividade`}
-            aria-current={activeTab === 'atividade' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'atividade'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabActivity')}
-          </Link>
-          <Link
-            href={`/grupos/${detail.group.id}?aba=match`}
-            aria-current={activeTab === 'match' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'match'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabMatch')}
-          </Link>
-          <Link
-            href={`/grupos/${detail.group.id}?aba=premios`}
-            aria-current={activeTab === 'premios' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'premios'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabAwards')}
-          </Link>
-          <Link
-            href={`/grupos/${detail.group.id}?aba=membros`}
-            aria-current={activeTab === 'membros' ? 'page' : undefined}
-            className={[
-              'inline-flex min-h-11 items-center border-b-2 px-2.5 text-body font-semibold transition-colors sm:px-3',
-              activeTab === 'membros'
-                ? 'border-agulha text-papel'
-                : 'border-transparent text-encarte hover:text-papel',
-            ].join(' ')}
-          >
-            {t('tabMembers')}
-          </Link>
-        </nav>
-
-        {activeTab === 'albuns' ? (
+        {activeTab === 'indicacoes' ? (
           <GroupAlbumsList
             groupId={detail.group.id}
             viewerId={session.user.id}
             viewerRole={detail.viewerRole}
-            initialAlbums={detail.albums}
-            openRoundAlbumId={roundsOverview.openRoundAlbumId}
-            openRoundNumber={openRoundNumber}
+            initialAlbums={indications}
           />
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
@@ -565,7 +222,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
                 {canManage ? (
                   <Link
                     href={`/grupos/${detail.group.id}/configuracoes#rodadas`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
+                    className={NEUTRAL_BUTTON_CLASS}
                   >
                     {t('configureRoundsCta')}
                   </Link>
@@ -642,245 +299,45 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               </List>
             )}
           </section>
-        ) : activeTab === 'atividade' ? (
-          <section aria-label={t('activitySectionAria')} className="space-y-3">
-            {activity.length === 0 ? (
-              <p className="max-w-[54ch] py-6 text-body text-encarte">{t('activityEmpty')}</p>
-            ) : (
-              <List aria-label={t('activityListAria')}>
-                {activity.map((item) => {
-                  const isOwn = item.author.id === session.user.id;
-                  return (
-                    <li key={item.id} className="space-y-2.5 py-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 flex-1 items-start gap-3">
-                          <Link href={`/album/${item.album.id}`} className="shrink-0">
-                            <Cover
-                              src={item.album.coverUrl}
-                              alt={t('coverAlt', { title: item.album.title })}
-                              size="sm"
-                              seed={`${item.album.artist}-${item.album.title}`}
-                            />
-                          </Link>
+        ) : activeTab === 'ranking' ? (
+          <div className="space-y-10">
+            <section aria-labelledby="group-ranking-match" className="space-y-4">
+              <h2 id="group-ranking-match" className="display-condensed text-title text-papel">
+                {t('matchHeading')}
+              </h2>
+              <GroupMatchRanking
+                ranking={matchRanking}
+                viewerId={session.user.id}
+                locale={locale}
+              />
+            </section>
 
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-body text-papel">
-                              <Link
-                                href={`/u/${item.author.username}`}
-                                className="font-semibold hover:text-agulha"
-                              >
-                                {item.author.displayName}
-                              </Link>{' '}
-                              <span className="text-encarte">{t('ratedVerb')}</span>{' '}
-                              <Link
-                                href={`/album/${item.album.id}`}
-                                className="font-semibold hover:text-agulha"
-                              >
-                                {item.album.title}
-                              </Link>
-                            </p>
-                            <p className="truncate text-caption text-encarte">
-                              {item.album.artist}
-                            </p>
-                            <p className="text-caption text-encarte/80">
-                              {formatReviewDatePtBr(item.createdAt, now, locale)}
-                            </p>
-                          </div>
-                        </div>
+            <section
+              id="premios"
+              aria-labelledby="group-ranking-awards"
+              className="scroll-mt-24 space-y-4 border-t border-linha pt-8"
+            >
+              <h2 id="group-ranking-awards" className="display-condensed text-title text-papel">
+                {t('awardsHeading')}
+              </h2>
+              <GroupAwardsSection
+                groupId={detail.group.id}
+                viewerId={session.user.id}
+                selectedSeason={selectedSeason}
+                availableSeasons={availableSeasons}
+                awards={seasonAwards}
+              />
+            </section>
 
-                        <Score
-                          value={item.score}
-                          size="md"
-                          tone={isOwn ? 'mine' : 'other'}
-                          className="shrink-0"
-                        />
-                      </div>
-
-                      {item.favoriteTrackTitle ? (
-                        <p className="pl-[3.75rem] text-caption text-encarte">
-                          {t('favoriteTrackLabel')}{' '}
-                          <span className="text-papel">{item.favoriteTrackTitle}</span>
-                        </p>
-                      ) : null}
-
-                      {item.tags.length > 0 ? (
-                        <ul
-                          aria-label={t('reviewTagsAria')}
-                          className="flex flex-wrap gap-1.5 pl-[3.75rem]"
-                        >
-                          {item.tags.map((tag) => (
-                            <li
-                              key={tag}
-                              className="rounded-pill border border-linha px-2.5 py-0.5 text-caption text-encarte"
-                            >
-                              {formatReviewTag(tag, locale)}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-
-                      {item.body ? (
-                        <p className="max-w-[65ch] whitespace-pre-line pl-[3.75rem] text-body text-papel/90">
-                          {item.body}
-                        </p>
-                      ) : null}
-
-                      <ReviewSocialBar
-                        key={`${detail.group.id}-${item.id}`}
-                        groupId={detail.group.id}
-                        reviewId={item.id}
-                        viewerId={session.user.id}
-                        canModerate={canManage}
-                        albumId={item.album.id}
-                        initialSocial={
-                          activitySocial[item.id] ?? {
-                            reactions: REACTION_KINDS.map((kind) => ({
-                              kind,
-                              count: 0,
-                              reactedByViewer: false,
-                            })),
-                            comments: [],
-                          }
-                        }
-                        className="pl-[3.75rem]"
-                      />
-                    </li>
-                  );
-                })}
-              </List>
-            )}
-          </section>
-        ) : activeTab === 'match' ? (
-          <section aria-label={t('matchRankingAria')} className="space-y-6">
-            {matchRanking.length === 0 ? (
-              <p className="max-w-[56ch] py-6 text-body text-encarte">{t('matchEmpty')}</p>
-            ) : (
-              <>
-                {viewerPairs.length > 0 ? (
-                  <div className="space-y-2.5">
-                    <h2 className="text-caption font-semibold text-papel">
-                      {t('yourMatchesHeading')}
-                    </h2>
-                    <ul aria-label={t('yourMatchesHeading')} className="flex flex-wrap gap-2">
-                      {viewerPairs.map((pair) => {
-                        const other = pair.userA.id === session.user.id ? pair.userB : pair.userA;
-                        return (
-                          <li key={`${pair.userA.id}-${pair.userB.id}`}>
-                            <Link
-                              href={`/match/${other.username}`}
-                              className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-linha bg-capa px-3 py-1.5 transition-colors hover:border-agulha"
-                            >
-                              <Avatar
-                                name={other.displayName}
-                                src={other.avatarUrl}
-                                color={other.avatarColor}
-                                size="sm"
-                                decorative
-                              />
-                              <span className="text-caption font-semibold text-papel">
-                                {other.displayName}
-                              </span>
-                              <MatchNumber value={pair.finalMatch} size="sm" />
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ) : null}
-
-                <div className="space-y-2">
-                  <h2 className="text-caption font-semibold text-encarte">
-                    {t('allPairsHeading')}
-                  </h2>
-
-                  <ol aria-label={t('matchRankingAria')} className="divide-y divide-linha">
-                    {matchRanking.map((pair, index) => {
-                      const includesViewer =
-                        pair.userA.id === session.user.id || pair.userB.id === session.user.id;
-                      const firstPerson =
-                        pair.userB.id === session.user.id ? pair.userB : pair.userA;
-                      const secondPerson =
-                        pair.userB.id === session.user.id ? pair.userA : pair.userB;
-
-                      const rowInner = (
-                        <>
-                          <span className="w-6 shrink-0 text-right text-caption font-semibold tabular-nums text-encarte">
-                            {index + 1}
-                          </span>
-
-                          <div className="flex shrink-0 items-center -space-x-2" aria-hidden="true">
-                            <Avatar
-                              name={firstPerson.displayName}
-                              src={firstPerson.avatarUrl}
-                              color={firstPerson.avatarColor}
-                              size="sm"
-                              decorative
-                              className="ring-2 ring-vinil"
-                            />
-                            <Avatar
-                              name={secondPerson.displayName}
-                              src={secondPerson.avatarUrl}
-                              color={secondPerson.avatarColor}
-                              size="sm"
-                              decorative
-                              className="ring-2 ring-vinil"
-                            />
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-body font-semibold text-papel">
-                              {t('pairNames', {
-                                first: firstPerson.displayName,
-                                second: secondPerson.displayName,
-                              })}
-                              {includesViewer ? (
-                                <span className="ml-2 inline-flex rounded-pill border border-agulha/40 px-2 py-0.5 align-middle text-[0.6875rem] font-semibold text-agulha">
-                                  {t('youBadge')}
-                                </span>
-                              ) : null}
-                            </p>
-                            <p className="text-caption tabular-nums text-encarte">
-                              {formatConfidence(pair.confidence)} —{' '}
-                              {t('commonAlbumsCount', { count: pair.commonCount })}
-                            </p>
-                          </div>
-
-                          <MatchNumber value={pair.finalMatch} size="md" className="shrink-0" />
-                        </>
-                      );
-
-                      return (
-                        <li
-                          key={`${pair.userA.id}-${pair.userB.id}`}
-                          className={includesViewer ? 'border-l-2 border-agulha pl-2.5' : undefined}
-                        >
-                          {includesViewer ? (
-                            <Link
-                              href={`/match/${secondPerson.username}`}
-                              className="group -mx-2 flex min-h-14 items-center gap-3 rounded-control px-2 py-3 transition-colors hover:bg-capa/70 active:bg-capa"
-                            >
-                              {rowInner}
-                            </Link>
-                          ) : (
-                            <div className="flex min-h-14 items-center gap-3 py-3">{rowInner}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
-              </>
-            )}
-          </section>
-        ) : activeTab === 'premios' ? (
-          <GroupAwardsSection
-            groupId={detail.group.id}
-            viewerId={session.user.id}
-            selectedSeason={selectedSeason}
-            availableSeasons={availableSeasons}
-            awards={seasonAwards}
-          />
+            <div className="border-t border-linha pt-6">
+              <Link
+                href={`/grupos/${detail.group.id}/retrospectiva`}
+                className={NEUTRAL_BUTTON_CLASS}
+              >
+                {t('retrospectiveCta')}
+              </Link>
+            </div>
+          </div>
         ) : (
           <GroupMembersList
             groupId={detail.group.id}

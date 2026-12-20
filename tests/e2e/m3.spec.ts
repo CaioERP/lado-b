@@ -4,7 +4,7 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Theo'): Promise<void> 
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe.serial('M3 groups, invite links, group albums, and access control', () => {
@@ -40,8 +40,8 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await expect(page.getByRole('heading', { name: groupName })).toBeVisible();
       await expect(page.getByRole('main').getByRole('status')).toContainText('Grupo criado');
 
-      // Open Gerenciar menu -> Configurações -> Invites manager, create an invite link, and copy it
-      await page.getByRole('button', { name: 'Gerenciar' }).click();
+      // Open Gerenciar grupo (⋯) menu -> Configurações -> Invites manager, create an invite link, and copy it
+      await page.getByRole('button', { name: 'Gerenciar grupo' }).click();
       await page.getByRole('link', { name: 'Configurações' }).click();
       await expect(page).toHaveURL(new RegExp(`/grupos/${createdGroupId}/configuracoes$`));
 
@@ -153,10 +153,11 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       await expect(page.getByRole('heading', { name: /Rumours/i })).toBeVisible();
 
-      // Open "Adicionar a um grupo" Sheet
-      await page.getByRole('button', { name: 'Adicionar a um grupo' }).click();
+      // Open "Indicar ao grupo" Sheet via the album header "⋯" menu
+      await page.getByTestId('album-more-actions').click();
+      await page.getByRole('button', { name: 'Indicar ao grupo' }).click();
       const dialog = page.locator('dialog[open]');
-      await expect(dialog.getByRole('heading', { name: 'Adicionar a um grupo' })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: 'Indicar ao grupo' })).toBeVisible();
 
       const domingoRow = dialog.getByRole('listitem').filter({ hasText: 'Domingo de Disco' });
       await expect(domingoRow).toBeVisible();
@@ -166,8 +167,8 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
         addedToDomingo = true;
       } else {
         await domingoRow.getByRole('radio').check();
-        await dialog.getByLabel(/Nota para o grupo/i).fill('Clássico de domingo.');
-        await dialog.getByRole('button', { name: 'Adicionar ao grupo' }).click();
+        await dialog.getByLabel(/Mensagem para o grupo/i).fill('Clássico de domingo.');
+        await dialog.getByRole('button', { name: 'Indicar ao grupo' }).click();
         addedToDomingo = true;
       }
 
@@ -175,12 +176,12 @@ test.describe.serial('M3 groups, invite links, group albums, and access control'
     } finally {
       if (addedToDomingo && domingoGroupHref) {
         try {
-          await page.goto(`${domingoGroupHref}?aba=albuns`);
-          const albumsList = page.getByRole('list', { name: 'Discos do grupo' });
+          await page.goto(`${domingoGroupHref}?aba=indicacoes`);
+          const albumsList = page.getByRole('list', { name: 'Discos indicados ao grupo' });
           await expect(albumsList).toBeVisible({ timeout: 5000 });
           const rumoursItem = albumsList.getByRole('listitem').filter({ hasText: /Rumours/i });
           if ((await rumoursItem.count()) > 0) {
-            await page.getByRole('button', { name: 'Editar lista de discos do grupo' }).click();
+            await page.getByRole('button', { name: 'Editar lista de indicações do grupo' }).click();
             await rumoursItem
               .first()
               .getByRole('button', { name: /Remover/i })

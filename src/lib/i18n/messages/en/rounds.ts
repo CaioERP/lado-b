@@ -14,6 +14,14 @@ const rounds = {
 
   // Header & state labels
   heading: 'Round {number}',
+  headerBackLink: '{groupName} · Round {number}',
+  actionsMenuAria: 'Round actions',
+  menuAlbumPage: 'Album page',
+  menuHowItWorks: 'How rounds work',
+  chipAwaitingPick: 'awaiting pick',
+  chipClosed: 'closed',
+  chipOpen: 'open',
+  chipOpenClosesIn: 'open · closes in {time}',
   stateAwaitingPick: 'Awaiting pick',
   stateClosed: 'Closed',
   fallbackPicker: 'a member',
@@ -35,39 +43,59 @@ const rounds = {
 
   // Blind state
   blindSectionAria: 'Blind round',
-  blindNotice: 'Scores stay face-down until you publish yours or the round closes.',
-  whoRatedHeading: 'Who has rated',
+  blindNotice: 'Scores stay hidden until you publish yours.',
   participationAria: 'Member participation in the round',
-  legendRated: 'Rated',
-  legendPending: 'Not yet',
+  blindMemberRatedAccessible: '{name}, has rated',
+  blindMemberPendingAccessible: '{name}, hasn’t rated yet',
+  listenButton: 'Listen',
+  streamingServicesAria: 'Where to listen to this album',
+  tracksHeading: 'Tracks',
+  tracksSeeAll: 'See all {count}',
+  tracksShowLess: 'Show less',
+  discHeading: 'Disc {number}',
 
   // Rating sheet
   rateButton: 'Rate',
   rateSheetTitle: 'Rate {title}',
   rateSheetDescription:
-    'Round {number} in {groupName}. Once you publish, your friends’ scores flip.',
+    'Round {number} in {groupName}. Once you publish, you see your friends’ scores.',
 
-  // Close early surface & button
-  closeSectionAria: 'Close round',
-  closeEarlyHintAllRated: 'Everyone has rated. You can close the round now to open the next one.',
-  closeEarlyHintOpen: 'Round is open. You can close it early to reveal scores for everyone.',
+  // Close early sheet & actions
   closeEarlyButton: 'Close round now',
+  revealNowButton: 'Reveal now',
   closeEarlySheetTitle: 'Close round now?',
   closeEarlyConfirmButton: 'Close and reveal',
 
-  // Round summary stats & favorite track & pending members
-  summaryHeading: 'Round summary',
+  // Group card, face ruler, favorite track & desktop rail
   ratedOfTotal: '{rated} of {total} rated',
+  ratedShortOfTotal: '{rated} of {total}',
+  missingMembers: {
+    one: 'waiting on {names}',
+    other: 'waiting on {names}',
+  },
   onlyOneScoreSoFar: 'Only 1 score so far',
+  onlyYourScoreSoFar: 'Only your score so far',
   groupFavoriteTrackHeading: 'Group favorite track',
   trackRatingsCount: {
     one: '1 rating',
     other: '{count} ratings',
   },
-  pendingOpenAria: 'Haven’t rated yet',
-  pendingClosedAria: 'Did not rate in this round',
-  pendingOpenHeading: 'Still waiting on',
-  pendingClosedHeading: 'Didn’t rate',
+  faceRulerAria: 'Round score distribution',
+  faceRulerListAria: 'Round scores in {group}',
+  faceRulerItemLabel: '{name}, {score}',
+  faceRulerViewerItemLabel: '{name} (you), {score}',
+  railAria: 'Round details',
+  railPendingHeading: 'Waiting on',
+  railPendingListAria: 'Members who haven’t rated yet',
+  railAllRated: 'Everyone has rated',
+  railTracksHeading: 'Tracks',
+  railTracksListAria: 'Round album tracks',
+  railTrackAvgSr: {
+    one: 'Group average {avg} across 1 rating',
+    other: 'Group average {avg} across {count} ratings',
+  },
+  railFavoriteTrackBadge: 'Favorite',
+  railFavoriteTrackSr: 'Group favorite track',
   noReviewsEmpty: 'No reviews were posted for this album in this round.',
   rateAlbumCta: 'Rate album',
 

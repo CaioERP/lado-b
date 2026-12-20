@@ -1,23 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The tracklist starts collapsed on the album page; open it before touching rows.
-async function openTracklist(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: /^Faixas/ });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-}
-
 async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe.serial('M8a optional per-track ratings on album page', () => {
-  test('Nina rates a track via compact chips, sees visible "Salvo" per row, derived favorite, persists across reload, and removes it', async ({
+  test('Nina rates a track via compact chips in the desktop right rail, sees visible "Salvo" per row, derived favorite, persists across reload, and removes it', async ({
     page,
   }) => {
     await devLoginAsNina(page);
@@ -34,16 +25,9 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
     await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { name: /Discovery/i })).toBeVisible();
 
-    const tracksSection = page.locator('section', {
-      has: page.getByRole('heading', { name: 'Faixas' }),
-    });
+    // At 1280px (xl), the full tracklist sits directly visible in the right rail
+    const tracksSection = page.getByTestId('album-tracks-rail-section');
     await expect(tracksSection).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Faixas/ })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    await expect(tracksSection.locator('ol li[data-track-id]').first()).toBeHidden();
-    await openTracklist(page);
 
     // F17: compact chips instead of <select> dropdowns
     await expect(tracksSection.locator('select')).toHaveCount(0);
@@ -57,10 +41,10 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
     await expect(triggerBtn).toBeVisible();
 
     // Clean start in case a previous interrupted run left a track rating for Nina.
-    if ((await triggerBtn.textContent())?.trim() !== 'Nota') {
+    if ((await triggerBtn.textContent())?.trim() !== '—') {
       await triggerBtn.click();
       await firstTrackRow.getByRole('button', { name: /Remover nota de/i }).click();
-      await expect(triggerBtn).toHaveText('Nota');
+      await expect(triggerBtn).toHaveText('—');
     }
 
     let ratedTrack = false;
@@ -95,11 +79,9 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
 
       // Reload page to verify persistence from Supabase.
       await page.reload();
-      await openTracklist(page);
 
-      const reloadedTracksSection = page.locator('section', {
-        has: page.getByRole('heading', { name: 'Faixas' }),
-      });
+      const reloadedTracksSection = page.getByTestId('album-tracks-rail-section');
+      await expect(reloadedTracksSection).toBeVisible();
       const reloadedRow = reloadedTracksSection.locator(`li[data-track-id="${trackId}"]`);
       const reloadedTrigger = reloadedRow.getByTestId(`track-rate-trigger-${trackId}`);
       await expect(reloadedTrigger).toHaveText('9.5');
@@ -114,29 +96,27 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
       ratedTrack = false;
 
       await expect(reloadedRow.getByRole('status')).toHaveText('Removida');
-      await expect(reloadedTrigger).toHaveText('Nota');
+      await expect(reloadedTrigger).toHaveText('—');
       await expect(reloadedAvg).toHaveCount(0);
 
       // Reload once more to verify deletion persisted in DB (leaving demo data unchanged).
       await page.reload();
-      await openTracklist(page);
-      const finalRow = page.locator(`li[data-track-id="${trackId}"]`);
-      await expect(finalRow.getByTestId(`track-rate-trigger-${trackId}`)).toHaveText('Nota');
+      const finalSection = page.getByTestId('album-tracks-rail-section');
+      await expect(finalSection).toBeVisible();
+      const finalRow = finalSection.locator(`li[data-track-id="${trackId}"]`);
+      await expect(finalRow.getByTestId(`track-rate-trigger-${trackId}`)).toHaveText('—');
       await expect(finalRow.getByTestId(`track-average-${trackId}`)).toHaveCount(0);
     } finally {
       if (ratedTrack) {
-        await openTracklist(page).catch(() => undefined);
-        const cleanupSection = page.locator('section', {
-          has: page.getByRole('heading', { name: 'Faixas' }),
-        });
+        const cleanupSection = page.getByTestId('album-tracks-rail-section');
         const cleanupRow = cleanupSection.locator(`li[data-track-id="${trackId}"]`);
         const cleanupTrigger = cleanupRow.getByTestId(`track-rate-trigger-${trackId}`);
-        if ((await cleanupTrigger.textContent().catch(() => 'Nota'))?.trim() !== 'Nota') {
+        if ((await cleanupTrigger.textContent().catch(() => '—'))?.trim() !== '—') {
           await cleanupTrigger.click();
           const removeBtn = cleanupRow.getByRole('button', { name: /Remover nota de/i });
           if (await removeBtn.isVisible().catch(() => false)) {
             await removeBtn.click();
-            await expect(cleanupTrigger).toHaveText('Nota');
+            await expect(cleanupTrigger).toHaveText('—');
           }
         }
       }

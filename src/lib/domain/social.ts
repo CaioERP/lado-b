@@ -167,12 +167,23 @@ export const NOTIFICATION_KINDS = [
   'reaction',
   'comment',
   'weekly_retro',
+  'group_album_tag',
+  'review_mention',
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type NotificationIconKind =
-  'round' | 'pick' | 'clock' | 'reveal' | 'follow' | 'reaction' | 'comment' | 'retro';
+  | 'round'
+  | 'pick'
+  | 'clock'
+  | 'reveal'
+  | 'follow'
+  | 'reaction'
+  | 'comment'
+  | 'retro'
+  | 'tag'
+  | 'mention';
 
 export type NotificationPayloadRecord = Record<string, unknown>;
 
@@ -410,6 +421,32 @@ export function renderNotification(
         iconKind: 'retro',
       };
     }
+
+    case 'group_album_tag': {
+      const actorName = readString(payload, 'actor_display_name') ?? t('fallbackSomeone');
+      const albumTitle = readString(payload, 'album_title') ?? t('fallbackAnAlbum');
+      const groupId = readString(payload, 'group_id');
+
+      return {
+        text: t('bodyGroupAlbumTag', { actorName, albumTitle }),
+        href: groupId ? `/grupos/${groupId}?aba=indicacoes` : '/grupos',
+        iconKind: 'tag',
+      };
+    }
+
+    case 'review_mention': {
+      const actorName = readString(payload, 'actor_display_name') ?? t('fallbackSomeone');
+      const albumTitle = readString(payload, 'album_title') ?? t('fallbackAnAlbum');
+      const albumId = readString(payload, 'album_id');
+      const reviewId = readString(payload, 'review_id');
+      const anchor = reviewId ? `#review-${reviewId}` : '';
+
+      return {
+        text: t('bodyReviewMention', { actorName, albumTitle }),
+        href: albumId ? `/album/${albumId}${anchor}` : '/notificacoes',
+        iconKind: 'mention',
+      };
+    }
   }
 }
 
@@ -498,4 +535,16 @@ export function groupNotificationsByTime<T extends { createdAt: string }>(
   }
 
   return sections;
+}
+
+/**
+ * Picks the rater farthest from the group mean for the compact "Polêmica: {name}" badge.
+ * Ties prefer `minRater` (the lowest dissenter).
+ */
+export function pickPolemicaOutlier(
+  polemica: Pick<PolemicaData, 'meanScore' | 'minScore' | 'maxScore' | 'minRater' | 'maxRater'>,
+): PolemicaData['minRater'] {
+  const minDistance = Math.abs(polemica.meanScore - polemica.minScore);
+  const maxDistance = Math.abs(polemica.maxScore - polemica.meanScore);
+  return maxDistance > minDistance + 1e-9 ? polemica.maxRater : polemica.minRater;
 }

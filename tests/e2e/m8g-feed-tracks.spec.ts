@@ -21,19 +21,11 @@ function createServiceClient(): SupabaseClient<Database> {
   });
 }
 
-async function openTracklist(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: /^Faixas/ });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-}
-
 async function devLoginAs(page: Page, displayName: string): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(displayName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${displayName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe.serial('M8g song ratings in home feed', () => {
@@ -59,8 +51,9 @@ test.describe.serial('M8g song ratings in home feed', () => {
         .click();
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
 
-      await openTracklist(page);
-      const rows = page.locator('section:has(h2:has-text("Faixas")) ol li[data-track-id]');
+      const tracksSection = page.getByTestId('album-tracks-rail-section');
+      await expect(tracksSection).toBeVisible();
+      const rows = tracksSection.locator('ol li[data-track-id]');
       const row1 = rows.nth(0);
       const row2 = rows.nth(1);
       track1Id = (await row1.getAttribute('data-track-id')) ?? '';

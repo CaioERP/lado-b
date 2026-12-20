@@ -4,15 +4,7 @@ async function devLoginAs(page: Page, displayName: 'Léo' | 'Você'): Promise<vo
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(displayName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${displayName}` })).toBeVisible();
-}
-
-async function openTracklist(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: /^Faixas/ });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-  }
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function findOpenRound5AlbumHref(page: Page): Promise<string> {
@@ -59,11 +51,10 @@ test.describe.serial('M8g blind rule for song ratings on open rounds', () => {
       // Léo rates a track on Acabou Chorare (10.0) WITHOUT reviewing the album.
       await page.goto(albumHref);
       await expect(page.getByRole('heading', { name: /Acabou Chorare/i })).toBeVisible();
-      await openTracklist(page);
 
-      const firstTrackRow = page
-        .locator('section:has(h2:has-text("Faixas")) ol li[data-track-id]')
-        .first();
+      const tracksSection = page.getByTestId('album-tracks-rail-section');
+      await expect(tracksSection).toBeVisible();
+      const firstTrackRow = tracksSection.locator('ol li[data-track-id]').first();
       await expect(firstTrackRow).toBeVisible();
       ratedTrackId = (await firstTrackRow.getAttribute('data-track-id')) ?? '';
       expect(ratedTrackId).toBeTruthy();
@@ -125,16 +116,17 @@ test.describe.serial('M8g blind rule for song ratings on open rounds', () => {
       try {
         if (albumHref && ratedTrackId) {
           await page.goto(albumHref);
-          await openTracklist(page);
-          const row = page.locator(`li[data-track-id="${ratedTrackId}"]`);
+          const tracksSection = page.getByTestId('album-tracks-rail-section');
+          await expect(tracksSection).toBeVisible({ timeout: 5000 });
+          const row = tracksSection.locator(`li[data-track-id="${ratedTrackId}"]`);
           const trigger = row.getByTestId(`track-rate-trigger-${ratedTrackId}`);
           if (
             (await trigger.isVisible({ timeout: 2000 })) &&
-            (await trigger.textContent())?.trim() !== 'Nota'
+            (await trigger.textContent())?.trim() !== '—'
           ) {
             await trigger.click();
             await row.getByRole('button', { name: /Remover nota de/i }).click();
-            await expect(trigger).toHaveText('Nota', { timeout: 5000 });
+            await expect(trigger).toHaveText('—', { timeout: 5000 });
           }
         }
       } catch {

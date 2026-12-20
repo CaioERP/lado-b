@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { pinTopTrackAction, unpinTopTrackAction } from '@/lib/actions/top-tracks';
 import { deleteTrackRatingAction, saveTrackRatingAction } from '@/lib/actions/track-rating';
 import type { TrackRow } from '@/lib/data/albums';
@@ -20,21 +20,30 @@ import {
   type TrackRatingSummary,
   type ViewerFavoriteTrack,
 } from '@/lib/domain/track-rating';
+import {
+  getVisibleTracks,
+  shouldAutoExpandTracklist,
+  shouldTruncateTracklist,
+} from '@/lib/domain/tracklist-preview';
 import { useTranslations } from '@/lib/i18n/client';
 
 const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 type RowFeedback = 'saving' | 'saved' | 'removed';
 
-interface TracklistSectionProps {
+export type TracklistMode = 'preview' | 'rail' | 'embedded';
+
+export interface TracklistSectionProps {
   albumId: string;
   tracks: TrackRow[];
   initialRatings: Record<string, TrackRatingSummary>;
   initialPinnedTrackIds?: string[];
   canRate: boolean;
-  /** Rendered inside a Sheet (round rating): no top rule, and no page refresh after each save. */
+  /** Display mode: preview (5-track preview on album < xl), rail (full list on xl right rail), embedded (collapsible in sheet). */
+  mode?: TracklistMode;
+  /** Backwards-compatible shorthand for mode="embedded". */
   embedded?: boolean;
-  /** Notified whenever the viewer's derived favorite track changes (used by the round sheet). */
+  /** Notified whenever the viewer's derived favorite track changes. */
   onFavoriteChange?: (favorite: ViewerFavoriteTrack | null) => void;
   highlightTrackId?: string | null;
 }
@@ -45,13 +54,22 @@ export function TracklistSection({
   initialRatings,
   initialPinnedTrackIds = [],
   canRate,
+  mode,
   embedded = false,
   onFavoriteChange,
   highlightTrackId = null,
 }: TracklistSectionProps) {
+  const resolvedMode: TracklistMode = mode ?? (embedded ? 'embedded' : 'preview');
+  const isEmbedded = resolvedMode === 'embedded';
+  const isRail = resolvedMode === 'rail';
+  const isPreview = resolvedMode === 'preview';
+
   const router = useRouter();
   const t = useTranslations('album');
   const tCommon = useTranslations('common');
+  const instanceId = useId();
+  const headingId = `${instanceId}-tracks-heading`;
+  const panelId = `${instanceId}-tracks-panel`;
 
   const [viewerScores, setViewerScores] = useState<Record<string, number | null>>(() => {
     const initial: Record<string, number | null> = {};
@@ -61,12 +79,16 @@ export function TracklistSection({
     return initial;
   });
 
-  // A song picked in search arrives as ?faixa=<track id>: open the list on that row with its picker ready.
+  // A song picked in search arrives as ?faixa=<track id>: reveal and open its picker.
   const highlightedId =
     highlightTrackId && tracks.some((track) => track.id === highlightTrackId)
       ? highlightTrackId
       : null;
-  const [isOpen, setIsOpen] = useState(highlightedId !== null);
+
+  const [isEmbeddedOpen, setIsEmbeddedOpen] = useState(highlightedId !== null);
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(() =>
+    shouldAutoExpandTracklist(tracks, highlightedId),
+  );
   const [expandedTrackId, setExpandedTrackId] = useState<string | null>(
     canRate ? highlightedId : null,
   );
@@ -78,28 +100,51 @@ export function TracklistSection({
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const sectionRef = useRef<HTMLElement>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
-    if (!highlightedId) {
+    if (!highlightedId || isEmbedded) {
       return;
     }
-    const row = document.querySelector<HTMLElement>(`li[data-track-id="${highlightedId}"]`);
+    const root = sectionRef.current;
+    if (!root) {
+      return;
+    }
+    const row = root.querySelector<HTMLElement>(`li[data-track-id="${highlightedId}"]`);
     if (!row) {
       return;
     }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
-    const firstChoice = row.querySelector<HTMLElement>(`#track-picker-${highlightedId} button`);
+    const firstChoice = row.querySelector<HTMLElement>(
+      `[data-testid="track-picker-${highlightedId}"] button`,
+    );
     (firstChoice ?? triggerRefs.current[highlightedId])?.focus({ preventScroll: true });
     // Run once for the song that came from search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
-    (a, b) => a - b,
+  const totalDiscCount = useMemo(
+    () => new Set(tracks.map((track) => track.disc_number)).size,
+    [tracks],
   );
-  const showDiscHeadings = discNumbers.length > 1;
+  const showDiscHeadings = totalDiscCount > 1;
+
+  const { visible: displayedTracks, isTruncated } = useMemo(() => {
+    if (!isPreview) {
+      return { visible: tracks, hiddenCount: 0, isTruncated: false };
+    }
+    return getVisibleTracks(tracks, isPreviewExpanded);
+  }, [isPreview, isPreviewExpanded, tracks]);
+
+  const visibleDiscNumbers = useMemo(
+    () =>
+      Array.from(new Set(displayedTracks.map((track) => track.disc_number))).sort((a, b) => a - b),
+    [displayedTracks],
+  );
+
+  const canTogglePreview = isPreview && shouldTruncateTracklist(tracks.length);
 
   const derivedFavorite = useMemo(
     () =>
@@ -121,8 +166,7 @@ export function TracklistSection({
 
   const totalSeconds = tracks.reduce((sum, track) => sum + (track.duration_s ?? 0), 0);
   const viewerRatedCount = Object.values(viewerScores).filter((score) => score !== null).length;
-  // Track count already sits under the album title, so the bar only adds duration + viewer progress.
-  const collapsedSummary = [
+  const headerSummary = [
     totalSeconds >= 60 ? t('tracksTotalMinutes', { minutes: Math.round(totalSeconds / 60) }) : null,
     canRate && viewerRatedCount > 0 ? t('tracksRatedByViewer', { count: viewerRatedCount }) : null,
   ]
@@ -150,6 +194,7 @@ export function TracklistSection({
   function handlePickerKeyDown(event: KeyboardEvent<HTMLDivElement>, trackId: string) {
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       closePicker(trackId, true);
     }
   }
@@ -186,7 +231,7 @@ export function TracklistSection({
     setLiveAnnouncement(
       t('trackSavedAnnouncement', { score: formatScore(result.score), title: displayTitle }),
     );
-    if (!embedded) {
+    if (!isEmbedded) {
       router.refresh();
     }
   }
@@ -233,7 +278,7 @@ export function TracklistSection({
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
     setLiveAnnouncement(t('trackRemovedAnnouncement', { title: displayTitle }));
     setExpandedTrackId((current) => (current === track.id ? null : current));
-    if (!embedded) {
+    if (!isEmbedded) {
       router.refresh();
     }
   }
@@ -272,47 +317,67 @@ export function TracklistSection({
     router.refresh();
   }
 
+  const showPanel = !isEmbedded || isEmbeddedOpen;
+
   return (
     <section
-      aria-labelledby="album-tracks-heading"
+      ref={sectionRef}
+      aria-labelledby={headingId}
+      data-testid={isRail ? 'album-tracks-rail-section' : 'album-tracks-section'}
+      data-tracklist-mode={resolvedMode}
       className={[
-        embedded ? 'border-b border-linha pb-2' : 'border-t border-linha pt-2',
-        // Only space children out when open, so the collapsed bar stays compact.
-        isOpen ? (embedded ? 'space-y-3' : 'space-y-4') : '',
-      ].join(' ')}
+        isEmbedded
+          ? 'border-b border-linha pb-2'
+          : isRail
+            ? 'space-y-3 border-l border-linha pl-5'
+            : 'space-y-3 border-t border-linha pt-5',
+        isEmbedded && isEmbeddedOpen ? 'space-y-3' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       <div className="space-y-1">
-        {tracks.length > 0 ? (
-          <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
+        {isEmbedded && tracks.length > 0 ? (
+          <h2 id={headingId} className="text-sub font-semibold text-papel">
             <button
               type="button"
-              aria-expanded={isOpen}
-              aria-controls="album-tracks-panel"
-              onClick={() => setIsOpen((open) => !open)}
+              aria-expanded={isEmbeddedOpen}
+              aria-controls={panelId}
+              onClick={() => setIsEmbeddedOpen((open) => !open)}
               className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-control text-left"
             >
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                 <span>{t('tracksHeading')}</span>
-                <span className="text-caption font-normal tabular-nums text-encarte">
-                  {collapsedSummary}
-                </span>
+                {headerSummary ? (
+                  <span className="text-caption font-normal tabular-nums text-encarte">
+                    {headerSummary}
+                  </span>
+                ) : null}
               </span>
               <span
                 aria-hidden="true"
                 className="inline-flex shrink-0 items-center gap-1.5 text-caption font-semibold text-encarte transition-colors group-hover:text-papel"
               >
-                {isOpen ? t('tracksHide') : t('tracksShow')}
-                <span className={['transition-transform', isOpen ? 'rotate-180' : ''].join(' ')}>
+                {isEmbeddedOpen ? t('tracksHide') : t('tracksShow')}
+                <span
+                  className={['transition-transform', isEmbeddedOpen ? 'rotate-180' : ''].join(' ')}
+                >
                   ▾
                 </span>
               </span>
             </button>
           </h2>
         ) : (
-          <h2 id="album-tracks-heading" className="text-sub font-semibold text-papel">
-            {t('tracksHeading')}
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id={headingId} className="text-sub font-semibold text-papel">
+              {t('tracksHeading')}
+            </h2>
+            {headerSummary ? (
+              <span className="text-caption tabular-nums text-encarte">{headerSummary}</span>
+            ) : null}
+          </div>
         )}
+
         {canRate && derivedFavorite ? (
           <p data-testid="derived-favorite-track" className="text-caption text-encarte">
             {t('tracksDerivedFavorite')}{' '}
@@ -338,12 +403,15 @@ export function TracklistSection({
       {tracks.length === 0 ? (
         <p className="text-body text-encarte">{t('tracksEmpty')}</p>
       ) : (
-        <div id="album-tracks-panel" hidden={!isOpen} className="space-y-5">
-          {canRate ? <p className="text-caption text-encarte">{t('tracksHint')}</p> : null}
-          {discNumbers.map((discNumber) => {
-            const discTracks = tracks.filter((track) => track.disc_number === discNumber);
+        <div id={panelId} hidden={!showPanel} className={isRail ? 'space-y-4' : 'space-y-4'}>
+          {canRate && !isRail ? (
+            <p className="text-caption text-encarte">{t('tracksHint')}</p>
+          ) : null}
+
+          {visibleDiscNumbers.map((discNumber) => {
+            const discTracks = displayedTracks.filter((track) => track.disc_number === discNumber);
             return (
-              <div key={discNumber} className="space-y-2">
+              <div key={discNumber} className="space-y-1.5">
                 {showDiscHeadings ? (
                   <h3 className="text-caption font-semibold text-encarte">
                     {t('discHeading', { number: discNumber })}
@@ -367,6 +435,7 @@ export function TracklistSection({
                       averageScore !== null ? formatAverageScore(averageScore) : null;
                     const activeInteger = viewerScore !== null ? Math.floor(viewerScore) : null;
                     const hasHalfStep = viewerScore !== null && viewerScore % 1 !== 0;
+                    const pickerId = `${instanceId}-track-picker-${track.id}`;
 
                     return (
                       <li
@@ -379,20 +448,34 @@ export function TracklistSection({
                             : 'py-2'
                         }
                       >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
-                            <span className="w-6 shrink-0 text-right text-caption tabular-nums text-encarte">
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                            <span className="w-5 shrink-0 text-right text-caption tabular-nums text-encarte">
                               {track.position}
                             </span>
-                            <span className="min-w-0 break-words text-body text-papel">
-                              {displayTitle}
-                            </span>
-                            <span className="shrink-0 text-caption tabular-nums text-encarte">
-                              {formatTrackDuration(track.duration_s)}
-                            </span>
+                            <div className="min-w-0 flex-1">
+                              <span
+                                className={[
+                                  'block break-words text-papel',
+                                  isRail ? 'text-caption leading-snug' : 'text-body',
+                                ].join(' ')}
+                              >
+                                {displayTitle}
+                              </span>
+                              {isRail ? (
+                                <span className="text-[0.75rem] tabular-nums text-encarte">
+                                  {formatTrackDuration(track.duration_s)}
+                                </span>
+                              ) : null}
+                            </div>
+                            {!isRail ? (
+                              <span className="shrink-0 text-caption tabular-nums text-encarte">
+                                {formatTrackDuration(track.duration_s)}
+                              </span>
+                            ) : null}
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             {feedback === 'saving' ? (
                               <span className="text-caption text-encarte">{tCommon('saving')}</span>
                             ) : feedback === 'saved' ? (
@@ -414,10 +497,10 @@ export function TracklistSection({
                             ) : null}
 
                             {/* Embedded (blind round sheet): the "average" would only echo the viewer's own score. */}
-                            {!embedded && formattedAvg !== null && ratingCount > 0 ? (
+                            {!isEmbedded && formattedAvg !== null && ratingCount > 0 ? (
                               <span
                                 data-testid={`track-average-${track.id}`}
-                                className="inline-flex items-baseline gap-1 px-1 text-caption tabular-nums"
+                                className="inline-flex items-baseline gap-0.5 px-1 text-caption tabular-nums"
                               >
                                 <span className="sr-only">
                                   {t('trackAvgSr', { avg: formattedAvg, count: ratingCount })}
@@ -442,7 +525,7 @@ export function TracklistSection({
                                 type="button"
                                 data-testid={`track-rate-trigger-${track.id}`}
                                 aria-expanded={isExpanded}
-                                aria-controls={`track-picker-${track.id}`}
+                                aria-controls={pickerId}
                                 aria-label={
                                   viewerScore !== null
                                     ? t('trackScoreAria', {
@@ -458,7 +541,7 @@ export function TracklistSection({
                                   )
                                 }
                                 className={[
-                                  'inline-flex min-h-11 min-w-[4.25rem] cursor-pointer items-center justify-center rounded-control border px-2.5 py-2 tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                                  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border px-2.5 py-2 tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                                   viewerScore !== null
                                     ? 'display-condensed border-agulha/60 bg-capa text-body font-bold text-agulha hover:border-agulha'
                                     : isExpanded
@@ -466,9 +549,7 @@ export function TracklistSection({
                                       : 'border-borda-controle bg-vinil text-caption text-encarte hover:border-encarte hover:text-papel',
                                 ].join(' ')}
                               >
-                                {viewerScore !== null
-                                  ? formatScore(viewerScore)
-                                  : t('trackRateButton')}
+                                {viewerScore !== null ? formatScore(viewerScore) : '—'}
                               </button>
                             ) : null}
                           </div>
@@ -476,7 +557,7 @@ export function TracklistSection({
 
                         {canRate && isExpanded ? (
                           <div
-                            id={`track-picker-${track.id}`}
+                            id={pickerId}
                             data-testid={`track-picker-${track.id}`}
                             onKeyDown={(event) => handlePickerKeyDown(event, track.id)}
                             className="mt-2.5 space-y-2 rounded-control border border-linha bg-capa p-2.5"
@@ -484,7 +565,11 @@ export function TracklistSection({
                             <div
                               role="group"
                               aria-label={t('trackPickerGroupAria', { title: displayTitle })}
-                              className="grid grid-cols-11 gap-0.5 sm:gap-1"
+                              className={
+                                isRail
+                                  ? 'grid grid-cols-6 gap-1'
+                                  : 'grid grid-cols-11 gap-0.5 sm:gap-1'
+                              }
                             >
                               {INTEGER_SCORES.map((value) => {
                                 const isActiveBase = activeInteger === value;
@@ -606,6 +691,20 @@ export function TracklistSection({
               </div>
             );
           })}
+
+          {canTogglePreview ? (
+            <div className="pt-1">
+              <button
+                type="button"
+                data-testid="tracks-see-all"
+                aria-expanded={isPreviewExpanded}
+                onClick={() => setIsPreviewExpanded((expanded) => !expanded)}
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2 text-caption font-semibold text-contraponto transition-colors hover:bg-capa hover:text-contraponto/90"
+              >
+                {isTruncated ? t('tracksSeeAll', { count: tracks.length }) : t('tracksShowLess')}
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
     </section>

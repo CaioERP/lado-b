@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ExploreMobileTabs } from '@/components/discovery/explore-mobile-tabs';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
@@ -13,7 +12,12 @@ import type {
   DeezerTrackSearchItem,
 } from '@/lib/catalog/deezer-types';
 import { getViewerMatchesByDeezerIds, isUuid, type ViewerSearchMatch } from '@/lib/data/albums';
-import { getGroupExistingDeezerIds, getGroupRow, type GroupSearchContext } from '@/lib/data/groups';
+import {
+  getGroupExistingDeezerIds,
+  getGroupMemberOptions,
+  getGroupRow,
+  type GroupSearchContext,
+} from '@/lib/data/groups';
 import { getFollowingIdSet } from '@/lib/data/profiles';
 import {
   getMembersWhoRatedByDeezerIds,
@@ -139,15 +143,24 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   let peopleError = false;
 
   if (activeTab === 'albuns') {
-    // Wave 1: run Deezer search, group lookup, and round-pick validation concurrently.
-    const [searchRes, groupRow, loadedRoundPickContext, artistSearchRes] = await Promise.all([
-      query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
-      candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
-      candidateGroupId && candidateRoundId
-        ? getRoundPickContext(session.supabase, candidateGroupId, candidateRoundId, session.user.id)
-        : Promise.resolve(null),
-      query && showArtists ? searchDeezerArtists(query, 5) : Promise.resolve(null),
-    ]);
+    // Wave 1: run Deezer search, group lookup, group member options, and round-pick validation concurrently.
+    const [searchRes, groupRow, loadedRoundPickContext, artistSearchRes, groupMemberOptions] =
+      await Promise.all([
+        query ? searchDeezerAlbums(query, 15) : Promise.resolve(null),
+        candidateGroupId ? getGroupRow(session.supabase, candidateGroupId) : Promise.resolve(null),
+        candidateGroupId && candidateRoundId
+          ? getRoundPickContext(
+              session.supabase,
+              candidateGroupId,
+              candidateRoundId,
+              session.user.id,
+            )
+          : Promise.resolve(null),
+        query && showArtists ? searchDeezerArtists(query, 5) : Promise.resolve(null),
+        candidateGroupId && !candidateRoundId
+          ? getGroupMemberOptions(session.supabase, candidateGroupId, session.user.id)
+          : Promise.resolve([]),
+      ]);
 
     roundPickContext = loadedRoundPickContext;
 
@@ -181,6 +194,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               id: groupRow.id,
               name: groupRow.name,
               existingDeezerIds,
+              members: groupMemberOptions,
             };
           }
         }
@@ -197,6 +211,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
         id: groupRow.id,
         name: groupRow.name,
         existingDeezerIds: new Set<number>(),
+        members: groupMemberOptions,
       };
     }
   } else if (activeTab === 'musicas') {
@@ -237,8 +252,6 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   return (
     <TranslationsProvider namespaces={['search']}>
       <div className="space-y-6">
-        {!groupContext ? <ExploreMobileTabs active="buscar" /> : null}
-
         <header className="space-y-2">
           {roundPickContext ? (
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
@@ -492,6 +505,7 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                             deezerId={album.deezerId}
                             albumTitle={album.title}
                             initiallyInGroup={alreadyInGroup}
+                            members={groupContext.members}
                           />
                         )}
                       </li>

@@ -126,7 +126,7 @@ test('reopening tour from footer supports Próximo, Voltar, keyboard arrows, and
   await startLink.click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 });
 
 test.describe.serial('M8e first-time tour after onboarding', () => {

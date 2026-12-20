@@ -57,6 +57,10 @@ const push = {
   optReactionDesc: 'When someone reacts to one of your reviews.',
   optCommentLabel: 'Comments',
   optCommentDesc: 'When someone comments on your review or a thread you joined.',
+  optGroupAlbumTagLabel: 'Recommendations for you',
+  optGroupAlbumTagDesc: 'When someone tags you on an album recommendation in a group.',
+  optReviewMentionLabel: 'Review mentions',
+  optReviewMentionDesc: 'When someone mentions you with @ in a review.',
   optWeeklyRetroLabel: 'Weekly recap',
   optWeeklyRetroDesc: 'Monday summary of the albums you rated during the week.',
   titleRoundOpened: 'New round',
@@ -67,6 +71,8 @@ const push = {
   titleNewFollower: 'New follower',
   titleReaction: 'New reaction',
   titleComment: 'New comment',
+  titleGroupAlbumTag: 'Recommendation for you',
+  titleReviewMention: 'Review mention',
   titleWeeklyRetro: 'Weekly recap',
   testPushTitle: 'Lado B',
   testPushBody: 'All set! You will receive alerts on this device.',
@@ -108,6 +114,8 @@ const push = {
   bodyCommentOtherWithAuthor:
     '{actorName} also commented on {reviewAuthorName}’s review of {albumTitle}',
   bodyCommentOtherGeneric: '{actorName} also commented on a review of {albumTitle}',
+  bodyGroupAlbumTag: '{actorName} thinks you’ll like {albumTitle}',
+  bodyReviewMention: '{actorName} mentioned you in a review of {albumTitle}',
   bodyWeeklyRetroCount: {
     one: 'Your weekly recap is ready: 1 album rated',
     other: 'Your weekly recap is ready: {count} albums rated',

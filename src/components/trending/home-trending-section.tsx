@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { Cover } from '@/components/ui/cover';
-import { List, ListRow } from '@/components/ui/list-row';
 import type { HomeTrendingPreview } from '@/lib/data/trending';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
@@ -9,6 +8,7 @@ interface HomeTrendingSectionProps {
   preview: HomeTrendingPreview;
 }
 
+/** Descobrir tab: the week's top 5 as a row of covers, with the average under each one. */
 export async function HomeTrendingSection({ preview }: HomeTrendingSectionProps) {
   if (preview.items.length === 0) {
     return null;
@@ -18,7 +18,7 @@ export async function HomeTrendingSection({ preview }: HomeTrendingSectionProps)
   const t = getTranslator(locale, 'home');
 
   return (
-    <section aria-labelledby="home-trending-heading" className="space-y-3 xl:hidden">
+    <section aria-labelledby="home-trending-heading" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="home-trending-heading" className="text-sub font-semibold text-papel">
           {t('trendingHeading')}
@@ -31,31 +31,34 @@ export async function HomeTrendingSection({ preview }: HomeTrendingSectionProps)
         </Link>
       </div>
 
-      <List aria-label={t('trendingHeading')}>
+      <ol aria-label={t('trendingHeading')} className="grid grid-cols-5 gap-2 sm:gap-3">
         {preview.items.map((item) => (
-          <ListRow
-            key={item.album.id}
-            href={`/album/${item.album.id}`}
-            leading={
+          <li key={item.album.id} className="min-w-0">
+            <Link
+              href={`/album/${item.album.id}`}
+              aria-label={t('trendingCoverAria', {
+                title: item.album.title,
+                artist: item.album.artist,
+                score: item.formattedAverage,
+              })}
+              className="group block space-y-1.5 rounded-cover"
+            >
               <Cover
                 src={item.album.coverUrl}
                 alt=""
-                size="sm"
+                size="full"
                 seed={`${item.album.artist}-${item.album.title}`}
               />
-            }
-          >
-            <p className="truncate text-body font-semibold text-papel">{item.album.title}</p>
-            <p className="truncate text-caption text-encarte">{item.album.artist}</p>
-            <p className="mt-0.5 truncate text-caption tabular-nums text-encarte/90">
-              {t('trendingMeta', {
-                count: item.reviewCount,
-                score: item.formattedAverage,
-              })}
-            </p>
-          </ListRow>
+              <span
+                aria-hidden="true"
+                className="display-condensed block text-sub tabular-nums text-papel transition-colors group-hover:text-agulha"
+              >
+                {item.formattedAverage}
+              </span>
+            </Link>
+          </li>
         ))}
-      </List>
+      </ol>
     </section>
   );
 }

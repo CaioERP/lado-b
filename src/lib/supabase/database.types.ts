@@ -414,6 +414,53 @@ export type Database = {
           },
         ];
       };
+      group_album_tags: {
+        Row: {
+          album_id: string;
+          created_at: string;
+          group_id: string;
+          tagged_by: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          album_id: string;
+          created_at?: string;
+          group_id: string;
+          tagged_by: string;
+          user_id: string;
+        };
+        Update: {
+          album_id?: string;
+          created_at?: string;
+          group_id?: string;
+          tagged_by?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'group_album_tags_group_album_fkey';
+            columns: ['group_id', 'album_id'];
+            isOneToOne: false;
+            referencedRelation: 'group_albums';
+            referencedColumns: ['group_id', 'album_id'];
+          },
+          {
+            foreignKeyName: 'group_album_tags_member_fkey';
+            columns: ['group_id', 'user_id'];
+            isOneToOne: false;
+            referencedRelation: 'group_members';
+            referencedColumns: ['group_id', 'user_id'];
+          },
+          {
+            foreignKeyName: 'group_album_tags_tagged_by_fkey';
+            columns: ['tagged_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       group_invites: {
         Row: {
           created_at: string;
@@ -1048,6 +1095,43 @@ export type Database = {
             columns: ['user_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      review_mentions: {
+        Row: {
+          created_at: string;
+          mentioned_user_id: string;
+          notified_at: string | null;
+          review_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          mentioned_user_id: string;
+          notified_at?: string | null;
+          review_id: string;
+        };
+        Update: {
+          created_at?: string;
+          mentioned_user_id?: string;
+          notified_at?: string | null;
+          review_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'review_mentions_mentioned_user_id_fkey';
+            columns: ['mentioned_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'review_mentions_review_id_fkey';
+            columns: ['review_id'];
+            isOneToOne: false;
+            referencedRelation: 'reviews';
             referencedColumns: ['id'];
           },
         ];

@@ -6,12 +6,14 @@ import { cache } from 'react';
 import { MatchNumber } from '@/components/match/match-number';
 import { GenreProfile } from '@/components/profile/genre-profile';
 import { ScoreDistribution } from '@/components/profile/score-distribution';
+import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
-import { List, ListRow } from '@/components/ui/list-row';
+import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { buildLoginHref } from '@/lib/auth/public-routes';
 import { getMatchSummary, getUserGenreProfile } from '@/lib/data/match';
+import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import {
   getProfileAutoTopAlbums,
   getProfileByUsername,
@@ -209,45 +211,68 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   const visibleReviews = reviewsPage.reviews.slice(0, VISIBLE_REVIEW_COUNT);
   const hiddenReviews = reviewsPage.reviews.slice(VISIBLE_REVIEW_COUNT);
   const collapsedReviewCount = Math.max(0, reviewStats.reviewCount - VISIBLE_REVIEW_COUNT);
-
-  const renderReviewRow = (review: (typeof reviewsPage.reviews)[number]) => (
-    <ListRow
-      key={review.id}
-      href={isVisitor ? buildLoginHref(`/album/${review.album.id}`) : `/album/${review.album.id}`}
-      leading={
-        <Cover
-          src={review.album.coverUrl}
-          alt=""
-          size="sm"
-          seed={`${review.album.artist}-${review.album.title}`}
-        />
-      }
-      trailing={<Score value={review.score} size="md" tone={scoreTone} />}
-    >
-      <p className="truncate text-body font-semibold text-papel">{review.album.title}</p>
-      <p className="truncate text-caption text-encarte">{review.album.artist}</p>
-      <p className="text-caption tabular-nums text-encarte/80">
-        {formatReviewDatePtBr(review.createdAt, now, locale)}
-      </p>
-
-      {review.tags.length > 0 ? (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {review.tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
-            >
-              {formatReviewTag(tag, locale)}
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      {review.body ? (
-        <p className="mt-1.5 line-clamp-2 max-w-[60ch] text-caption text-papel/85">{review.body}</p>
-      ) : null}
-    </ListRow>
+  const resolvedMentions = await resolveReviewMentionsForBodies(
+    ctx.supabase,
+    reviewsPage.reviews.map((review) => review.body),
   );
+
+  const renderReviewRow = (review: (typeof reviewsPage.reviews)[number]) => {
+    const albumHref = isVisitor
+      ? buildLoginHref(`/album/${review.album.id}`)
+      : `/album/${review.album.id}`;
+    return (
+      <li key={review.id} className="space-y-2 py-3">
+        <Link
+          href={albumHref}
+          className="group -mx-2 flex min-h-11 items-center gap-3 rounded-control px-2 py-1 transition-colors hover:bg-capa/70 active:bg-capa"
+        >
+          <div className="shrink-0">
+            <Cover
+              src={review.album.coverUrl}
+              alt=""
+              size="sm"
+              seed={`${review.album.artist}-${review.album.title}`}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
+              {review.album.title}
+            </p>
+            <p className="truncate text-caption text-encarte">{review.album.artist}</p>
+            <p className="text-caption tabular-nums text-encarte/80">
+              {formatReviewDatePtBr(review.createdAt, now, locale)}
+            </p>
+          </div>
+          <div className="shrink-0">
+            <Score value={review.score} size="md" tone={scoreTone} />
+          </div>
+        </Link>
+
+        {review.tags.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 pl-[3.75rem]">
+            {review.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-pill border border-linha px-2 py-0.5 text-[0.75rem] text-encarte"
+              >
+                {formatReviewTag(tag, locale)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {review.body ? (
+          <p className="line-clamp-2 max-w-[60ch] pl-[3.75rem] text-caption text-papel/85">
+            <ReviewMentionText
+              text={review.body}
+              resolved={resolvedMentions}
+              isVisitor={isVisitor}
+            />
+          </p>
+        ) : null}
+      </li>
+    );
+  };
 
   return (
     <TranslationsProvider namespaces={['profile']}>

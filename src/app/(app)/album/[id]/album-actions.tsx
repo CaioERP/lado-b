@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import { MemberTagPicker } from '@/components/groups/member-tag-picker';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
 import { Sheet } from '@/components/ui/sheet';
@@ -13,13 +14,13 @@ import type { ViewerGroupAlbumOption } from '@/lib/data/groups';
 import { formatMemberCount, GROUP_ALBUM_NOTE_MAX_LENGTH } from '@/lib/domain/group';
 import type { StreamingLinks } from '@/lib/domain/streaming';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
+import { useAlbumRating } from './album-rating-context';
 
 interface AlbumActionsProps {
   albumId: string;
   albumTitle: string;
   streaming: StreamingLinks;
   initialInQueue: boolean;
-  hasReview: boolean;
   initialPinnedPosition: number | null;
   initialGroups: ViewerGroupAlbumOption[];
 }
@@ -45,12 +46,21 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
+function MoreIcon() {
+  return (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none">
+      <circle cx="4" cy="9" r="1.4" fill="currentColor" />
+      <circle cx="9" cy="9" r="1.4" fill="currentColor" />
+      <circle cx="14" cy="9" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function AlbumActions({
   albumId,
   albumTitle,
   streaming,
   initialInQueue,
-  hasReview,
   initialPinnedPosition,
   initialGroups,
 }: AlbumActionsProps) {
@@ -58,11 +68,17 @@ export function AlbumActions({
   const locale = useLocale();
   const t = useTranslations('album');
   const tCommon = useTranslations('common');
+  const { savedReview } = useAlbumRating();
+  const hasReview = Boolean(savedReview);
+
   const listenMenuId = useId();
-  const listenContainerRef = useRef<HTMLDivElement>(null);
+  const moreMenuId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
   const listenTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [listenOpen, setListenOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [inQueue, setInQueue] = useState(initialInQueue);
   const [pinnedPosition, setPinnedPosition] = useState<number | null>(initialPinnedPosition);
   const [groups, setGroups] = useState<ViewerGroupAlbumOption[]>(initialGroups);
@@ -71,6 +87,7 @@ export function AlbumActions({
     () => initialGroups.find((g) => !g.hasAlbum)?.id ?? null,
   );
   const [groupNote, setGroupNote] = useState('');
+  const [taggedMemberIds, setTaggedMemberIds] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,24 +97,30 @@ export function AlbumActions({
   const [isGroupPending, startGroupTransition] = useTransition();
 
   useEffect(() => {
-    if (!listenOpen) {
+    if (!listenOpen && !moreOpen) {
       return;
     }
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') {
-        setListenOpen(false);
-        listenTriggerRef.current?.focus();
+        if (moreOpen) {
+          setMoreOpen(false);
+          moreTriggerRef.current?.focus();
+        } else if (listenOpen) {
+          setListenOpen(false);
+          listenTriggerRef.current?.focus();
+        }
       }
     }
 
     function handlePointerDown(event: MouseEvent) {
       if (
-        listenContainerRef.current &&
+        containerRef.current &&
         event.target instanceof Node &&
-        !listenContainerRef.current.contains(event.target)
+        !containerRef.current.contains(event.target)
       ) {
         setListenOpen(false);
+        setMoreOpen(false);
       }
     }
 
@@ -107,7 +130,7 @@ export function AlbumActions({
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [listenOpen]);
+  }, [listenOpen, moreOpen]);
 
   function handleQueueToggle() {
     setError(null);
@@ -128,6 +151,7 @@ export function AlbumActions({
   }
 
   function handleTopToggle() {
+    setMoreOpen(false);
     setError(null);
     setNotice(null);
     const currentlyPinned = pinnedPosition !== null;
@@ -154,11 +178,13 @@ export function AlbumActions({
   }
 
   function handleOpenGroupSheet() {
+    setMoreOpen(false);
     setGroupError(null);
     setGroupNotice(null);
     const firstAvailable = groups.find((g) => !g.hasAlbum)?.id ?? null;
     setSelectedGroupId(firstAvailable);
     setGroupNote('');
+    setTaggedMemberIds([]);
     setGroupSheetOpen(true);
   }
 
@@ -179,7 +205,12 @@ export function AlbumActions({
     const targetGroup = groups.find((g) => g.id === selectedGroupId);
 
     startGroupTransition(async () => {
-      const result = await addAlbumToGroupAction(selectedGroupId, albumId, trimmedNote || null);
+      const result = await addAlbumToGroupAction(
+        selectedGroupId,
+        albumId,
+        trimmedNote || null,
+        taggedMemberIds,
+      );
       if (!result.ok) {
         setGroupError(result.error);
         return;
@@ -191,6 +222,7 @@ export function AlbumActions({
       setGroups(nextGroups);
       setSelectedGroupId(nextGroups.find((g) => !g.hasAlbum)?.id ?? null);
       setGroupNote('');
+      setTaggedMemberIds([]);
       setGroupNotice(
         targetGroup
           ? t('addedToGroupNamed', { groupName: targetGroup.name })
@@ -202,60 +234,93 @@ export function AlbumActions({
 
   const isPinned = pinnedPosition !== null;
   const hasAvailableGroup = groups.some((g) => !g.hasAlbum);
+  const selectedGroup = groups.find((g) => g.id === selectedGroupId) ?? null;
 
   return (
-    <div ref={listenContainerRef} className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <div ref={containerRef} className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           ref={listenTriggerRef}
           type="button"
           aria-expanded={listenOpen}
           aria-controls={listenMenuId}
-          onClick={() => setListenOpen((prev) => !prev)}
+          onClick={() => {
+            setMoreOpen(false);
+            setListenOpen((prev) => !prev);
+          }}
           className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-borda-controle bg-capa px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:bg-linha"
         >
           <span>{t('listenOn')}</span>
           <ChevronIcon open={listenOpen} />
         </button>
 
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+        <button
+          type="button"
+          aria-pressed={inQueue}
+          disabled={isQueuePending}
+          onClick={handleQueueToggle}
+          className={[
+            'inline-flex min-h-11 cursor-pointer items-center rounded-control border px-3.5 py-2 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+            inQueue
+              ? 'border-agulha/50 bg-capa text-agulha hover:border-agulha'
+              : 'border-borda-controle bg-vinil text-papel hover:border-encarte hover:bg-capa',
+          ].join(' ')}
+        >
+          {inQueue ? t('inQueue') : t('wantToListen')}
+        </button>
+
+        <div className="relative">
           <button
+            ref={moreTriggerRef}
             type="button"
-            aria-pressed={inQueue}
-            disabled={isQueuePending}
-            onClick={handleQueueToggle}
-            className={[
-              'inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-              inQueue ? 'text-agulha hover:bg-capa' : 'text-encarte hover:bg-capa hover:text-papel',
-            ].join(' ')}
+            data-testid="album-more-actions"
+            aria-label={t('moreActionsAria')}
+            aria-expanded={moreOpen}
+            aria-controls={moreMenuId}
+            onClick={() => {
+              setListenOpen(false);
+              setMoreOpen((prev) => !prev);
+            }}
+            className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil text-encarte transition-colors hover:border-encarte hover:bg-capa hover:text-papel"
           >
-            {inQueue ? t('inQueue') : t('wantToListen')}
+            <MoreIcon />
           </button>
 
-          {hasReview ? (
-            <button
-              type="button"
-              aria-pressed={isPinned}
-              disabled={isTopPending}
-              onClick={handleTopToggle}
-              className={[
-                'inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                isPinned
-                  ? 'text-agulha hover:bg-capa'
-                  : 'text-encarte hover:bg-capa hover:text-papel',
-              ].join(' ')}
+          {moreOpen ? (
+            <div
+              id={moreMenuId}
+              className="absolute left-0 z-20 mt-2 min-w-52 rounded-control border border-borda-controle bg-capa p-1.5"
             >
-              {isPinned ? t('inTop4', { position: pinnedPosition }) : t('pinToTop4')}
-            </button>
-          ) : null}
+              <ul aria-label={t('moreActionsMenuAria')} className="space-y-0.5">
+                {hasReview ? (
+                  <li>
+                    <button
+                      type="button"
+                      aria-pressed={isPinned}
+                      disabled={isTopPending}
+                      onClick={handleTopToggle}
+                      className={[
+                        'flex min-h-11 w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-caption font-semibold transition-colors hover:bg-linha disabled:cursor-not-allowed disabled:opacity-50',
+                        isPinned ? 'text-agulha' : 'text-papel',
+                      ].join(' ')}
+                    >
+                      {isPinned ? t('inTop4', { position: pinnedPosition }) : t('pinToTop4')}
+                    </button>
+                  </li>
+                ) : null}
 
-          <button
-            type="button"
-            onClick={handleOpenGroupSheet}
-            className="inline-flex min-h-11 cursor-pointer items-center rounded-control px-2.5 py-2 text-caption font-medium text-encarte transition-colors hover:bg-capa hover:text-papel"
-          >
-            {t('addToGroup')}
-          </button>
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleOpenGroupSheet}
+                    className="flex min-h-11 w-full cursor-pointer items-center rounded-[8px] px-3 text-left text-caption font-semibold text-papel transition-colors hover:bg-linha"
+                  >
+                    {t('addToGroup')}
+                  </button>
+                </li>
+              </ul>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -364,7 +429,10 @@ export function AlbumActions({
                             name="target-group"
                             value={group.id}
                             checked={isSelected}
-                            onChange={() => setSelectedGroupId(group.id)}
+                            onChange={() => {
+                              setSelectedGroupId(group.id);
+                              setTaggedMemberIds([]);
+                            }}
                             className="h-4 w-4 accent-agulha"
                           />
                           <span className="min-w-0 flex-1">
@@ -406,6 +474,17 @@ export function AlbumActions({
                   {groupNote.trim().length}/{GROUP_ALBUM_NOTE_MAX_LENGTH}
                 </p>
               </div>
+            ) : null}
+
+            {hasAvailableGroup && selectedGroup && selectedGroup.members.length > 0 ? (
+              <MemberTagPicker
+                members={selectedGroup.members}
+                selectedIds={taggedMemberIds}
+                onChange={setTaggedMemberIds}
+                label={t('whoWillLikeLabel')}
+                hint={t('whoWillLikeHint')}
+                disabled={isGroupPending}
+              />
             ) : null}
 
             {groupNotice ? (

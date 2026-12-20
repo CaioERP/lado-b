@@ -4,7 +4,7 @@ async function devLoginAsNina(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Nina/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Nina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 test.describe('M8g song search lands on the album with the song ready to rate', () => {
@@ -22,16 +22,14 @@ test.describe('M8g song search lands on the album with the song ready to rate', 
     await songLink.click();
 
     await expect(page).toHaveURL(/\/album\/[0-9a-f-]{36}\?faixa=/);
-    const highlighted = page.locator('li[data-highlighted="true"]');
+    const tracksSection = page.getByTestId('album-tracks-rail-section');
+    await expect(tracksSection).toBeVisible();
+    const highlighted = tracksSection.locator('li[data-highlighted="true"]');
     await expect(highlighted).toHaveCount(1);
     await expect(highlighted).toContainText(/Aerodynamic/i);
 
     const trackId = await highlighted.getAttribute('data-track-id');
     expect(trackId).toBeTruthy();
-    await expect(page.getByTestId(`track-picker-${trackId}`)).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Faixas/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(tracksSection.getByTestId(`track-picker-${trackId}`)).toBeVisible();
   });
 });

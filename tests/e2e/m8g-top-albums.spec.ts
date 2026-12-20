@@ -25,7 +25,7 @@ async function devLoginAs(page: Page, displayName: string): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(displayName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${displayName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 function topList(page: Page, size: number) {
@@ -111,12 +111,14 @@ test.describe.serial('M8g Last.fm-style Top albums grid (4 / 8 / 10)', () => {
         .update({ top_albums_mode: 'manual', top_albums_size: 8 })
         .eq('id', ninaId);
 
-      // Pin one more from the album page: the action must use the free slot after position 4.
+      // Pin one more from the album page ("⋯" menu): the action must use the free slot after position 4.
       await page.goto(`/album/${lastAlbumId}`);
+      await page.getByTestId('album-more-actions').click();
       const pinButton = page.getByRole('button', { name: 'Fixar no Top' });
       await expect(pinButton).toBeVisible();
       await pinButton.click();
       await expect(page.getByText('Fixado no seu Top')).toBeVisible();
+      await page.getByTestId('album-more-actions').click();
       await expect(
         page.getByRole('button', { name: `No seu Top (#${pinnedIds.length + 1})` }),
       ).toBeVisible();

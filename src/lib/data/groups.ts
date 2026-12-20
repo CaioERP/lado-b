@@ -12,11 +12,15 @@ import {
 } from '@/lib/domain/group';
 import {
   computeGroupScore,
+  MIN_GROUP_SCORE_MEMBERS,
   toGroupScoreSummary,
   type GroupScoreReviewInput,
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
+import type { GroupListExtraContextInput } from '@/lib/domain/groups-list';
+import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { ReviewQuickTag } from '@/lib/domain/review';
+import { deriveRoundState, isPickerDeadlineExpired } from '@/lib/domain/round';
 import type { Database } from '@/lib/supabase/database.types';
 
 export interface GroupRow {
@@ -68,6 +72,7 @@ export interface ViewerGroupListItem {
   viewerRole: GroupRole;
   memberCount: number;
   albumCount: number;
+  memberIds: string[];
   memberAvatars: GroupMemberAvatar[];
   createdAt: string;
 }
@@ -102,6 +107,8 @@ export interface GroupAlbumItem {
   viewerScore: number | null;
   /** Joint group score computed strictly from RLS-visible reviews when every current member has rated. */
   groupScore: GroupScoreSummary | null;
+  /** Group members tagged on this indication ("Quem vai gostar?"). */
+  taggedMembers: GroupMemberAvatar[];
 }
 
 export interface GroupActivityItem {
@@ -188,6 +195,8 @@ export interface ViewerGroupAlbumOption {
   viewerRole: GroupRole;
   memberCount: number;
   memberIds: string[];
+  /** Other members of the group (excluding viewer) available for "Quem vai gostar?". */
+  members: GroupMemberAvatar[];
   hasAlbum: boolean;
 }
 
@@ -206,6 +215,7 @@ export interface GroupSearchContext {
   id: string;
   name: string;
   existingDeezerIds: Set<number>;
+  members: GroupMemberAvatar[];
 }
 
 const ROLE_SORT_WEIGHT: Record<GroupRole, number> = {
@@ -270,12 +280,201 @@ export async function getViewerGroups(
       viewerRole: parseGroupRole(viewerRow.role),
       memberCount: members.length,
       albumCount: (row.group_albums ?? []).length,
+      memberIds: members.map((m) => m.user_id),
       memberAvatars,
       createdAt: row.created_at,
     });
   }
 
   return items;
+}
+
+/**
+ * Loads lightweight per-group context for the `/grupos` cards (up to 10 groups):
+ * - active `awaiting_pick` round waiting on another member,
+ * - latest revealed (`closed`) round cover and joint group score (RLS-filtered, never blind),
+ * - latest 4 distinct `group_albums` cover URLs and most recent indication timestamp.
+ */
+export async function getViewerGroupsListContext(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+  groups: readonly Pick<ViewerGroupListItem, 'id' | 'memberIds'>[],
+  activeGroupIds: ReadonlySet<string>,
+): Promise<Map<string, GroupListExtraContextInput>> {
+  const result = new Map<string, GroupListExtraContextInput>();
+  if (groups.length === 0) {
+    return result;
+  }
+
+  const groupIds = groups.map((group) => group.id);
+  const nowMs = Date.now();
+
+  const [roundsRes, groupAlbumsRes] = await Promise.all([
+    supabase
+      .from('rounds')
+      .select(
+        'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, cover_url), picker:profiles!rounds_picker_id_fkey(id, display_name)',
+      )
+      .in('group_id', groupIds)
+      .order('number', { ascending: false }),
+    supabase
+      .from('group_albums')
+      .select('group_id, added_at, album:albums!group_albums_album_id_fkey(cover_url)')
+      .in('group_id', groupIds)
+      .order('added_at', { ascending: false }),
+  ]);
+
+  type LastRevealedRaw = {
+    roundId: string;
+    roundNumber: number;
+    albumId: string;
+    albumTitle: string;
+    albumArtist: string;
+    coverUrl: string | null;
+    activityAt: string;
+  };
+
+  const awaitingOtherPickByGroup = new Map<
+    string,
+    NonNullable<GroupListExtraContextInput['awaitingOtherPick']>
+  >();
+  const lastRevealedByGroup = new Map<string, LastRevealedRaw>();
+
+  for (const row of roundsRes.data ?? []) {
+    const state = deriveRoundState(
+      {
+        albumId: row.album_id,
+        pickerDeadline: row.picker_deadline,
+        opensAt: row.opens_at,
+        closesAt: row.closes_at,
+        closedEarlyBy: row.closed_early_by,
+      },
+      nowMs,
+    );
+
+    if (
+      !awaitingOtherPickByGroup.has(row.group_id) &&
+      state === 'awaiting_pick' &&
+      row.picker_id !== viewerId &&
+      !isPickerDeadlineExpired(row.picker_deadline, nowMs)
+    ) {
+      awaitingOtherPickByGroup.set(row.group_id, {
+        roundId: row.id,
+        roundNumber: row.number,
+        pickerName: row.picker?.display_name ?? null,
+        pickerDeadline: row.picker_deadline,
+        createdAt: row.created_at,
+      });
+    }
+
+    if (!lastRevealedByGroup.has(row.group_id) && state === 'closed' && row.album !== null) {
+      lastRevealedByGroup.set(row.group_id, {
+        roundId: row.id,
+        roundNumber: row.number,
+        albumId: row.album.id,
+        albumTitle: row.album.title,
+        albumArtist: row.album.artist,
+        coverUrl: row.album.cover_url,
+        activityAt: row.closes_at ?? row.created_at,
+      });
+    }
+  }
+
+  const mosaicCoversByGroup = new Map<string, string[]>();
+  const latestIndicationAtByGroup = new Map<string, string>();
+
+  for (const row of groupAlbumsRes.data ?? []) {
+    if (!latestIndicationAtByGroup.has(row.group_id)) {
+      latestIndicationAtByGroup.set(row.group_id, row.added_at);
+    }
+
+    const coverUrl = row.album?.cover_url?.trim();
+    if (!coverUrl) {
+      continue;
+    }
+
+    const list = mosaicCoversByGroup.get(row.group_id) ?? [];
+    if (list.length < 4 && !list.includes(coverUrl)) {
+      list.push(coverUrl);
+      mosaicCoversByGroup.set(row.group_id, list);
+    }
+  }
+
+  // Defense-in-depth: only query reviews for strictly closed (revealed) rounds on groups that
+  // do not have an active round, using the viewer's RLS-enforced client (`review_visible_to`).
+  const scoreAlbumIdSet = new Set<string>();
+  const scoreMemberIdSet = new Set<string>();
+
+  for (const group of groups) {
+    if (activeGroupIds.has(group.id) || awaitingOtherPickByGroup.has(group.id)) {
+      continue;
+    }
+    const revealed = lastRevealedByGroup.get(group.id);
+    if (!revealed || group.memberIds.length < MIN_GROUP_SCORE_MEMBERS) {
+      continue;
+    }
+    scoreAlbumIdSet.add(revealed.albumId);
+    for (const memberId of group.memberIds) {
+      scoreMemberIdSet.add(memberId);
+    }
+  }
+
+  const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
+  if (scoreAlbumIdSet.size > 0 && scoreMemberIdSet.size > 0) {
+    const { data: reviewRows } = await supabase
+      .from('reviews')
+      .select('album_id, user_id, score')
+      .in('album_id', Array.from(scoreAlbumIdSet))
+      .in('user_id', Array.from(scoreMemberIdSet));
+
+    for (const rev of reviewRows ?? []) {
+      const entry: GroupScoreReviewInput = {
+        userId: rev.user_id,
+        score: Number(rev.score),
+      };
+      const list = reviewsByAlbumId.get(rev.album_id);
+      if (list) {
+        list.push(entry);
+      } else {
+        reviewsByAlbumId.set(rev.album_id, [entry]);
+      }
+    }
+  }
+
+  for (const group of groups) {
+    const awaitingOtherPick = awaitingOtherPickByGroup.get(group.id) ?? null;
+    const revealed = lastRevealedByGroup.get(group.id) ?? null;
+    const shouldComputeScore =
+      revealed !== null &&
+      !activeGroupIds.has(group.id) &&
+      !awaitingOtherPick &&
+      group.memberIds.length >= MIN_GROUP_SCORE_MEMBERS;
+
+    const groupScoreFormatted = shouldComputeScore
+      ? (toGroupScoreSummary(
+          computeGroupScore(group.memberIds, reviewsByAlbumId.get(revealed.albumId) ?? []),
+        )?.formatted ?? null)
+      : null;
+
+    result.set(group.id, {
+      awaitingOtherPick,
+      lastRevealedRound: revealed
+        ? {
+            roundId: revealed.roundId,
+            roundNumber: revealed.roundNumber,
+            albumTitle: revealed.albumTitle,
+            albumArtist: revealed.albumArtist,
+            coverUrl: revealed.coverUrl,
+            groupScoreFormatted,
+            activityAt: revealed.activityAt,
+          }
+        : null,
+      mosaicCoverUrls: mosaicCoversByGroup.get(group.id) ?? [],
+      latestIndicationAt: latestIndicationAtByGroup.get(group.id) ?? null,
+    });
+  }
+
+  return result;
 }
 
 /**
@@ -409,7 +608,7 @@ export async function getGroupDetail(
   // Fetch visible member scores via reviews RLS (review_visible_to applies automatically)
   // so joint group scores are computed from exact individual scores with zero double-rounding
   // and zero leakage under blind rounds.
-  const [visibleScoresRes, activity] = await Promise.all([
+  const [visibleScoresRes, tagsRes, activity] = await Promise.all([
     albumIds.length > 0 && allMemberIds.length > 0
       ? supabase
           .from('reviews')
@@ -417,6 +616,14 @@ export async function getGroupDetail(
           .in('album_id', albumIds)
           .in('user_id', allMemberIds)
       : Promise.resolve({ data: null }),
+    albumIds.length > 0
+      ? supabase
+          .from('group_album_tags')
+          .select('album_id, user_id, created_at')
+          .eq('group_id', groupId)
+          .in('album_id', albumIds)
+          .order('created_at', { ascending: true })
+      : Promise.resolve({ data: null, error: null }),
     includeActivity
       ? getGroupActivity(
           supabase,
@@ -425,6 +632,35 @@ export async function getGroupDetail(
         )
       : Promise.resolve<GroupActivityItem[]>([]),
   ]);
+
+  const membersById = new Map<string, GroupMemberAvatar>();
+  for (const m of members) {
+    membersById.set(m.userId, {
+      id: m.userId,
+      username: m.username,
+      displayName: m.displayName,
+      avatarUrl: m.avatarUrl,
+      avatarColor: m.avatarColor,
+    });
+  }
+
+  const taggedByAlbumId = new Map<string, GroupMemberAvatar[]>();
+  if (!tagsRes.error || !isMissingRelationError(tagsRes.error)) {
+    for (const tagRow of tagsRes.data ?? []) {
+      const member = membersById.get(tagRow.user_id);
+      if (!member) {
+        continue;
+      }
+      const list = taggedByAlbumId.get(tagRow.album_id);
+      if (list) {
+        if (!list.some((item) => item.id === member.id)) {
+          list.push(member);
+        }
+      } else {
+        taggedByAlbumId.set(tagRow.album_id, [member]);
+      }
+    }
+  }
 
   const reviewsByAlbumId = new Map<string, GroupScoreReviewInput[]>();
   for (const rev of visibleScoresRes.data ?? []) {
@@ -469,6 +705,7 @@ export async function getGroupDetail(
           ? Number(row.viewer_score)
           : null,
       groupScore: albumGroupScore,
+      taggedMembers: taggedByAlbumId.get(row.album_id) ?? [],
     };
   });
 
@@ -615,7 +852,9 @@ export async function getViewerGroupsForAlbum(
 
   const { data, error } = await supabase
     .from('groups')
-    .select('id, name, group_members(user_id, role), group_albums(album_id)')
+    .select(
+      'id, name, group_members(user_id, role, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)), group_albums(album_id)',
+    )
     .order('name', { ascending: true });
 
   if (error || !data) {
@@ -630,6 +869,23 @@ export async function getViewerGroupsForAlbum(
       continue;
     }
 
+    const otherMembers: GroupMemberAvatar[] = [];
+    for (const member of members) {
+      if (member.user_id === viewerId || !member.profile) {
+        continue;
+      }
+      otherMembers.push({
+        id: member.profile.id,
+        username: member.profile.username,
+        displayName: member.profile.display_name,
+        avatarUrl: member.profile.avatar_url,
+        avatarColor: member.profile.avatar_color,
+      });
+    }
+    otherMembers.sort((a, b) =>
+      a.displayName.localeCompare(b.displayName, 'pt-BR', { sensitivity: 'base' }),
+    );
+
     const hasAlbum = (row.group_albums ?? []).some((ga) => ga.album_id === albumId);
     options.push({
       id: row.id,
@@ -637,11 +893,55 @@ export async function getViewerGroupsForAlbum(
       viewerRole: parseGroupRole(viewerMember.role),
       memberCount: members.length,
       memberIds: members.map((m) => m.user_id),
+      members: otherMembers,
       hasAlbum,
     });
   }
 
   return options;
+}
+
+/**
+ * Loads other members of a group (excluding `viewerId`) for indication tagging ("Quem vai gostar?").
+ */
+export async function getGroupMemberOptions(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  viewerId: string,
+): Promise<GroupMemberAvatar[]> {
+  if (!isUuid(groupId)) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('group_members')
+    .select(
+      'user_id, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+    )
+    .eq('group_id', groupId);
+
+  if (error || !data) {
+    return [];
+  }
+
+  const result: GroupMemberAvatar[] = [];
+  for (const row of data) {
+    if (row.user_id === viewerId || !row.profile) {
+      continue;
+    }
+    result.push({
+      id: row.profile.id,
+      username: row.profile.username,
+      displayName: row.profile.display_name,
+      avatarUrl: row.profile.avatar_url,
+      avatarColor: row.profile.avatar_color,
+    });
+  }
+
+  result.sort((a, b) =>
+    a.displayName.localeCompare(b.displayName, 'pt-BR', { sensitivity: 'base' }),
+  );
+  return result;
 }
 
 /**
@@ -703,6 +1003,7 @@ export async function getGroupSearchContext(
     id: group.id,
     name: group.name,
     existingDeezerIds,
+    members: [],
   };
 }
 

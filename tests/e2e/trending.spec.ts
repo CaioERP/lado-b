@@ -4,22 +4,24 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Léo'): Promise<void> 
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function deleteOwnReviewIfPresent(page: Page): Promise<void> {
-  const deleteBtn = page.getByRole('button', { name: 'Excluir', exact: true });
-  // isVisible() does not wait, and right after goto() the composer may not be rendered yet.
-  const present = await deleteBtn
-    .waitFor({ state: 'visible', timeout: 10_000 })
-    .then(() => true)
-    .catch(() => false);
-  if (present) {
-    await deleteBtn.click();
-    await page.getByRole('button', { name: 'Excluir avaliação', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Publicar nota' })).toBeVisible({
-      timeout: 10_000,
-    });
+  const headerScore = page.getByTestId('album-header-score');
+  const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
+  const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
+  await expect(editBtn.or(rateBtn)).toBeVisible();
+  if (await editBtn.isVisible()) {
+    await editBtn.click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Apagar avaliação', exact: true }).click();
+    await dialog
+      .getByTestId('rating-delete-confirm')
+      .getByRole('button', { name: 'Apagar avaliação', exact: true })
+      .click();
+    await expect(rateBtn).toBeVisible({ timeout: 10_000 });
   }
 }
 
@@ -52,18 +54,25 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       // Clean up any leftover review from an interrupted prior run.
       await deleteOwnReviewIfPresent(page);
 
-      const reviewRegion = page.getByRole('region', { name: 'Sua avaliação' });
-      const scoreGroup = reviewRegion.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
+      await page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Avaliar', exact: true })
+        .click();
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+
+      const scoreGroup = ratingDialog.getByRole('radiogroup', { name: 'Nota de 0 a 10' });
       await scoreGroup.getByRole('radio', { name: 'Nota 9', exact: true }).click();
 
       const reviewBody = `Clássico absoluto do início ao fim, cada faixa brilha (e2e-trending ${Date.now()}).`;
-      await page.getByLabel('Comentário').fill(reviewBody);
+      await ratingDialog.getByLabel('Comentário').fill(reviewBody);
 
-      const publishBtn = reviewRegion.getByRole('button', { name: 'Publicar nota' });
+      const publishBtn = ratingDialog.getByRole('button', { name: 'Publicar nota' });
       await expect(publishBtn).toBeEnabled();
       await publishBtn.click();
       reviewPublished = true;
-      await expect(reviewRegion.getByRole('status')).toContainText('Nota publicada');
+      await expect(ratingDialog).toBeHidden();
+      await expect(page.getByTestId('album-rating-notice')).toContainText('Nota publicada');
 
       // Another user (Léo) opens /em-alta and sees Rumours + Nina's avatar link + Nina in "Quem está avaliando".
       await devLoginAs(leoPage, 'Léo');
@@ -112,16 +121,33 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       await expect(leoPage).toHaveURL(/\/em-alta$/);
       await expect(mostReviewedLink).toHaveAttribute('aria-current', 'page');
 
-      // Desktop (Desktop Chrome is 1280px = xl): the right rail shows the weekly top and
-      // "Quem seguir"; the in-feed home block is hidden at this width.
+      // Desktop (1280px = xl): Início shows the home rail (open rounds + who to follow), while
+      // other routes keep the trending rail.
       await leoPage.goto('/');
+      await expect(leoPage.getByTestId('home-rail')).toBeVisible();
+      await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
+
+      // The Descobrir tab shows up to 5 covers of Em alta with "Ver tudo" -> /em-alta.
+      await leoPage
+        .getByRole('navigation', { name: 'Seções do início' })
+        .getByRole('link', { name: 'Descobrir' })
+        .click();
+      await expect(leoPage).toHaveURL(/\/\?aba=descobrir$/);
+      const desktopDiscoverTrending = leoPage.locator('section', {
+        has: leoPage.locator('#home-trending-heading'),
+      });
+      await expect(desktopDiscoverTrending).toBeVisible();
+      const desktopCoverCount = await desktopDiscoverTrending
+        .getByRole('list', { name: 'Em alta na semana' })
+        .getByRole('listitem')
+        .count();
+      expect(desktopCoverCount).toBeGreaterThanOrEqual(1);
+      expect(desktopCoverCount).toBeLessThanOrEqual(5);
+
+      // On other pages (e.g. /grupos), the desktop right rail shows weekly trending + who to follow.
+      await leoPage.goto('/grupos');
       const rail = leoPage.getByTestId('trending-rail');
       await expect(rail).toBeVisible();
-      await expect(
-        leoPage.locator('section', {
-          has: leoPage.locator('#home-trending-heading'),
-        }),
-      ).toBeHidden();
 
       const railList = rail.getByRole('list', { name: 'Discos mais avaliados na semana' });
       await expect(railList.getByRole('listitem').first()).toBeVisible();
@@ -137,20 +163,20 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       // The rail is redundant on /em-alta itself.
       await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
 
-      // Mobile width: no rail, the home block shows the top 3 instead.
+      // Mobile width: no rail, the Descobrir tab shows up to 5 covers of Em alta.
       await leoPage.setViewportSize({ width: 390, height: 844 });
-      await leoPage.goto('/');
+      await leoPage.goto('/?aba=descobrir');
       const homeTrendingSection = leoPage.locator('section', {
         has: leoPage.locator('#home-trending-heading'),
       });
       await expect(homeTrendingSection).toBeVisible();
-      await expect(leoPage.getByTestId('trending-rail')).toBeHidden();
+      await expect(leoPage.getByTestId('home-rail')).toBeHidden();
       const homeTrendingCount = await homeTrendingSection
         .getByRole('list', { name: 'Em alta na semana' })
         .getByRole('listitem')
         .count();
       expect(homeTrendingCount).toBeGreaterThanOrEqual(1);
-      expect(homeTrendingCount).toBeLessThanOrEqual(3);
+      expect(homeTrendingCount).toBeLessThanOrEqual(5);
     } finally {
       await leoContext.close().catch(() => undefined);
       if (reviewPublished && albumUrl) {
@@ -179,7 +205,8 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
 
       const ninaSeesRound5Album = await page
         .locator('[data-testid="trending-album-row"]', { hasText: /Acabou Chorare/i })
-        .isVisible({ timeout: 2000 })
+        .waitFor({ state: 'visible', timeout: 5000 })
+        .then(() => true)
         .catch(() => false);
 
       // Only assert differential visibility when the seeded Round 5 reviews fall inside the 7-day window.
@@ -190,10 +217,13 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
 
       await devLoginAs(leoPage, 'Léo');
       // The seeded round has a fixed closes_at: once it passes, the reviews are no longer blind.
+      // HomeRail streams inside Suspense, so waitFor is needed rather than instant isVisible().
       const round5StillOpen = await leoPage
-        .getByTestId('home-round-card')
+        .getByTestId('home-rail-rounds')
+        .getByTestId('home-round-row')
         .filter({ hasText: /Acabou Chorare/i })
-        .isVisible({ timeout: 2000 })
+        .waitFor({ state: 'visible', timeout: 5000 })
+        .then(() => true)
         .catch(() => false);
       test.skip(!round5StillOpen, 'Seeded Round 5 (Acabou Chorare) is no longer open');
 

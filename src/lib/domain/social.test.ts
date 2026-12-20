@@ -10,6 +10,7 @@ import {
   isValidNotificationKind,
   isValidReactionKind,
   NOTIFICATION_KINDS,
+  pickPolemicaOutlier,
   REACTION_KINDS,
   REACTIONS,
   renderNotification,
@@ -66,11 +67,37 @@ describe('comment validation and formatting', () => {
     expect(formatPolemicaSpread(3.0, 9.5)).toBe('as notas vão de 3.0 a 9.5');
     expect(formatPolemicaSpread(3.5, 10)).toBe('as notas vão de 3.5 a 10');
   });
+
+  it('picks the biggest outlier rater for the polêmica badge', () => {
+    const minRater = { userId: 'u1', username: 'leo', displayName: 'Léo' };
+    const maxRater = { userId: 'u2', username: 'bia', displayName: 'Bia' };
+
+    // Min is further below mean (8.6 - 5.0 = 3.6 vs 9.5 - 8.6 = 0.9) -> minRater
+    expect(
+      pickPolemicaOutlier({ meanScore: 8.6, minScore: 5.0, maxScore: 9.5, minRater, maxRater }),
+    ).toEqual(minRater);
+
+    // Max is further above mean (9.5 - 6.33 = 3.17 vs 6.33 - 3.5 = 2.83) -> maxRater
+    expect(
+      pickPolemicaOutlier({
+        meanScore: 6.333,
+        minScore: 3.5,
+        maxScore: 9.5,
+        minRater,
+        maxRater,
+      }),
+    ).toEqual(maxRater);
+
+    // Exact tie prefers minRater
+    expect(
+      pickPolemicaOutlier({ meanScore: 6.5, minScore: 4.0, maxScore: 9.0, minRater, maxRater }),
+    ).toEqual(minRater);
+  });
 });
 
 describe('notification rendering (pt-BR)', () => {
-  it('validates all 9 notification kinds', () => {
-    expect(NOTIFICATION_KINDS).toHaveLength(9);
+  it('validates all 11 notification kinds', () => {
+    expect(NOTIFICATION_KINDS).toHaveLength(11);
     for (const kind of NOTIFICATION_KINDS) {
       expect(isValidNotificationKind(kind)).toBe(true);
     }
@@ -240,6 +267,56 @@ describe('notification rendering (pt-BR)', () => {
     });
     expect(toThreadPeer.text).toBe('Bia também comentou na avaliação de Rafa sobre Blonde');
     expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
+  });
+
+  it('renders group_album_tag in pt-BR and en linking to Indicações tab', () => {
+    const pt = renderNotification('group_album_tag', {
+      actor_display_name: 'Léo',
+      album_title: 'GNX',
+      group_id: 'g-1',
+      album_id: 'alb-1',
+    });
+    expect(pt.text).toBe('Léo acha que você vai gostar de GNX');
+    expect(pt.href).toBe('/grupos/g-1?aba=indicacoes');
+    expect(pt.iconKind).toBe('tag');
+
+    const en = renderNotification(
+      'group_album_tag',
+      {
+        actor_display_name: 'Léo',
+        album_title: 'GNX',
+        group_id: 'g-1',
+        album_id: 'alb-1',
+      },
+      'en',
+    );
+    expect(en.text).toBe('Léo thinks you’ll like GNX');
+    expect(en.href).toBe('/grupos/g-1?aba=indicacoes');
+  });
+
+  it('renders review_mention in pt-BR and en linking to review on album page', () => {
+    const pt = renderNotification('review_mention', {
+      actor_display_name: 'Léo',
+      album_title: 'Brat',
+      album_id: 'alb-9',
+      review_id: 'rev-9',
+    });
+    expect(pt.text).toBe('Léo citou você numa review de Brat');
+    expect(pt.href).toBe('/album/alb-9#review-rev-9');
+    expect(pt.iconKind).toBe('mention');
+
+    const en = renderNotification(
+      'review_mention',
+      {
+        actor_display_name: 'Léo',
+        album_title: 'Brat',
+        album_id: 'alb-9',
+        review_id: 'rev-9',
+      },
+      'en',
+    );
+    expect(en.text).toBe('Léo mentioned you in a review of Brat');
+    expect(en.href).toBe('/album/alb-9#review-rev-9');
   });
 });
 

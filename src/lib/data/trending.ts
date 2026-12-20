@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { getFollowingIdSet } from '@/lib/data/profiles';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import {
@@ -17,7 +18,7 @@ import {
 import type { Database } from '@/lib/supabase/database.types';
 
 const WEEKLY_REVIEWS_LIMIT = 1000;
-const HOME_TRENDING_LIMIT = 3;
+const HOME_TRENDING_LIMIT = 5;
 
 export interface TrendingPageAlbumItem extends RankedTrendingAlbum {
   viewerScore: number | null;
@@ -221,8 +222,11 @@ export interface TrendingRailData {
   people: TrendingReviewerItem[];
 }
 
-/** Desktop right rail: top albums of the week plus active reviewers to follow. */
-export async function getTrendingRailData(
+/**
+ * Desktop right rail: top albums of the week plus active reviewers to follow.
+ * Request-memoized: the home rail and the default rail both render on the server.
+ */
+export const getTrendingRailData = cache(async function getTrendingRailData(
   supabase: SupabaseClient<Database>,
   viewerId: string,
 ): Promise<TrendingRailData> {
@@ -243,4 +247,4 @@ export async function getTrendingRailData(
     .slice(0, RAIL_PEOPLE_LIMIT);
 
   return { albums, people };
-}
+});

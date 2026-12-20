@@ -5,7 +5,7 @@ async function devLoginAs(page: Page, userName: 'Você' | 'Nina' | 'Theo' | 'Lé
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function getGroupHrefByName(page: Page, name: string): Promise<string> {
@@ -82,13 +82,15 @@ test.describe
     }
   });
 
-  test('group Prêmios tab shows season winners and switches seasons', async ({ page }) => {
+  test('group Ranking tab shows season winners, switches seasons, and redirects legacy ?aba=premios', async ({
+    page,
+  }) => {
     await devLoginAs(page, 'Você');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
     await page.goto(domingoHref);
-    await page.getByRole('link', { name: 'Prêmios', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`${domingoHref}\\?aba=premios$`));
+    await page.getByRole('link', { name: 'Ranking', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${domingoHref}\\?aba=ranking$`));
 
     await expect(page.getByRole('heading', { name: /Temporada T[1-4] \d{4}/ })).toBeVisible();
     const awardsList = page.getByRole('list', { name: /Vencedores da Temporada/i });
@@ -99,11 +101,17 @@ test.describe
     await expect(awardsList.getByText('Profeta')).toBeVisible();
     await expect(awardsList.getByText('Maratonista')).toBeVisible();
 
-    // Switch to a past season (second pill) -> renders cleanly
+    // Switch to a past season (second pill) -> keeps aba=ranking and #premios
     const seasonNav = page.getByRole('navigation', { name: 'Escolher temporada' });
     await seasonNav.getByRole('link').nth(1).click();
-    await expect(page).toHaveURL(/temporada=\d{4}-T[1-4]/);
+    await expect(page).toHaveURL(/aba=ranking&temporada=\d{4}-T[1-4]#premios$/);
     await expect(page.getByText(/Ainda não há avaliações suficientes/i)).toBeVisible();
+
+    // Legacy ?aba=premios URL redirects to Ranking (#premios) preserving &temporada
+    await page.goto(`${domingoHref}?aba=premios&temporada=2025-T1`);
+    await expect(page).toHaveURL(
+      new RegExp(`${domingoHref}\\?aba=ranking&temporada=2025-T1#premios$`),
+    );
   });
 
   test('personal and group /retrospectiva render for all four periods and weekly_retro notification links to semana', async ({

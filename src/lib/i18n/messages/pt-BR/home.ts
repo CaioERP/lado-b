@@ -2,12 +2,10 @@ import type { NamespaceCatalog } from '../../format';
 
 const home = {
   metadataTitle: 'Início',
-  greeting: 'Oi, {name}',
-  rateAlbumCta: 'Avaliar disco',
-  findFriendsCta: 'Encontre amigos',
-  shortcutsAria: 'Atalhos',
-  shortcutDiscover: 'Descobrir',
-  shortcutRetro: 'Retrospectiva',
+  pageHeadingSr: 'Início',
+  tabsAria: 'Seções do início',
+  tabFriends: 'Amigos',
+  tabDiscover: 'Descobrir',
   onboardingHeading: 'Avalie 3 discos para começar',
   onboardingBody:
     'Suas primeiras notas preenchem seu perfil e destravam suas comparações com os amigos.',
@@ -47,13 +45,19 @@ const home = {
   newerCta: 'Mais recentes',
   loadMoreCta: 'Ver mais',
   openRoundsAria: 'Rodadas abertas',
-  roundCardTitle: 'Rodada {number} · {groupName}',
+  roundRowTitle: 'Rodada {number} · {title}',
   pickerDeadlineExpired: 'Prazo encerrado',
   pickerDeadlineIn: 'Prazo em {time}',
   roundClosed: 'Rodada encerrada',
   roundClosesIn: 'Fecha em {time}',
   roundProgress: '{rated} de {members} já avaliaram',
-  yourTurnToPick: 'É a sua vez de escolher o disco desta rodada.',
+  roundRowProgress: '{rated} de {members}',
+  roundRowRatedSr: 'já avaliaram',
+  roundRowYourTurn: 'Sua vez de escolher',
+  moreRounds: {
+    one: '+1 rodada',
+    other: '+{count} rodadas',
+  },
   pickAlbumCta: 'Escolher o disco',
   rateRoundCta: 'Avaliar',
   checkRoundCta: 'Ver como está',
@@ -61,18 +65,18 @@ const home = {
   roundHowItWorksBody:
     'A cada rodada um membro escolhe o disco no rodízio. Todo mundo avalia às cegas dentro do prazo — as notas dos amigos só aparecem depois que você publica a sua ou quando a rodada fecha. Depois que todo mundo avalia, a rodada fecha em até 24 horas; quem escolheu o disco ou um admin também pode encerrar antes.',
   discoverNewAlbumsLink: 'Descobrir discos novos',
-  discoverHeading: 'Para descobrir',
+  discoverHeading: 'Para você',
   discoverSeeMore: 'Ver mais',
+  discoverOnboardingEmpty:
+    'Avalie 3 discos para liberar recomendações baseadas no seu gosto e nos seus amigos.',
+  discoverOnboardingCta: 'Avaliar discos',
   discoverReasonPrefix: 'Porque você deu',
   discoverReasonFor: 'pro',
   discoverReasonVia: ', via {artist}',
   discoverFriendReason: '{name} ({pct}% de match) deu {score}',
   trendingHeading: 'Em alta na semana',
   trendingSeeAll: 'Ver tudo',
-  trendingMeta: {
-    one: '1 avaliação · média {score}',
-    other: '{count} avaliações · média {score}',
-  },
+  trendingCoverAria: '{title}, de {artist} — média {score}',
 } as const satisfies NamespaceCatalog;
 
 export default home;

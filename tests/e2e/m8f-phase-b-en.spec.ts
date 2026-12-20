@@ -25,13 +25,13 @@ test.describe('English UI (Phase B: search, album, queue, discover)', () => {
 
       await ninaButton.click();
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByRole('heading', { name: 'Hi, Nina' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
       // Search page in English
       await page.goto('/buscar');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.getByRole('heading', { level: 1, name: 'Search' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Albums' })).toHaveAttribute(
+      await expect(page.getByRole('link', { name: 'Albums', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       );
@@ -54,9 +54,23 @@ test.describe('English UI (Phase B: search, album, queue, discover)', () => {
       await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.getByRole('heading', { name: /Discovery/i })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Listen on…' })).toBeVisible();
-      await expect(page.getByRole('region', { name: 'Your review' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Tracks' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Listen', exact: true })).toBeVisible();
+      const rateBtn = page
+        .getByTestId('album-header-score')
+        .getByRole('button', { name: 'Rate', exact: true });
+      await expect(rateBtn).toBeVisible();
+      await rateBtn.click();
+      const ratingDialog = page.locator('dialog[open]');
+      await expect(ratingDialog).toBeVisible();
+      await expect(
+        ratingDialog.getByRole('radiogroup', { name: 'Score from 0 to 10' }),
+      ).toBeVisible();
+      await expect(ratingDialog.getByRole('button', { name: 'Publish score' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(ratingDialog).toBeHidden();
+      await expect(
+        page.getByTestId('album-tracks-rail-section').getByRole('heading', { name: 'Tracks' }),
+      ).toBeVisible();
 
       // Queue & Discover headings in English
       await page.goto('/fila');

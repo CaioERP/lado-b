@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
 import { EditListToggleButton, RemoveItemButton } from '@/components/ui/list-edit-controls';
@@ -24,18 +25,16 @@ interface GroupAlbumsListProps {
   groupId: string;
   viewerId: string;
   viewerRole: GroupRole;
+  /** Albums recommended to the group outside rounds (round albums are filtered out upstream). */
   initialAlbums: GroupAlbumItem[];
-  openRoundAlbumId?: string | null;
-  openRoundNumber?: number | null;
 }
 
+/** Indicações tab: albums recommended to the group, with who recommended them and their message. */
 export function GroupAlbumsList({
   groupId,
   viewerId,
   viewerRole,
   initialAlbums,
-  openRoundAlbumId = null,
-  openRoundNumber = null,
 }: GroupAlbumsListProps) {
   const router = useRouter();
   const locale = useLocale();
@@ -89,7 +88,7 @@ export function GroupAlbumsList({
           href={`/buscar?grupo=${groupId}`}
           className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
         >
-          {t('searchAlbumsCta')}
+          {t('addAlbumCta')}
         </Link>
       </section>
     );
@@ -129,10 +128,12 @@ export function GroupAlbumsList({
       <List aria-label={t('albumsListAria')}>
         {albums.map((album) => {
           const canRemove = canRemoveGroupAlbum(viewerRole, album.addedBy, viewerId);
-          const isBlindOpenRoundAlbum =
-            openRoundAlbumId !== null &&
-            album.albumId === openRoundAlbumId &&
-            album.viewerScore === null;
+          const indicatedByLabel =
+            album.addedBy === viewerId
+              ? t('indicatedByYou')
+              : album.addedByDisplayName
+                ? t('indicatedBy', { name: album.addedByDisplayName })
+                : t('indicatedByUnknown');
 
           return (
             <li key={album.albumId} className="space-y-2 py-4">
@@ -153,13 +154,50 @@ export function GroupAlbumsList({
                       {album.title}
                     </p>
                     <p className="truncate text-caption text-encarte">{album.artist}</p>
+                    <p className="truncate pt-0.5 text-caption font-semibold text-papel/90">
+                      {indicatedByLabel}
+                    </p>
+                    {album.taggedMembers.length > 0 ? (
+                      <div
+                        data-testid="indication-tagged-members"
+                        className="flex flex-wrap items-center gap-2 pt-1"
+                      >
+                        {album.taggedMembers.some((member) => member.id === viewerId) ? (
+                          <span
+                            data-testid="indication-for-you-badge"
+                            className="inline-flex items-center rounded-pill border border-contraponto/50 bg-capa px-2 py-0.5 text-[0.75rem] font-semibold leading-none text-contraponto"
+                          >
+                            {t('forYouBadge')}
+                          </span>
+                        ) : null}
+                        <div className="flex items-center -space-x-1.5" aria-hidden="true">
+                          {album.taggedMembers.slice(0, 4).map((member) => (
+                            <Avatar
+                              key={member.id}
+                              name={member.displayName}
+                              src={member.avatarUrl}
+                              color={member.avatarColor}
+                              size="sm"
+                              decorative
+                              className="h-6 w-6 text-[0.6875rem] ring-2 ring-vinil"
+                            />
+                          ))}
+                          {album.taggedMembers.length > 4 ? (
+                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-pill bg-capa text-[0.6875rem] font-semibold tabular-nums text-encarte ring-2 ring-vinil">
+                              +{album.taggedMembers.length - 4}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="sr-only">
+                          {t('taggedMembersSr', {
+                            names: album.taggedMembers.map((m) => m.displayName).join(', '),
+                          })}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
                       <p className="text-caption tabular-nums text-encarte">
-                        {isBlindOpenRoundAlbum
-                          ? openRoundNumber
-                            ? t('openRoundHiddenWithNumber', { number: openRoundNumber })
-                            : t('openRoundHidden')
-                          : formatRatedProgress(album.ratedCount, album.memberCount, locale)}
+                        {formatRatedProgress(album.ratedCount, album.memberCount, locale)}
                       </p>
                       {album.groupScore?.isControversial ? (
                         <span
@@ -202,10 +240,7 @@ export function GroupAlbumsList({
               </div>
 
               {album.note ? (
-                <p className="pl-[4.75rem] text-caption text-papel/85">
-                  {album.addedByDisplayName ? (
-                    <span className="font-semibold text-papel">{album.addedByDisplayName}: </span>
-                  ) : null}
+                <p className="max-w-[60ch] whitespace-pre-line pl-[4.75rem] text-caption text-papel/85">
                   {album.note}
                 </p>
               ) : null}

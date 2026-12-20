@@ -5,7 +5,7 @@ async function devLoginAs(page: Page, userName: 'Nina' | 'Rafa' | 'Você'): Prom
   await page.goto('/login');
   await page.getByRole('button', { name: new RegExp(userName, 'i') }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: `Oi, ${userName}` })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function getGroupHrefByName(page: Page, name: string): Promise<string> {
@@ -51,7 +51,8 @@ test.describe
 
       await page.goto(`${domingoHref}/rodadas/2`);
       await scrollRevealIntoView(page, { skip: true });
-      await expect(page.getByRole('heading', { name: 'Rodada 2' })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Domingo de Disco · Rodada 2/i })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: /Blonde/i })).toBeVisible();
 
       const reviewsList = page.getByRole('list', { name: 'Avaliações da Rodada 2' });
       const rafaReviewItem = reviewsList.locator('> li').filter({ hasText: '@rafa' });
@@ -175,12 +176,12 @@ test.describe
     page,
   }) => {
     await devLoginAs(page, 'Nina');
-    const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
+    const clubeHref = await getGroupHrefByName(page, 'Clube do vinil');
 
-    // Open Blonde from Domingo de Disco (Álbuns tab)
-    await page.goto(`${domingoHref}?aba=albuns`);
+    // Open Blonde from Clube do vinil (Indicações tab — in Domingo de Disco it is Round 2)
+    await page.goto(`${clubeHref}?aba=indicacoes`);
     await page
-      .getByRole('list', { name: 'Discos do grupo' })
+      .getByRole('list', { name: 'Discos indicados ao grupo' })
       .getByRole('link', { name: /Blonde/i })
       .first()
       .click();
@@ -233,32 +234,38 @@ test.describe
     await expect(page.getByTestId('review-social-bar')).toHaveCount(0);
   });
 
-  test('polêmica block renders on Domingo de Disco group page and on closed Round 3 reveal', async ({
+  test('polêmica renders as a badge on Domingo de Disco group page and full block on closed Round 3 reveal', async ({
     page,
   }) => {
     await devLoginAs(page, 'Nina');
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
 
-    // Group page polêmica block (BRAT: 3.5 by Léo to 9.5 by Bia)
+    // Group page replaces standalone PolemicaBlock with the Polêmica badge on the disc row (BRAT / Round 3)
     await page.goto(domingoHref);
-    const groupPolemica = page.getByTestId('group-polemica');
-    await expect(groupPolemica).toBeVisible();
-    await expect(groupPolemica).toContainText('Polêmica do grupo');
-    await expect(groupPolemica).toContainText(/BRAT/i);
-    await expect(groupPolemica).toContainText('3.5');
-    await expect(groupPolemica).toContainText('9.5');
-    await expect(groupPolemica).toContainText('Léo');
-    await expect(groupPolemica).toContainText('Bia');
+    await expect(page.getByTestId('group-polemica')).toHaveCount(0);
+    const round3Row = page
+      .getByRole('list', { name: 'Histórico de rodadas' })
+      .locator('> li')
+      .filter({ hasText: 'Rodada 3' });
+    await expect(round3Row).toBeVisible();
+    await expect(round3Row).toContainText(/BRAT/i);
+    await expect(round3Row.getByTestId('group-score-polemica')).toHaveText('Polêmica');
 
-    // Closed Round 3 reveal page shows round_polemica block
+    // Closed Round 3 reveal page shows Polêmica badge that opens the detail sheet on click
     await page.goto(`${domingoHref}/rodadas/3`);
     await scrollRevealIntoView(page, { skip: true });
     const roundPolemica = page.getByTestId('round-polemica');
     await expect(roundPolemica).toBeVisible();
-    await expect(roundPolemica).toContainText('Polêmica na rodada');
-    await expect(roundPolemica).toContainText('3.5');
-    await expect(roundPolemica).toContainText('9.5');
-    await expect(roundPolemica).toContainText('Léo');
-    await expect(roundPolemica).toContainText('Bia');
+    await expect(roundPolemica).toContainText(/Polêmica:/);
+    await roundPolemica.click();
+    const polemicaDialog = page.locator('dialog[open]');
+    await expect(polemicaDialog).toBeVisible();
+    await expect(polemicaDialog).toContainText('Polêmica na rodada');
+    await expect(polemicaDialog).toContainText('3.5');
+    await expect(polemicaDialog).toContainText('9.5');
+    await expect(polemicaDialog).toContainText('Léo');
+    await expect(polemicaDialog).toContainText('Bia');
+    await page.keyboard.press('Escape');
+    await expect(polemicaDialog).toBeHidden();
   });
 });

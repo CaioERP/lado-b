@@ -14,7 +14,7 @@ async function devLoginAsBia(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: /Bia/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Oi, Bia' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
 }
 
 async function cleanupBiaPushState(): Promise<void> {
@@ -233,13 +233,16 @@ test.describe('M8c Web Push API, SW headers, and /perfil/editar UI', () => {
       ).toBeVisible();
       await expect(section.getByRole('button', { name: 'Desativar neste aparelho' })).toBeVisible();
 
-      // 2. Preferences section appears with all 3 groups and 9 switches checked by default
+      // 2. Preferences section appears with all 3 groups and 11 switches checked by default
+      //    (includes M9 mention kinds: group_album_tag and review_mention)
       const prefs = section.getByTestId('push-preferences-section');
       await expect(prefs).toBeVisible();
       await expect(prefs.getByRole('group', { name: 'Rodadas' })).toBeVisible();
       await expect(prefs.getByRole('group', { name: 'Social' })).toBeVisible();
       await expect(prefs.getByRole('group', { name: 'Resumo semanal' })).toBeVisible();
-      await expect(prefs.getByRole('switch')).toHaveCount(9);
+      await expect(prefs.getByRole('switch')).toHaveCount(11);
+      await expect(prefs.getByRole('switch', { name: 'Indicações pra você' })).toBeChecked();
+      await expect(prefs.getByRole('switch', { name: 'Menções em reviews' })).toBeChecked();
 
       const reactionSwitch = prefs.getByRole('switch', { name: 'Reações nas suas notas' });
       const retroSwitch = prefs.getByRole('switch', { name: 'Retrospectiva da semana' });
