@@ -162,10 +162,7 @@ describe('buildDiscoveryView', () => {
     // Default: #1 is featured, so Seed A only has #7 left (moves to rest)
     const defaultView = buildDiscoveryView(items);
     expect(defaultView.featured?.candidate.deezerAlbumId).toBe(1);
-    expect(defaultView.shelves.map((s) => s.key)).toEqual([
-      'friend:u-nina',
-      'seed:20:In Rainbows',
-    ]);
+    expect(defaultView.shelves.map((s) => s.key)).toEqual(['friend:u-nina', 'seed:20:In Rainbows']);
     expect(defaultView.shelves[0]?.items.map((i) => i.candidate.deezerAlbumId)).toEqual([2, 5]);
     expect(defaultView.shelves[1]?.items.map((i) => i.candidate.deezerAlbumId)).toEqual([3, 6]);
     expect(defaultView.rest.map((i) => i.candidate.deezerAlbumId)).toEqual([4, 7]);

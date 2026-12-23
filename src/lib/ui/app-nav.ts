@@ -42,12 +42,7 @@ export function isNavItemActive(pathname: string, key: NavKey, username: string)
 }
 
 export type RightRailKind =
-  | 'home'
-  | 'context'
-  | 'notifications'
-  | 'profile'
-  | 'trending-people'
-  | 'trending';
+  'home' | 'context' | 'notifications' | 'profile' | 'trending-people' | 'trending';
 
 /** `/album/<id>` (not `/album/deezer/<id>`), `/grupos/<id>` and `/grupos/<id>/rodadas/<n>`. */
 const CONTEXT_RAIL_PATH_RE =

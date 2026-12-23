@@ -117,6 +117,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
           <div className="space-y-6">
             {firstAlbum ? (
               <TrendingFeature
+                key={firstAlbum.album.id}
                 item={firstAlbum}
                 viewerId={session.user.id}
                 resolvedMentions={resolvedMentions}
@@ -131,12 +132,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
                 className="divide-y divide-linha border-t border-linha"
               >
                 {otherAlbums.map((item, idx) => (
-                  <TrendingRow
-                    key={item.album.id}
-                    item={item}
-                    position={idx + 2}
-                    locale={locale}
-                  />
+                  <TrendingRow key={item.album.id} item={item} position={idx + 2} locale={locale} />
                 ))}
               </ol>
             ) : null}

@@ -17,7 +17,9 @@ export function DiscoveryRefreshButton() {
 
     startTransition(async () => {
       const result = await refreshDiscoverySnapshotAction();
-      reportRefreshResult(result);
+      startTransition(() => {
+        reportRefreshResult(result);
+      });
     });
   }
 

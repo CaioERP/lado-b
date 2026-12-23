@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useDiscoveryBatch } from '@/components/discovery/discovery-batch-context';
 import { DiscoveryFeature } from '@/components/discovery/discovery-feature';
 import {
@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import {
   addDiscoveryAlbumToQueueAction,
+  loadDiscoveryBatchAction,
   submitDiscoveryFeedbackAction,
   undoDiscoveryFeedbackAction,
 } from '@/lib/actions/discovery';
@@ -48,8 +49,7 @@ function sameTimestamp(a: string | null | undefined, b: string | null | undefine
 
 function prefersReducedMotion(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 }
 
@@ -62,22 +62,20 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
     items: RankedDiscoveryItem[];
     computedAt: string;
     adoptedRefreshNonce: number;
-    adoptedMoreToken: number;
   }>(() => ({
     level,
     items,
     computedAt,
     adoptedRefreshNonce: refreshNonce,
-    adoptedMoreToken: 0,
   }));
 
-  const [loadMoreToken, setLoadMoreToken] = useState(0);
   const [loadMorePending, setLoadMorePending] = useState(false);
   const [answeredIds, setAnsweredIds] = useState<number[]>([]);
   const [featuredId, setFeaturedId] = useState<number | null>(null);
   const [notice, setNotice] = useState<DiscoveryNoticeState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [, startTransition] = useTransition();
 
   const actionSeqRef = useRef(0);
   const inFlightAlbumsRef = useRef<Set<number>>(new Set());
@@ -91,19 +89,18 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
   const undoButtonRef = useRef<HTMLButtonElement>(null);
   const loadMoreButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Adopt incoming server props ONLY when level changed, "Novas sugestões" refreshed the snapshot,
-  // or the user explicitly asked for "Ver mais sugestões". Ignore all revalidatePath updates in between.
+  // Adopt incoming server props ONLY when level changed or "Novas sugestões" refreshed the
+  // snapshot. Ignore revalidatePath updates in between so the active batch stays stable.
   const shouldAdoptRefresh =
-    refreshNonce !== batch.adoptedRefreshNonce && sameTimestamp(computedAt, refreshTargetComputedAt);
-  const shouldAdoptMore = loadMoreToken !== batch.adoptedMoreToken;
+    refreshNonce !== batch.adoptedRefreshNonce &&
+    sameTimestamp(computedAt, refreshTargetComputedAt);
 
-  if (level !== batch.level || shouldAdoptRefresh || shouldAdoptMore) {
+  if (level !== batch.level || shouldAdoptRefresh) {
     setBatch({
       level,
       items,
       computedAt,
       adoptedRefreshNonce: refreshNonce,
-      adoptedMoreToken: loadMoreToken,
     });
     setAnsweredIds([]);
     setFeaturedId(null);
@@ -151,10 +148,9 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
     // Compute shelf focus fallback BEFORE removing `albumId` from the current view.
     let nextShelfQueueId: number | null = null;
     if (origin === 'shelf') {
-      const orderedShelfIds = [
-        ...view.shelves.flatMap((shelf) => shelf.items),
-        ...view.rest,
-      ].map((entry) => entry.candidate.deezerAlbumId);
+      const orderedShelfIds = [...view.shelves.flatMap((shelf) => shelf.items), ...view.rest].map(
+        (entry) => entry.candidate.deezerAlbumId,
+      );
       const currentIndex = orderedShelfIds.indexOf(albumId);
       if (currentIndex !== -1 && currentIndex + 1 < orderedShelfIds.length) {
         nextShelfQueueId = orderedShelfIds[currentIndex + 1]!;
@@ -197,10 +193,48 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
       });
     }
 
-    const runAction = (async () => {
-      try {
-        if (action === 'queue') {
-          const result = await addDiscoveryAlbumToQueueAction(albumId);
+    const runAction = new Promise<void>((resolve) => {
+      startTransition(async () => {
+        try {
+          if (action === 'queue') {
+            const result = await addDiscoveryAlbumToQueueAction(albumId);
+            if (!result.ok) {
+              setAnsweredIds((prev) => prev.filter((id) => id !== albumId));
+              if (origin === 'feature') {
+                setFeaturedId((prev) => prev ?? albumId);
+              }
+              setNotice((prev) => (prev?.id === actionId ? null : prev));
+              setError(result.error);
+              return;
+            }
+
+            setNotice((prev) => {
+              if (!prev || prev.id !== actionId) {
+                return prev;
+              }
+              return {
+                ...prev,
+                status: 'confirmed',
+                undoable: result.added,
+                queuedAlbumUuid: result.albumId,
+              };
+            });
+
+            if (result.added && origin === 'shelf' && nextShelfQueueId === null) {
+              window.requestAnimationFrame(() => {
+                if (document.activeElement === noticeContainerRef.current) {
+                  undoButtonRef.current?.focus();
+                }
+              });
+            }
+            return;
+          }
+
+          const result = await submitDiscoveryFeedbackAction(
+            albumId,
+            action,
+            item.candidate.deezerArtistId,
+          );
           if (!result.ok) {
             setAnsweredIds((prev) => prev.filter((id) => id !== albumId));
             if (origin === 'feature') {
@@ -211,50 +245,15 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
             return;
           }
 
-          setNotice((prev) => {
-            if (!prev || prev.id !== actionId) {
-              return prev;
-            }
-            return {
-              ...prev,
-              status: 'confirmed',
-              undoable: result.added,
-              queuedAlbumUuid: result.albumId,
-            };
-          });
-
-          if (result.added && origin === 'shelf' && nextShelfQueueId === null) {
-            window.requestAnimationFrame(() => {
-              if (document.activeElement === noticeContainerRef.current) {
-                undoButtonRef.current?.focus();
-              }
-            });
-          }
-          return;
+          setNotice((prev) =>
+            prev && prev.id === actionId ? { ...prev, status: 'confirmed', undoable: true } : prev,
+          );
+        } finally {
+          inFlightAlbumsRef.current.delete(albumId);
+          resolve();
         }
-
-        const result = await submitDiscoveryFeedbackAction(
-          albumId,
-          action,
-          item.candidate.deezerArtistId,
-        );
-        if (!result.ok) {
-          setAnsweredIds((prev) => prev.filter((id) => id !== albumId));
-          if (origin === 'feature') {
-            setFeaturedId((prev) => prev ?? albumId);
-          }
-          setNotice((prev) => (prev?.id === actionId ? null : prev));
-          setError(result.error);
-          return;
-        }
-
-        setNotice((prev) =>
-          prev && prev.id === actionId ? { ...prev, status: 'confirmed', undoable: true } : prev,
-        );
-      } finally {
-        inFlightAlbumsRef.current.delete(albumId);
-      }
-    })();
+      });
+    });
 
     inFlightPromisesRef.current.add(runAction);
     void runAction.finally(() => {
@@ -262,7 +261,7 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
     });
   }
 
-  async function handleUndo() {
+  function handleUndo() {
     if (!notice || notice.status !== 'confirmed' || !notice.undoable || undoInFlightRef.current) {
       return;
     }
@@ -274,39 +273,41 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
     setIsUndoing(true);
     setError(null);
 
-    try {
-      const result =
-        targetNotice.action === 'queue'
-          ? await toggleListenQueueAction(targetNotice.queuedAlbumUuid!, false)
-          : await undoDiscoveryFeedbackAction(albumId, targetNotice.action);
+    startTransition(async () => {
+      try {
+        const result =
+          targetNotice.action === 'queue'
+            ? await toggleListenQueueAction(targetNotice.queuedAlbumUuid!, false)
+            : await undoDiscoveryFeedbackAction(albumId, targetNotice.action);
 
-      if (!result.ok) {
-        setError(result.error);
-        return;
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+
+        setAnsweredIds((prev) => prev.filter((id) => id !== albumId));
+        setNotice((prev) => (prev?.id === targetNotice.id ? null : prev));
+
+        if (targetNotice.origin === 'feature') {
+          setFeaturedId(albumId);
+          focusFeatureTitle(true);
+        } else {
+          window.requestAnimationFrame(() => {
+            const shelfTarget = rootRef.current?.querySelector<HTMLButtonElement>(
+              `[data-shelf-focus-id="${albumId}"]`,
+            );
+            if (shelfTarget) {
+              shelfTarget.focus();
+            } else {
+              featureTitleRef.current?.focus();
+            }
+          });
+        }
+      } finally {
+        undoInFlightRef.current = false;
+        setIsUndoing(false);
       }
-
-      setAnsweredIds((prev) => prev.filter((id) => id !== albumId));
-      setNotice((prev) => (prev?.id === targetNotice.id ? null : prev));
-
-      if (targetNotice.origin === 'feature') {
-        setFeaturedId(albumId);
-        focusFeatureTitle(true);
-      } else {
-        window.requestAnimationFrame(() => {
-          const shelfTarget = rootRef.current?.querySelector<HTMLButtonElement>(
-            `[data-shelf-focus-id="${albumId}"]`,
-          );
-          if (shelfTarget) {
-            shelfTarget.focus();
-          } else {
-            featureTitleRef.current?.focus();
-          }
-        });
-      }
-    } finally {
-      undoInFlightRef.current = false;
-      setIsUndoing(false);
-    }
+    });
   }
 
   async function handleLoadMore() {
@@ -315,10 +316,44 @@ export function DiscoveryBoard({ items, level, computedAt, coldMetrics }: Discov
     }
 
     setLoadMorePending(true);
+    setError(null);
     try {
       await Promise.all(Array.from(inFlightPromisesRef.current));
+      const result = await loadDiscoveryBatchAction(level);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
       clearRefreshStatus();
-      setLoadMoreToken((prev) => prev + 1);
+      if (result.data.kind === 'deezer_error') {
+        setError(t('deezerError'));
+        return;
+      }
+
+      if (result.data.kind === 'insufficient_reviews') {
+        setBatch({
+          level,
+          items: [],
+          computedAt: batch.computedAt,
+          adoptedRefreshNonce: refreshNonce,
+        });
+        setAnsweredIds([]);
+        setFeaturedId(null);
+        setNotice(null);
+        return;
+      }
+
+      const nextData = result.data;
+      setBatch({
+        level,
+        items: nextData.items,
+        computedAt: nextData.computedAt,
+        adoptedRefreshNonce: refreshNonce,
+      });
+      setAnsweredIds([]);
+      setFeaturedId(null);
+      setNotice(null);
     } finally {
       setLoadMorePending(false);
     }
