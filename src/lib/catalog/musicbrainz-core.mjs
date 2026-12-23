@@ -15,6 +15,9 @@ export const MUSICBRAINZ_ARTIST_RETRY_DELAYS_MS = [3000, 6000, 9000];
 export const MUSICBRAINZ_ARTIST_MAX_TOTAL_MS = 50_000;
 export const MUSICBRAINZ_ARTIST_PAGE_LIMIT = 100;
 export const MUSICBRAINZ_ARTIST_MAX_PAGES = 5;
+// Official releases only: big artists have hundreds of bootlegs that would bury the real albums.
+const MUSICBRAINZ_ARTIST_RELEASE_FILTER =
+  '(primarytype:album OR primarytype:ep) AND status:official';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -994,7 +997,11 @@ export async function lookupMusicBrainzArtistCatalog(input, options = {}) {
       return { status: 'not_found' };
     }
 
-    const query = `artistname:"${escapeLucenePhrase(cleanName)}" AND (primarytype:album OR primarytype:ep)`;
+    const artistFilter =
+      pointedArtistIds.length > 1
+        ? `(${pointedArtistIds.map((id) => `arid:${id}`).join(' OR ')})`
+        : `artistname:"${escapeLucenePhrase(cleanName)}"`;
+    const query = `${artistFilter} AND ${MUSICBRAINZ_ARTIST_RELEASE_FILTER}`;
     const searchParams = new URLSearchParams({
       query,
       fmt: 'json',
@@ -1035,7 +1042,7 @@ export async function lookupMusicBrainzArtistCatalog(input, options = {}) {
   for (let page = 0; page < MUSICBRAINZ_ARTIST_MAX_PAGES; page += 1) {
     const offset = page * MUSICBRAINZ_ARTIST_PAGE_LIMIT;
     const pageParams = new URLSearchParams({
-      query: `arid:${resolvedArtistId} AND (primarytype:album OR primarytype:ep)`,
+      query: `arid:${resolvedArtistId} AND ${MUSICBRAINZ_ARTIST_RELEASE_FILTER}`,
       fmt: 'json',
       limit: String(MUSICBRAINZ_ARTIST_PAGE_LIMIT),
       offset: String(offset),

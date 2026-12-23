@@ -168,7 +168,8 @@ describe('lookupMusicBrainzArtistCatalog', () => {
           ],
         });
       }
-      if (url.includes('artistname')) {
+      expect(url).toContain('status%3Aofficial');
+      if (url.includes(`arid%3A${MB_ARTIST_1}`)) {
         return jsonResponse({
           'release-groups': [
             {

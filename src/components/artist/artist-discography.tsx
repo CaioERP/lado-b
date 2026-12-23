@@ -42,11 +42,12 @@ export function ArtistDiscography({
   const visibleChips = getVisibleArtistKindChips(counts);
   const initialKind = resolveInitialArtistKind(counts);
 
-  const [selectedKind, setSelectedKind] = useState<ArtistAlbumKind>(initialKind);
+  // Null until the viewer picks a chip, so the default follows the real types once they arrive.
+  const [selectedKind, setSelectedKind] = useState<ArtistAlbumKind | null>(null);
   const [sort, setSort] = useState<ArtistDiscographySort>('newest');
   const [showAll, setShowAll] = useState(false);
 
-  const activeKind = counts[selectedKind] > 0 ? selectedKind : initialKind;
+  const activeKind = selectedKind && counts[selectedKind] > 0 ? selectedKind : initialKind;
   const displayed = filterAndSortArtistDiscography(albums, {
     kind: activeKind,
     sort,

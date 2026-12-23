@@ -471,6 +471,38 @@ test.describe.serial('Artist page rework (/artista/232)', () => {
     }
   });
 
+  test('first visit: refreshes on its own when the catalog arrives and opens on Estúdio', async ({
+    page,
+  }) => {
+    const { error: pendingErr } = await admin
+      .from('artist_catalogs')
+      .update({ status: 'pending', releases: [], attempted_at: new Date().toISOString() })
+      .eq('deezer_artist_id', CAETANO_DEEZER_ID);
+    if (pendingErr) throw pendingErr;
+
+    await devLoginAsNina(page);
+    await page.goto(`/artista/${CAETANO_DEEZER_ID}`);
+    const discography = page.getByTestId('artist-discography');
+    await expect(discography.getByText('Buscando o ano e o tipo dos discos.')).toBeVisible();
+    await expect(discography.getByLabel('Ordenar discografia')).toHaveCount(0);
+
+    const { error: readyErr } = await admin
+      .from('artist_catalogs')
+      .update({
+        status: 'ready',
+        releases: SEEDED_CAETANO_RELEASES as unknown as NonNullable<Json>,
+      })
+      .eq('deezer_artist_id', CAETANO_DEEZER_ID);
+    if (readyErr) throw readyErr;
+
+    await expect(discography.getByRole('button', { name: /^Estúdio \(\d+\)$/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+      { timeout: 20_000 },
+    );
+    await expect(discography.getByText('Buscando o ano e o tipo dos discos.')).toHaveCount(0);
+  });
+
   test('renders artist page in English when NEXT_LOCALE=en', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ locale: 'en' });
     await context.addCookies([
