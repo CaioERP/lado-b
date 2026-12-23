@@ -3,9 +3,12 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { isUuid, type AlbumReviewItem } from '@/lib/data/albums';
+import { getProfileByUsername, type ProfileRow } from '@/lib/data/profiles';
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import {
   encodeFeedCursor,
+  MATCH_MIN_COMMON_ALBUMS,
   parseMatchConfidence,
   type FeedCursor,
   type HomeFeedTab,
@@ -13,6 +16,11 @@ import {
 } from '@/lib/domain/match';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database, Json } from '@/lib/supabase/database.types';
+
+export const MATCH_LIST_LIMIT = 24;
+export const MATCH_LIST_BATCH_SIZE = 6;
+const SUGGESTED_ALBUMS_PAGE_SIZE = 30;
+const SUGGESTED_ALBUMS_MAX_SCAN = 300;
 
 export interface MatchSummary {
   commonCount: number;
@@ -60,6 +68,14 @@ export interface SuggestedCommonAlbum {
   year: number | null;
   coverUrl: string | null;
   otherScore: number;
+  inQueue: boolean;
+}
+
+export interface MatchPageData {
+  target: ProfileRow & { username: string };
+  summary: MatchSummary;
+  details: MatchDetails;
+  suggestedAlbums: SuggestedCommonAlbum[];
 }
 
 export interface GenreProfileItem {
@@ -274,6 +290,41 @@ function parseMatchGenresJson(raw: Json | null | undefined): MatchGenreItem[] {
   return items;
 }
 
+function emptyMatchSummary(): MatchSummary {
+  return {
+    commonCount: 0,
+    sNotas: null,
+    s: null,
+    sGenero: null,
+    finalMatch: null,
+    confidence: null,
+    meanAbsDiff: null,
+    genreAffinityOnly: false,
+  };
+}
+
+function parseMatchSummaryRow(row: {
+  common_count: number | null;
+  s_notas: Json | number | null;
+  s: Json | number | null;
+  s_genero: Json | number | null;
+  final_match: Json | number | null;
+  confidence: string | null;
+  mean_abs_diff: Json | number | null;
+  genre_affinity_only: boolean | null;
+}): MatchSummary {
+  return {
+    commonCount: row.common_count ?? 0,
+    sNotas: parseNumber(row.s_notas),
+    s: parseNumber(row.s),
+    sGenero: parseNumber(row.s_genero),
+    finalMatch: parseNumber(row.final_match),
+    confidence: parseMatchConfidence(row.confidence),
+    meanAbsDiff: parseNumber(row.mean_abs_diff),
+    genreAffinityOnly: Boolean(row.genre_affinity_only),
+  };
+}
+
 export async function getMatchSummary(
   supabase: SupabaseClient<Database>,
   viewerId: string,
@@ -286,28 +337,53 @@ export async function getMatchSummary(
 
   const row = Array.isArray(data) ? data[0] : null;
   if (error || !row) {
-    return {
-      commonCount: 0,
-      sNotas: null,
-      s: null,
-      sGenero: null,
-      finalMatch: null,
-      confidence: null,
-      meanAbsDiff: null,
-      genreAffinityOnly: false,
-    };
+    return emptyMatchSummary();
   }
 
-  return {
-    commonCount: row.common_count ?? 0,
-    sNotas: parseNumber(row.s_notas),
-    s: parseNumber(row.s),
-    sGenero: parseNumber(row.s_genero),
-    finalMatch: parseNumber(row.final_match),
-    confidence: parseMatchConfidence(row.confidence),
-    meanAbsDiff: parseNumber(row.mean_abs_diff),
-    genreAffinityOnly: Boolean(row.genre_affinity_only),
-  };
+  return parseMatchSummaryRow(row);
+}
+
+/**
+ * Fetches `match_between` for up to 24 people in bounded batches of 6.
+ * Individual RPC errors fall back to `null` so the list keeps rendering.
+ */
+export async function getMatchesWithPeople(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+  targetUserIds: readonly string[],
+): Promise<Map<string, MatchSummary | null>> {
+  const limitedIds = targetUserIds.slice(0, MATCH_LIST_LIMIT);
+  const results = new Map<string, MatchSummary | null>();
+
+  for (let i = 0; i < limitedIds.length; i += MATCH_LIST_BATCH_SIZE) {
+    const batch = limitedIds.slice(i, i + MATCH_LIST_BATCH_SIZE);
+    const entries = await Promise.all(
+      batch.map(async (targetId) => {
+        if (targetId === viewerId || !isUuid(targetId)) {
+          return [targetId, null] as const;
+        }
+        try {
+          const { data, error } = await supabase.rpc('match_between', {
+            u: viewerId,
+            v: targetId,
+          });
+          const row = Array.isArray(data) ? data[0] : null;
+          if (error || !row) {
+            return [targetId, null] as const;
+          }
+          return [targetId, parseMatchSummaryRow(row)] as const;
+        } catch {
+          return [targetId, null] as const;
+        }
+      }),
+    );
+
+    for (const [id, summary] of entries) {
+      results.set(id, summary);
+    }
+  }
+
+  return results;
 }
 
 export async function getMatchDetails(
@@ -339,56 +415,152 @@ export async function getMatchDetails(
 }
 
 /**
- * Finds albums rated by `targetUserId` that `viewerId` has not rated yet, to nudge
- * low-overlap pairs toward unlocking a full match.
+ * Finds albums rated by `targetUserId` that `viewerId` has not rated yet, optionally filtered by
+ * `minScore`, scanning past the first 30 rows if needed so shared top albums don't hide
+ * suggestions, and decorating each suggestion with visible `listen_queue` status.
  */
 export async function getSuggestedCommonAlbums(
   supabase: SupabaseClient<Database>,
   viewerId: string,
   targetUserId: string,
   limit = 3,
+  minScore?: number,
 ): Promise<SuggestedCommonAlbum[]> {
-  const [viewerReviewsRes, targetReviewsRes] = await Promise.all([
-    supabase.from('reviews').select('album_id').eq('user_id', viewerId),
-    supabase
+  if (limit <= 0) {
+    return [];
+  }
+
+  const viewerReviewsRes = await supabase
+    .from('reviews')
+    .select('album_id, created_at')
+    .eq('user_id', viewerId);
+
+  if (viewerReviewsRes.error || !viewerReviewsRes.data) {
+    return [];
+  }
+
+  const viewerReviewCreatedAt = new Map<string, string>();
+  for (const row of viewerReviewsRes.data) {
+    viewerReviewCreatedAt.set(row.album_id, row.created_at);
+  }
+
+  const candidates: Array<Omit<SuggestedCommonAlbum, 'inQueue'>> = [];
+  const seenAlbumIds = new Set<string>();
+
+  for (let offset = 0; offset < SUGGESTED_ALBUMS_MAX_SCAN; offset += SUGGESTED_ALBUMS_PAGE_SIZE) {
+    let query = supabase
       .from('reviews')
       .select(
         'album_id, score, album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
       )
-      .eq('user_id', targetUserId)
-      .order('score', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(30),
-  ]);
+      .eq('user_id', targetUserId);
 
-  if (targetReviewsRes.error || !targetReviewsRes.data) {
-    return [];
-  }
-
-  const viewerAlbumIds = new Set((viewerReviewsRes.data ?? []).map((row) => row.album_id));
-  const suggestions: SuggestedCommonAlbum[] = [];
-
-  for (const row of targetReviewsRes.data) {
-    if (viewerAlbumIds.has(row.album_id) || !row.album) {
-      continue;
+    if (minScore !== undefined) {
+      query = query.gte('score', minScore);
     }
 
-    suggestions.push({
-      albumId: row.album.id,
-      title: row.album.title,
-      artist: row.album.artist,
-      year: resolveAlbumYear(row.album),
-      coverUrl: row.album.cover_url,
-      otherScore: Number(row.score),
-    });
+    const { data, error } = await query
+      .order('score', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + SUGGESTED_ALBUMS_PAGE_SIZE - 1);
 
-    if (suggestions.length >= limit) {
+    if (error || !data || data.length === 0) {
+      break;
+    }
+
+    for (const row of data) {
+      if (viewerReviewCreatedAt.has(row.album_id) || seenAlbumIds.has(row.album_id) || !row.album) {
+        continue;
+      }
+
+      seenAlbumIds.add(row.album_id);
+      candidates.push({
+        albumId: row.album.id,
+        title: row.album.title,
+        artist: row.album.artist,
+        year: resolveAlbumYear(row.album),
+        coverUrl: row.album.cover_url,
+        otherScore: Number(row.score),
+      });
+
+      if (candidates.length >= limit) {
+        break;
+      }
+    }
+
+    if (candidates.length >= limit || data.length < SUGGESTED_ALBUMS_PAGE_SIZE) {
       break;
     }
   }
 
-  return suggestions;
+  if (candidates.length === 0) {
+    return [];
+  }
+
+  const { data: queueRows } = await supabase
+    .from('listen_queue')
+    .select('album_id, added_at')
+    .eq('user_id', viewerId)
+    .in(
+      'album_id',
+      candidates.map((item) => item.albumId),
+    );
+
+  const visibleQueueIds = new Set<string>();
+  for (const row of queueRows ?? []) {
+    if (isQueueItemVisible(row.added_at, viewerReviewCreatedAt.get(row.album_id) ?? null)) {
+      visibleQueueIds.add(row.album_id);
+    }
+  }
+
+  return candidates.map((item) => ({
+    ...item,
+    inQueue: visibleQueueIds.has(item.albumId),
+  }));
 }
+
+export const getCachedMatchProfile = cache((supabase: SupabaseClient<Database>, username: string) =>
+  getProfileByUsername(supabase, username),
+);
+
+/**
+ * Memoized per request so `match/[username]/page.tsx` and `@rail/match/[username]/page.tsx`
+ * share one database round-trip set when invoked with the same request-scoped Supabase client.
+ */
+export const getMatchPageData = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    viewerId: string,
+    username: string,
+  ): Promise<MatchPageData | null> => {
+    const target = await getCachedMatchProfile(supabase, username);
+    if (!target || !target.username || target.id === viewerId) {
+      return null;
+    }
+
+    const [summary, details] = await Promise.all([
+      getMatchSummary(supabase, viewerId, target.id),
+      getMatchDetails(supabase, viewerId, target.id),
+    ]);
+
+    const minScore = summary.commonCount >= MATCH_MIN_COMMON_ALBUMS ? 8 : undefined;
+    const suggestedAlbums = await getSuggestedCommonAlbums(
+      supabase,
+      viewerId,
+      target.id,
+      3,
+      minScore,
+    );
+
+    return {
+      target: { ...target, username: target.username },
+      summary,
+      details,
+      suggestedAlbums,
+    };
+  },
+);
 
 export async function getUserGenreProfile(
   supabase: SupabaseClient<Database>,
