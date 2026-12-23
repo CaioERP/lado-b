@@ -55,9 +55,9 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/')).toBe('home');
   });
 
-  it('hides the rail on Em alta, which already lists the full top', () => {
-    expect(resolveRightRail('/em-alta')).toBe('none');
-    expect(resolveRightRail('/em-alta/')).toBe('none');
+  it('routes /em-alta to the active reviewers rail ("Quem mais avaliou")', () => {
+    expect(resolveRightRail('/em-alta')).toBe('trending-people');
+    expect(resolveRightRail('/em-alta/')).toBe('trending-people');
   });
 
   it('marks album, artist, group and round pages as a contextual rail (their own content, generic label)', () => {

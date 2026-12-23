@@ -15,7 +15,7 @@ export interface InsertListenQueueInput {
 export async function insertListenQueueRow(
   supabase: SupabaseClient<Database>,
   input: InsertListenQueueInput,
-): Promise<{ ok: true } | { ok: false }> {
+): Promise<{ ok: true; added: boolean } | { ok: false }> {
   const payload: { user_id: string; album_id: string; recommended_by?: string | null } = {
     user_id: input.userId,
     album_id: input.albumId,
@@ -27,7 +27,7 @@ export async function insertListenQueueRow(
   const { error: insertError } = await supabase.from('listen_queue').insert(payload);
 
   if (!insertError) {
-    return { ok: true };
+    return { ok: true, added: true };
   }
 
   if (insertError.code !== '23505') {
@@ -59,14 +59,22 @@ export async function insertListenQueueRow(
       .eq('user_id', input.userId)
       .eq('album_id', input.albumId);
 
-    const { error: readdError } = staleError
-      ? { error: staleError }
-      : await supabase.from('listen_queue').insert(payload);
-
-    if (readdError && readdError.code !== '23505') {
+    if (staleError) {
       return { ok: false };
     }
+
+    const { error: readdError } = await supabase.from('listen_queue').insert(payload);
+
+    if (!readdError) {
+      return { ok: true, added: true };
+    }
+
+    if (readdError.code !== '23505') {
+      return { ok: false };
+    }
+
+    return { ok: true, added: false };
   }
 
-  return { ok: true };
+  return { ok: true, added: false };
 }

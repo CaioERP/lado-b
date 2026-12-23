@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { isGroupDetailRailPath } from '@/lib/domain/group-page';
 import { isNotificationsRailPath } from '@/lib/domain/notifications';
 import { isRoundDetailRailPath } from '@/lib/domain/round';
-import { isArtistRailPath, isProfileRailPath } from '@/lib/ui/app-nav';
+import { isArtistRailPath, isProfileRailPath, isTrendingRailPath } from '@/lib/ui/app-nav';
 
 interface RouteRailProps {
   /** Route-specific `@rail` parallel slot content. */
@@ -15,9 +15,10 @@ interface RouteRailProps {
 }
 
 /**
- * Picks the route-specific right rail on `/grupos/[id]`, `/grupos/[id]/rodadas/[number]`
- * and `/notificacoes`, and falls back to the global rail everywhere else (including during
- * soft navigation away, when Next.js retains the previous `@rail` slot segment).
+ * Picks the route-specific right rail on `/grupos/[id]`, `/grupos/[id]/rodadas/[number]`,
+ * `/notificacoes`, `/u/[username]`, `/artista/[id]` and `/em-alta`, and falls back to the
+ * global rail everywhere else (including during soft navigation away, when Next.js retains the
+ * previous `@rail` slot segment).
  */
 export function RouteRail({ slot, children }: RouteRailProps) {
   const pathname = usePathname();
@@ -26,7 +27,8 @@ export function RouteRail({ slot, children }: RouteRailProps) {
     isRoundDetailRailPath(pathname) ||
     isNotificationsRailPath(pathname) ||
     isProfileRailPath(pathname) ||
-    isArtistRailPath(pathname)
+    isArtistRailPath(pathname) ||
+    isTrendingRailPath(pathname)
   ) {
     return <>{slot}</>;
   }

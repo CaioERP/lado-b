@@ -7,33 +7,48 @@ export default async function DescobrirLoading() {
   return (
     <SkeletonRegion label={t('loading')} className="space-y-6">
       <div className="space-y-2">
-        <Skeleton rounded="control" className="h-8 w-36" />
-        <Skeleton rounded="control" className="h-5 w-80 max-w-full" />
+        <Skeleton className="h-4 w-28" />
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton rounded="control" className="h-8 w-36" />
+          <Skeleton className="h-4 w-28" />
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Skeleton rounded="control" className="h-11 w-72 max-w-full" />
-        <Skeleton rounded="control" className="h-11 w-36" />
+      <div className="flex flex-wrap gap-2">
+        <Skeleton rounded="pill" className="h-11 w-28" />
+        <Skeleton rounded="pill" className="h-11 w-28" />
+        <Skeleton rounded="pill" className="h-11 w-24" />
       </div>
 
-      <div className="divide-y divide-linha border-t border-linha">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <div key={idx} className="space-y-3 py-4">
-            <div className="flex items-start gap-3.5">
-              <Skeleton rounded="cover" className="h-16 w-16 shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-48 max-w-full" />
-                <Skeleton className="h-3.5 w-32" />
-                <Skeleton className="h-3.5 w-64 max-w-full" />
-              </div>
-            </div>
-            <div className="flex gap-2 sm:pl-[4.875rem]">
-              <Skeleton rounded="control" className="h-11 w-28" />
-              <Skeleton rounded="control" className="h-11 w-28" />
-              <Skeleton rounded="control" className="h-11 w-24" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)] md:items-center md:gap-6">
+        <Skeleton rounded="cover" className="aspect-square w-full" />
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-52 max-w-full" />
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-4 w-60 max-w-full" />
+          </div>
+          <div className="space-y-2.5">
+            <Skeleton rounded="control" className="h-11 w-full" />
+            <div className="grid grid-cols-2 gap-2.5">
+              <Skeleton rounded="control" className="h-11 w-full" />
+              <Skeleton rounded="control" className="h-11 w-full" />
             </div>
           </div>
-        ))}
+        </div>
+      </div>
+
+      <div className="space-y-3 border-t border-linha pt-5">
+        <Skeleton className="h-5 w-56 max-w-full" />
+        <div className="grid grid-cols-3 gap-x-3 gap-y-5 md:grid-cols-4 md:gap-x-4">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="space-y-2">
+              <Skeleton rounded="cover" className="aspect-square w-full" />
+              <Skeleton className="h-3.5 w-4/5" />
+              <Skeleton className="h-3 w-3/5" />
+            </div>
+          ))}
+        </div>
       </div>
     </SkeletonRegion>
   );

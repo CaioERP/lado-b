@@ -17,6 +17,7 @@ import {
   type QueueFilter,
 } from '@/lib/domain/listen-queue';
 import { useTranslations } from '@/lib/i18n/client';
+import { filterChipClasses } from '@/lib/ui/filter-chip';
 import { QueueAlbumSheet } from './queue-album-sheet';
 
 export const QUEUE_HEADING_ID = 'fila-heading';
@@ -169,12 +170,7 @@ export function QueueShelf({ items }: QueueShelfProps) {
                     type="button"
                     aria-pressed={pressed}
                     onClick={() => setFilter(chip)}
-                    className={[
-                      'inline-flex min-h-11 cursor-pointer items-center rounded-pill border px-4 py-2 text-caption tabular-nums transition-colors',
-                      pressed
-                        ? 'border-papel bg-papel/15 font-semibold text-papel'
-                        : 'border-borda-controle bg-vinil text-encarte hover:border-encarte hover:text-papel',
-                    ].join(' ')}
+                    className={filterChipClasses(pressed)}
                   >
                     {filterLabel(chip)}
                   </button>
