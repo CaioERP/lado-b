@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { StreamingLinks } from '@/lib/domain/streaming';
+import { StreamingLinks } from '@/components/ui/streaming-links';
+import type { StreamingLinks as StreamingLinksData } from '@/lib/domain/streaming';
 import { useTranslations } from '@/lib/i18n/client';
 
 interface RoundListenActionsProps {
   albumHref: string;
-  streaming: StreamingLinks;
+  streaming: StreamingLinksData;
 }
 
 function ChevronIcon({ open }: { open: boolean }) {
@@ -92,39 +93,12 @@ export function RoundListenActions({ albumHref, streaming }: RoundListenActionsP
       </div>
 
       {listenOpen ? (
-        <div
+        <StreamingLinks
           id={menuId}
-          aria-label={t('streamingServicesAria')}
-          className="flex flex-wrap items-center gap-2 rounded-control border border-linha bg-capa p-2"
-        >
-          <a
-            href={streaming.deezer}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setListenOpen(false)}
-            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
-          >
-            Deezer
-          </a>
-          <a
-            href={streaming.spotify}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setListenOpen(false)}
-            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
-          >
-            Spotify
-          </a>
-          <a
-            href={streaming.youtubeMusic}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setListenOpen(false)}
-            className="inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-vinil px-3.5 py-2 text-caption font-semibold text-papel transition-colors hover:border-papel/70 hover:bg-linha/60"
-          >
-            YouTube Music
-          </a>
-        </div>
+          label={t('streamingServicesAria')}
+          streaming={streaming}
+          onSelect={() => setListenOpen(false)}
+        />
       ) : null}
     </div>
   );

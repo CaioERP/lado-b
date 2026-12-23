@@ -19,67 +19,17 @@ async function getGroupHrefByName(page: Page, name: string): Promise<string> {
 
 test.describe
   .serial('M7 retention: recommendations, awards, retrospectives, and shareable cards', () => {
-  test('/fila shows match recommendations (not duplicated on home) and "Quero ouvir" adds to /fila (then cleans up)', async ({
+  test('/fila no longer carries the match recommendations (neither there nor on home)', async ({
     page,
   }) => {
     await devLoginAs(page, 'Você');
-
-    // F30: recommendations live only on /fila, not on home
     await expect(page.getByRole('list', { name: 'Recomendados pelo seu match' })).toHaveCount(0);
 
     await page.goto('/fila');
     await expect(page.getByRole('heading', { name: 'Fila', exact: true })).toBeVisible();
-
-    const recList = page.getByRole('list', { name: 'Recomendados pelo seu match' });
-    await expect(recList).toBeVisible();
-
-    const firstRow = recList.locator('> li').first();
-    // F22: two-line reason (who + match on line 1; score on line 2)
-    await expect(firstRow).toContainText(/% de match\)/);
-    await expect(firstRow).toContainText(/Deu \d/);
-
-    const albumTitle = (await firstRow.locator('a p').first().textContent())?.trim() ?? '';
-    expect(albumTitle.length).toBeGreaterThan(0);
-
-    let addedToQueue = false;
-
-    try {
-      await firstRow.getByRole('button', { name: /Quero ouvir/i }).click();
-      addedToQueue = true;
-      await expect(
-        page.getByRole('region', { name: 'Recomendados pelo seu match' }).getByRole('status'),
-      ).toContainText('adicionado à sua fila');
-
-      await page.reload();
-      const queueList = page.getByRole('list', { name: 'Sua fila para ouvir' });
-      const addedRow = queueList.locator('> li').filter({ hasText: albumTitle });
-      await expect(addedRow).toBeVisible();
-      await expect(addedRow).toContainText(/Indicado por @/);
-
-      // F14: enter edit mode ("Editar") before removing
-      await page.getByRole('button', { name: 'Editar fila' }).click();
-      await addedRow
-        .first()
-        .getByRole('button', { name: /Remover/i })
-        .click();
-      await expect(addedRow).toHaveCount(0);
-      addedToQueue = false;
-    } finally {
-      if (addedToQueue && albumTitle) {
-        await page.goto('/fila');
-        await expect(page.getByRole('heading', { name: 'Fila', exact: true })).toBeVisible();
-        const queueList = page.getByRole('list', { name: 'Sua fila para ouvir' });
-        const addedRow = queueList.locator('> li').filter({ hasText: albumTitle });
-        if ((await addedRow.count()) > 0) {
-          await page.getByRole('button', { name: 'Editar fila' }).click();
-          await addedRow
-            .first()
-            .getByRole('button', { name: /Remover/i })
-            .click();
-          await expect(addedRow).toHaveCount(0);
-        }
-      }
-    }
+    await expect(page.getByRole('list', { name: 'Recomendados pelo seu match' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Quero ouvir/i })).toHaveCount(0);
+    // The queue itself is covered by fila.spec.ts.
   });
 
   test('group Ranking tab shows season winners, switches seasons, and redirects legacy ?aba=premios', async ({

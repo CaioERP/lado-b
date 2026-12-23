@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
@@ -51,9 +52,45 @@ export async function toggleListenQueueAction(
 
     const { error: insertError } = await supabase.from('listen_queue').insert(payload);
 
-    // Ignore duplicate key (23505) so repeated clicks stay idempotent.
     if (insertError && insertError.code !== '23505') {
       return { ok: false, error: t('errAddFailed') };
+    }
+
+    // Duplicate key (23505): repeated clicks stay idempotent, except when the existing row is a
+    // legacy one hidden from the queue (rated after it was added). Saving it again means "quero
+    // reouvir", so the row is replaced to get a fresh `added_at`.
+    if (insertError) {
+      const [queuedRes, reviewRes] = await Promise.all([
+        supabase
+          .from('listen_queue')
+          .select('added_at')
+          .eq('user_id', user.id)
+          .eq('album_id', albumId)
+          .maybeSingle(),
+        supabase
+          .from('reviews')
+          .select('created_at')
+          .eq('user_id', user.id)
+          .eq('album_id', albumId)
+          .maybeSingle(),
+      ]);
+
+      if (
+        queuedRes.data &&
+        !isQueueItemVisible(queuedRes.data.added_at, reviewRes.data?.created_at ?? null)
+      ) {
+        const { error: staleError } = await supabase
+          .from('listen_queue')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('album_id', albumId);
+        const { error: readdError } = staleError
+          ? { error: staleError }
+          : await supabase.from('listen_queue').insert(payload);
+        if (readdError && readdError.code !== '23505') {
+          return { ok: false, error: t('errAddFailed') };
+        }
+      }
     }
   } else {
     const { error: deleteError } = await supabase

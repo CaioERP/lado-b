@@ -7,7 +7,11 @@ import {
   isMissingRelationError,
   sanitizeReviewMentionsWithValidTargets,
 } from '@/lib/domain/mentions';
-import { REVIEW_BODY_MAX_LENGTH, validateReviewBody, validateReviewTags } from '@/lib/domain/review';
+import {
+  REVIEW_BODY_MAX_LENGTH,
+  validateReviewBody,
+  validateReviewTags,
+} from '@/lib/domain/review';
 import { parseScoreInput } from '@/lib/domain/score';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -151,6 +155,17 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     }
   }
 
+  // The server decides whether this is the first rating by asking the database; the client's
+  // `isEditing` is not trusted. If the lookup fails we assume it is NOT the first, so a transient
+  // error never empties someone's queue.
+  const { data: existingReview, error: existingReviewError } = await supabase
+    .from('reviews')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('album_id', input.albumId)
+    .maybeSingle();
+  const isFirstReview = !existingReviewError && existingReview === null;
+
   const { data: savedReview, error: upsertError } = await supabase
     .from('reviews')
     .upsert(
@@ -171,6 +186,17 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
       ok: false,
       error: mapReviewDbError(upsertError?.code, upsertError?.message ?? '', locale),
     };
+  }
+
+  // Rating an album for the first time takes it out of the listen queue. Editing a rating leaves
+  // the queue alone: saving a rated album again is how someone marks "quero reouvir". A failure
+  // here is non-fatal, the review is already saved.
+  if (isFirstReview) {
+    await supabase
+      .from('listen_queue')
+      .delete()
+      .eq('user_id', user.id)
+      .eq('album_id', input.albumId);
   }
 
   // Sync quick tags for this review.

@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { isQueueItemVisible, sumTrackDurations } from '@/lib/domain/listen-queue';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import { buildScoreDistribution, type ScoreDistributionSummary } from '@/lib/domain/score';
 import type { Database } from '@/lib/supabase/database.types';
@@ -42,10 +43,18 @@ export interface ProfileReviewListItem {
 export interface ListenQueueItem {
   albumId: string;
   addedAt: string;
+  /** The viewer's own score for the album (set when it was rated before being saved again). */
   viewerScore: number | null;
+  /** Total length in seconds; null when the album has no tracks or any track has no duration. */
+  durationSeconds: number | null;
   recommendedBy: {
+    id: string;
     username: string;
     displayName: string;
+    avatarUrl: string | null;
+    avatarColor: string;
+    /** Their score for this album, only when RLS lets the viewer see it. */
+    score: number | null;
   } | null;
   album: {
     id: string;
@@ -53,6 +62,7 @@ export interface ListenQueueItem {
     artist: string;
     year: number | null;
     coverUrl: string | null;
+    deezerUrl: string | null;
   };
 }
 
@@ -226,7 +236,7 @@ export async function getViewerListenQueue(
   const { data, error } = await supabase
     .from('listen_queue')
     .select(
-      'album_id, added_at, album:albums!listen_queue_album_id_fkey(id, title, artist, year, original_year, cover_url, reviews!reviews_album_id_fkey(score, user_id)), recommender:profiles!listen_queue_recommended_by_fkey(username, display_name)',
+      'album_id, added_at, recommended_by, album:albums!listen_queue_album_id_fkey(id, title, artist, year, original_year, cover_url, deezer_url, tracks!tracks_album_id_fkey(duration_s), reviews!reviews_album_id_fkey(score, user_id, created_at)), recommender:profiles!listen_queue_recommended_by_fkey(id, username, display_name, avatar_url, avatar_color)',
     )
     .eq('user_id', viewerId)
     .eq('album.reviews.user_id', viewerId)
@@ -246,15 +256,26 @@ export async function getViewerListenQueue(
       ? (row.album.reviews.find((rev) => rev.user_id === viewerId) ?? null)
       : null;
 
+    // Albums rated after being queued were heard already (rows left over from before the queue
+    // cleaned itself); a rating older than `added_at` means the album was saved again to relisten.
+    if (!isQueueItemVisible(row.added_at, viewerReview?.created_at ?? null)) {
+      continue;
+    }
+
     items.push({
       albumId: row.album_id,
       addedAt: row.added_at,
       viewerScore: viewerReview ? Number(viewerReview.score) : null,
+      durationSeconds: sumTrackDurations((row.album.tracks ?? []).map((track) => track.duration_s)),
       recommendedBy:
         row.recommender && row.recommender.username
           ? {
+              id: row.recommender.id,
               username: row.recommender.username,
               displayName: row.recommender.display_name,
+              avatarUrl: row.recommender.avatar_url,
+              avatarColor: row.recommender.avatar_color,
+              score: null,
             }
           : null,
       album: {
@@ -263,8 +284,35 @@ export async function getViewerListenQueue(
         artist: row.album.artist,
         year: resolveAlbumYear(row.album),
         coverUrl: row.album.cover_url,
+        deezerUrl: row.album.deezer_url,
       },
     });
+  }
+
+  // The recommender's score comes from `reviews` through the viewer's own client, so RLS (blind
+  // rounds, group visibility) decides whether it shows. It is never read with elevated rights.
+  const recommenderIds = [
+    ...new Set(items.flatMap((item) => (item.recommendedBy ? [item.recommendedBy.id] : []))),
+  ];
+  if (recommenderIds.length > 0) {
+    const { data: recommenderReviews } = await supabase
+      .from('reviews')
+      .select('user_id, album_id, score')
+      .in('user_id', recommenderIds)
+      .in(
+        'album_id',
+        items.map((item) => item.albumId),
+      );
+
+    const scores = new Map<string, number>();
+    for (const review of recommenderReviews ?? []) {
+      scores.set(`${review.user_id}:${review.album_id}`, Number(review.score));
+    }
+    for (const item of items) {
+      if (item.recommendedBy) {
+        item.recommendedBy.score = scores.get(`${item.recommendedBy.id}:${item.albumId}`) ?? null;
+      }
+    }
   }
 
   return items;

@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import { summarizeAlbumTrackRatings, type TrackRatingSummary } from '@/lib/domain/track-rating';
 import { createCatalogAdminClient } from '@/lib/supabase/admin';
@@ -223,7 +224,7 @@ export async function getAlbumPageData(
       .order('created_at', { ascending: false }),
     supabase
       .from('listen_queue')
-      .select('album_id')
+      .select('album_id, added_at')
       .eq('user_id', viewerId)
       .eq('album_id', albumId)
       .maybeSingle(),
@@ -318,7 +319,13 @@ export async function getAlbumPageData(
     },
     viewerReview,
     otherReviews,
-    inQueue: Boolean(queueRes.data),
+    // Same legacy rule as the Fila page, so the button never says "Na sua fila" for a hidden album.
+    inQueue:
+      queueRes.data !== null &&
+      isQueueItemVisible(
+        queueRes.data.added_at,
+        (reviewsRes.data ?? []).find((row) => row.user_id === viewerId)?.created_at ?? null,
+      ),
     pinnedPosition: pinnedEntry ? pinnedEntry.position : null,
     topAlbumsCount: topAlbums.length,
     pinnedTrackIds: (topTracksRes.data ?? []).map((row) => row.track_id),
