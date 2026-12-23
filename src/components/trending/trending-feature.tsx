@@ -54,7 +54,10 @@ export function TrendingFeature({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-0.5">
             <h2 className="display-condensed text-title text-papel">
-              <Link href={albumHref} className="rounded-control transition-colors hover:text-agulha">
+              <Link
+                href={albumHref}
+                className="rounded-control transition-colors hover:text-agulha"
+              >
                 {item.album.title}
               </Link>
             </h2>
@@ -112,8 +115,7 @@ export function TrendingFeature({
           <blockquote className="space-y-1">
             <p className="line-clamp-3 text-body text-papel/90">
               “
-              <ReviewMentionText text={featured.body} resolved={resolvedMentions} />
-              ”
+              <ReviewMentionText text={featured.body} resolved={resolvedMentions} />”
             </p>
             <footer className="text-caption font-semibold tabular-nums">
               {isViewerReview ? (

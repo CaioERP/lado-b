@@ -20,7 +20,7 @@ const trending = {
   featureQueueCta: 'Quero ouvir',
   inQueueCta: 'Na fila',
   addToQueueRowCta: '+ Fila',
-  addToQueueRowAria: 'Pôr na fila: {title}',
+  addToQueueRowAria: '+ Fila: {title}',
   reviewersListAria: 'Quem avaliou {title}',
   profileAria: 'Perfil de {name}',
   peopleHeading: 'Quem mais avaliou',

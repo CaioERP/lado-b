@@ -4,8 +4,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 import { useTranslations } from '@/lib/i18n/client';
 
 export type RefreshResultInput =
-  | { ok: true; computedAt: string }
-  | { ok: false; rateLimited?: boolean; error: string };
+  { ok: true; computedAt: string } | { ok: false; rateLimited?: boolean; error: string };
 
 interface RefreshStatus {
   kind: 'notice' | 'error';

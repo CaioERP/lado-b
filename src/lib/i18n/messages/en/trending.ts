@@ -21,7 +21,7 @@ const trending = {
   featureQueueCta: 'Want to listen',
   inQueueCta: 'In queue',
   addToQueueRowCta: '+ Queue',
-  addToQueueRowAria: 'Add to queue: {title}',
+  addToQueueRowAria: '+ Queue: {title}',
   reviewersListAria: 'People who reviewed {title}',
   profileAria: '{name}’s profile',
   peopleHeading: 'Who reviewed most',
