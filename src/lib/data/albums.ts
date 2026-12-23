@@ -63,6 +63,7 @@ export interface ViewerSearchMatch {
   albumId: string;
   score: number | null;
   originalYear: number | null;
+  reviewCreatedAt: string | null;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,7 +90,7 @@ export async function getViewerMatchesByDeezerIds(
 
   const { data, error } = await supabase
     .from('albums')
-    .select('id, deezer_id, year, original_year, reviews(score, user_id)')
+    .select('id, deezer_id, year, original_year, reviews(score, user_id, created_at)')
     .in('deezer_id', uniqueIds)
     .eq('reviews.user_id', viewerId);
 
@@ -104,6 +105,7 @@ export async function getViewerMatchesByDeezerIds(
       albumId: row.id,
       score: viewerReview ? Number(viewerReview.score) : null,
       originalYear: resolveAlbumYear(row),
+      reviewCreatedAt: viewerReview?.created_at ?? null,
     });
   }
 
