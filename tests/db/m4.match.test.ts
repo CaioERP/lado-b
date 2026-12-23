@@ -151,10 +151,9 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       await impersonateAuthenticated(db, userId);
 
       // 0 reviews -> (0 + 3*7.0) / (0 + 3) = 7.0
-      const zeroRes = await db.query<{ mu: number }>(
-        `select public.smoothed_mean($1) as mu`,
-        [userId],
-      );
+      const zeroRes = await db.query<{ mu: number }>(`select public.smoothed_mean($1) as mu`, [
+        userId,
+      ]);
       expect(zeroRes.rows[0]!.mu).toBeCloseTo(7.0, 6);
 
       await resetRole(db);
@@ -164,10 +163,9 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       await impersonateAuthenticated(db, userId);
       // 3 reviews (27.5 + 21.0) / 6 = 48.5 / 6 = 8.083333...
-      const threeRes = await db.query<{ mu: number }>(
-        `select public.smoothed_mean($1) as mu`,
-        [userId],
-      );
+      const threeRes = await db.query<{ mu: number }>(`select public.smoothed_mean($1) as mu`, [
+        userId,
+      ]);
       expect(threeRes.rows[0]!.mu).toBeCloseTo(48.5 / 6, 6);
 
       await resetRole(db);
@@ -175,10 +173,9 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       await impersonateAuthenticated(db, userId);
       // 4 reviews (31.0 + 21.0) / 7 = 52.0 / 7
-      const fourRes = await db.query<{ mu: number }>(
-        `select public.smoothed_mean($1) as mu`,
-        [userId],
-      );
+      const fourRes = await db.query<{ mu: number }>(`select public.smoothed_mean($1) as mu`, [
+        userId,
+      ]);
       expect(fourRes.rows[0]!.mu).toBeCloseTo(52.0 / 7, 6);
     });
   });
@@ -301,10 +298,22 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       const genreBroad = await createSyntheticGenre(db, 'Pop Teste', 'deezer');
 
       // Attach genres
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [albums[0], genreFine]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [albums[1], genreBroad]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [albums[2], genreFine]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`, [albums[3], genreBroad]);
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [albums[0], genreFine],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [albums[1], genreBroad],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [albums[2], genreFine],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`,
+        [albums[3], genreBroad],
+      );
 
       // u reviews albums 0, 1, 2 (3 reviews)
       await insertReview(db, u, albums[0]!, 9.5);
@@ -322,18 +331,16 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       await impersonateAuthenticated(db, u);
 
-      const uv = (
-        await db.query<MatchRow>(`select * from public.match_between($1, $2)`, [u, v])
-      ).rows[0]!;
+      const uv = (await db.query<MatchRow>(`select * from public.match_between($1, $2)`, [u, v]))
+        .rows[0]!;
       expect(uv.common_count).toBe(2);
       expect(uv.final_match).toBeNull();
       expect(uv.confidence).toBeNull();
       expect(uv.s_genero).not.toBeNull();
       expect(uv.genre_affinity_only).toBe(true);
 
-      const uw = (
-        await db.query<MatchRow>(`select * from public.match_between($1, $2)`, [u, w])
-      ).rows[0]!;
+      const uw = (await db.query<MatchRow>(`select * from public.match_between($1, $2)`, [u, w]))
+        .rows[0]!;
       expect(uw.common_count).toBe(2);
       expect(uw.final_match).toBeNull();
       expect(uw.s_genero).toBeNull();
@@ -407,10 +414,22 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       const gB = await createSyntheticGenre(db, 'Eletrônica Ampla', 'deezer');
 
       // Albums 0,1 -> gA (weight 1.0); Albums 2,3 -> gB (weight 0.5)
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [albums[0], gA]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [albums[1], gA]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`, [albums[2], gB]);
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`, [albums[3], gB]);
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [albums[0], gA],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [albums[1], gA],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`,
+        [albums[2], gB],
+      );
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 0.5)`,
+        [albums[3], gB],
+      );
 
       // u & same: [9, 9, 5, 5] => mu = (28+21)/7 = 7.0
       // affinity(gA) = (2 + 2) * 1.0 = +4.0, affinity(gB) = (-2 - 2) * 0.5 = -2.0
@@ -530,14 +549,15 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       expect(match.common_count).toBe(2);
       expect(match.final_match).toBeNull();
 
-      // 2. match_details: album[2] (which would be a 7-point clash) must not appear!
+      // 2. match_details: album[2] (which would be a 7-point clash) must not appear in clashes or agreements!
       const details = (
-        await db.query<{ clashes: Array<{ album_id: string }> }>(
-          `select clashes from public.match_details($1, $2)`,
-          [reader, author],
-        )
+        await db.query<{
+          agreements: Array<{ album_id: string }>;
+          clashes: Array<{ album_id: string }>;
+        }>(`select agreements, clashes from public.match_details($1, $2)`, [reader, author])
       ).rows[0]!;
       expect(details.clashes.some((c) => c.album_id === albums[2])).toBe(false);
+      expect(details.agreements.some((a) => a.album_id === albums[2])).toBe(false);
 
       // 3. album_group_comparison on album[2]: only reader's 9.0 review is visible (mean = 9.0, count = 1)
       const cmp = await db.query<{ user_id: string; group_mean: number; rating_count: number }>(
@@ -560,6 +580,60 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
         );
         expect(leaked).toBe(false);
       }
+    });
+  });
+
+  it('excludes open blind-round reviews >= 8 from match_details and RLS suggestion queries for unrated members', async () => {
+    await withRollback(client, async (db) => {
+      const reader = await createThrowawayUser(db, 'blind_r');
+      const author = await createThrowawayUser(db, 'blind_a');
+      const [publicAlbum, blindAlbum] = await createSyntheticAlbums(db, 2);
+
+      await impersonateAuthenticated(db, reader);
+      const groupId = (
+        await db.query<{ id: string }>(`select public.create_group('Grupo Cego Match') as id`)
+      ).rows[0]!.id;
+      const token = (
+        await db.query<{ token: string }>(
+          `insert into public.group_invites (group_id, created_by) values ($1, $2) returning token`,
+          [groupId, reader],
+        )
+      ).rows[0]!.token;
+
+      await impersonateAuthenticated(db, author);
+      await db.query(`select * from public.accept_invite($1)`, [token]);
+
+      await resetRole(db);
+      // Open blind round on blindAlbum where author rates 9.5 (>= 8) and reader has not rated yet
+      await db.query(
+        `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
+         values ($1, 1, $2, $3, 1, now() + interval '48 hours', now() - interval '1 hour', now() + interval '5 days')`,
+        [groupId, blindAlbum, reader],
+      );
+
+      await insertReview(db, author, publicAlbum!, 9.0);
+      await insertReview(db, author, blindAlbum!, 9.5);
+
+      await impersonateAuthenticated(db, reader);
+
+      // match_details must not include blindAlbum
+      const details = (
+        await db.query<{
+          agreements: Array<{ album_id: string }>;
+          clashes: Array<{ album_id: string }>;
+        }>(`select agreements, clashes from public.match_details($1, $2)`, [reader, author])
+      ).rows[0]!;
+      expect(details.agreements.some((a) => a.album_id === blindAlbum)).toBe(false);
+      expect(details.clashes.some((c) => c.album_id === blindAlbum)).toBe(false);
+
+      // Suggestion query (author's reviews >= 8 visible to reader) returns publicAlbum only, never blindAlbum
+      const suggestionRows = (
+        await db.query<{ album_id: string }>(
+          `select album_id from public.reviews where user_id = $1 and score >= 8 order by score desc`,
+          [author],
+        )
+      ).rows;
+      expect(suggestionRows.map((r) => r.album_id)).toEqual([publicAlbum]);
     });
   });
 
@@ -596,10 +670,9 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       // Outsider gets 0 rows from both group functions
       await impersonateAuthenticated(db, outsider);
-      const outsiderRanking = await db.query(
-        `select * from public.group_match_ranking($1)`,
-        [groupId],
-      );
+      const outsiderRanking = await db.query(`select * from public.group_match_ranking($1)`, [
+        groupId,
+      ]);
       expect(outsiderRanking.rowCount).toBe(0);
 
       const outsiderComparison = await db.query(
@@ -623,10 +696,10 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
         group_stddev: number;
         rating_count: number;
         member_count: number;
-      }>(`select group_mean, group_stddev, rating_count, member_count from public.album_group_comparison($1, $2)`, [
-        albums[0],
-        groupId,
-      ]);
+      }>(
+        `select group_mean, group_stddev, rating_count, member_count from public.album_group_comparison($1, $2)`,
+        [albums[0], groupId],
+      );
       expect(memberComparison.rowCount).toBe(2);
       expect(memberComparison.rows[0]!.group_mean).toBeCloseTo(8.0, 6);
       expect(memberComparison.rows[0]!.group_stddev).toBeCloseTo(1.0, 6);

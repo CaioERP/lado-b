@@ -69,11 +69,16 @@ test.describe.serial('M1 authenticated profile and follow flows (Nina)', () => {
       // Open Rafa's followers list and confirm Nina is listed
       await followersLink.click();
       await expect(page).toHaveURL(/\/u\/rafa\/seguidores$/);
-      await expect(page.getByRole('heading', { name: 'Seguidores' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Rafa', exact: true })).toBeVisible();
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Seguidores e seguindo' })
+          .getByRole('link', { name: /seguidor/i }),
+      ).toHaveAttribute('aria-current', 'page');
       await expect(
         page
           .getByRole('list', { name: /Seguidores de Rafa/i })
-          .getByRole('link', { name: /Nina.*@nina/i }),
+          .getByRole('link', { name: 'Nina', exact: true }),
       ).toBeVisible();
 
       // Return to Rafa's profile and unfollow

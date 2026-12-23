@@ -271,6 +271,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
             albumHref,
             '/u/nina',
             '/u/nina/seguidores',
+            '/u/nina/seguindo',
             '/match/rafa',
             '/perfil/editar',
             '/rota-inexistente-a11y',
@@ -444,7 +445,7 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       const editBtn = headerScore.getByRole('button', { name: 'Editar', exact: true });
       const rateBtn = headerScore.getByRole('button', { name: 'Avaliar', exact: true });
       await expect(editBtn.or(rateBtn)).toBeVisible();
-      await (await editBtn.isVisible() ? editBtn : rateBtn).click();
+      await ((await editBtn.isVisible()) ? editBtn : rateBtn).click();
 
       const ratingDialog = page.locator('dialog[open]');
       await expect(ratingDialog).toBeVisible();
@@ -464,7 +465,9 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
       // Let the 150ms radio transition-colors settle before Axe reads computed contrast.
       await scoreGroup.evaluate((el) =>
         Promise.all(
-          el.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+          el
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
         ),
       );
 

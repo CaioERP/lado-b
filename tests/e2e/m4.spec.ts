@@ -25,23 +25,29 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
     await expect(page).toHaveURL(/\/match\/rafa$/);
     await expect(page.getByRole('heading', { name: 'Você e Rafa' })).toBeVisible();
     await expect(page.getByText(/Match de \d+%/i)).toBeVisible();
-    await expect(page.getByText(/diferença média de \d+\.\d pontos?/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        /(Quase o mesmo gosto|Gostos parecidos|Gostos diferentes|Gostos bem diferentes)/i,
+      ),
+    ).toBeVisible();
 
-    // Expandable explanation works
-    await page.getByText('Como o match é calculado').click();
+    // Expandable explanation reveals confidence, mean diff, and formula
+    await page.getByText('como é calculado').click();
+    await expect(page.getByText(/diferença média de \d+\.\d pontos?/i)).toBeVisible();
     await expect(page.getByText(/70% da proximidade das notas/i)).toBeVisible();
 
-    // Agree & clash lists are populated
-    const agreeList = page.getByRole('list', { name: 'Onde vocês concordam' });
+    // Highlight ("A maior briga" with BRAT) and agreements cover grid ("Vocês concordam")
+    await expect(page.getByRole('heading', { name: 'A maior briga' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /BRAT/i })).toBeVisible();
+
+    const agreeList = page.getByRole('list', { name: 'Discos em que vocês concordam' });
     await expect(agreeList).toBeVisible();
     await expect(agreeList.getByRole('link', { name: /Clube Da Esquina/i })).toBeVisible();
 
-    const clashList = page.getByRole('list', { name: 'Onde vocês brigam' });
-    await expect(clashList).toBeVisible();
-    await expect(clashList.getByRole('link', { name: /BRAT/i })).toBeVisible();
-
-    // Common genres section
-    await expect(page.getByRole('heading', { name: 'Gêneros em comum' })).toBeVisible();
+    // Genres section (in right rail on desktop xl, or center column below xl)
+    await expect(
+      page.getByRole('heading', { name: 'Gêneros' }).filter({ visible: true }),
+    ).toBeVisible();
 
     // Own profile shows "Gosto por gênero" collapsed below stats; expanding reveals the bars
     await page.goto('/u/nina');

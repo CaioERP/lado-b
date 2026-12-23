@@ -60,7 +60,12 @@ test.describe('M8a public profile pages for logged-out visitors', () => {
   }) => {
     await page.goto('/u/nina/seguidores');
     await expect(page).toHaveURL(/\/u\/nina\/seguidores$/);
-    await expect(page.getByRole('heading', { name: 'Seguidores', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nina', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Seguidores e seguindo' })
+        .getByRole('link', { name: /seguidor/i }),
+    ).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('list', { name: /Seguidores de Nina/i })).toBeVisible();
     await expect(
       page.locator('header').getByRole('link', { name: 'Entrar', exact: true }),
@@ -68,7 +73,12 @@ test.describe('M8a public profile pages for logged-out visitors', () => {
 
     await page.goto('/u/nina/seguindo');
     await expect(page).toHaveURL(/\/u\/nina\/seguindo$/);
-    await expect(page.getByRole('heading', { name: 'Seguindo', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nina', exact: true })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Seguidores e seguindo' })
+        .getByRole('link', { name: /seguindo/i }),
+    ).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('list', { name: /Perfis que Nina segue/i })).toBeVisible();
   });
 

@@ -71,6 +71,21 @@ test.describe('M8f phase D — profile and match pages in English (NEXT_LOCALE=e
       await expect(page.getByRole('heading', { name: 'Taste by genre' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Reviews' })).toBeVisible();
 
+      // Followers & Following pages in English
+      await page.goto('/u/nina/seguidores');
+      await expect(page.getByRole('heading', { name: 'Nina', exact: true })).toBeVisible();
+      const followTabs = page.getByRole('navigation', { name: 'Followers and following' });
+      await expect(followTabs.getByRole('link', { name: /follower/i })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await followTabs.getByRole('link', { name: /following/i }).click();
+      await expect(page).toHaveURL(/\/u\/nina\/seguindo$/);
+      await expect(followTabs.getByRole('link', { name: /following/i })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+
       // Other user profile (/u/rafa)
       await page.goto('/u/rafa');
       await expect(page.getByRole('heading', { name: 'Rafa', exact: true })).toBeVisible();
@@ -81,10 +96,12 @@ test.describe('M8f phase D — profile and match pages in English (NEXT_LOCALE=e
       await page.getByRole('link', { name: 'See comparison' }).click();
       await expect(page).toHaveURL(/\/match\/rafa$/);
       await expect(page.getByRole('heading', { name: 'You and Rafa' })).toBeVisible();
-      await expect(page.getByText('How match is calculated')).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Where you agree' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Where you clash' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Genres in common' })).toBeVisible();
+      await expect(page.getByText('how it’s calculated')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Biggest clash' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'You agree on' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Genres' }).filter({ visible: true }),
+      ).toBeVisible();
       await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
 
       // Recap page (/retrospectiva)
