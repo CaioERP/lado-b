@@ -157,7 +157,7 @@ export function QueueAlbumSheet({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-linha pt-3">
             <Link
               href={albumHref}
-              className="inline-flex min-h-11 items-center rounded-control text-caption font-semibold text-papel underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center rounded-control text-body font-semibold text-papel underline-offset-4 hover:underline"
             >
               {t('openAlbumCta')}
             </Link>
@@ -166,7 +166,7 @@ export function QueueAlbumSheet({
               variant="ghost"
               loading={removing}
               onClick={onRemove}
-              className="text-atrito hover:text-atrito"
+              className="text-atrito! hover:text-atrito!"
             >
               {t('removeCta')}
             </Button>

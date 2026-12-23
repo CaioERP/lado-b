@@ -190,21 +190,12 @@ export function QueueShelf({ items }: QueueShelfProps) {
             {shown.map((item) => {
               const recommender = item.recommendedBy;
               const duration = formatAlbumDuration(item.durationSeconds);
-              const label = recommender
-                ? t('coverAriaRecommended', {
-                    title: item.album.title,
-                    artist: item.album.artist,
-                    name: displayName(recommender),
-                  })
-                : t('coverAria', { title: item.album.title, artist: item.album.artist });
-
               return (
                 <li key={item.albumId} className="min-w-0">
                   <button
                     type="button"
                     data-album-id={item.albumId}
                     aria-haspopup="dialog"
-                    aria-label={label}
                     onClick={() => openPanel(item)}
                     className="group block min-h-11 w-full min-w-0 cursor-pointer rounded-cover text-left"
                   >
@@ -237,6 +228,11 @@ export function QueueShelf({ items }: QueueShelfProps) {
                       {duration ? (
                         <span className="block text-caption tabular-nums text-encarte">
                           {duration}
+                        </span>
+                      ) : null}
+                      {recommender ? (
+                        <span className="sr-only">
+                          {t('recommendedBy', { name: displayName(recommender) })}
                         </span>
                       ) : null}
                     </span>

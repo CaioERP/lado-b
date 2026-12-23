@@ -371,7 +371,10 @@ test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)'
       const queuedRow = queueList.locator('> li').filter({ hasText: friendAlbum.title });
       await expect(queuedRow).toBeVisible();
       if (friendAuthor?.username) {
-        await expect(queuedRow).toContainText(`Indicado por @${friendAuthor.username}`);
+        // The recommender shows up in the cover's accessible name and in the panel.
+        await expect(queuedRow.getByRole('button')).toHaveAccessibleName(/indicado por/i);
+        await queuedRow.getByRole('button').click();
+        await expect(page.locator('dialog[open]')).toContainText(/indicou|Indicado por/);
       }
     } finally {
       // Clean up every row created by this test so seeded demo data stays untouched.

@@ -18,8 +18,6 @@ const queue = {
   filterAll: 'All',
   filterRecommended: 'Recommended · {count}',
   filterShort: 'Up to 45 min · {count}',
-  coverAria: '{title}, by {artist}',
-  coverAriaRecommended: '{title}, by {artist}, recommended by {name}',
   recommendedBy: 'Recommended by {name}',
   recommendedByWithScore: '{name} recommended it · gave {score}',
   recommendedByAvatarAria: 'Recommended by {name}',
