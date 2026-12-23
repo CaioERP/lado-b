@@ -20,7 +20,8 @@ export type DiscoveryQueueActionResult =
 export type DiscoveryFeedbackActionResult = { ok: true } | { ok: false; error: string };
 
 export type DiscoveryRefreshActionResult =
-  { ok: true } | { ok: false; rateLimited?: boolean; error: string };
+  | { ok: true; computedAt: string }
+  | { ok: false; rateLimited?: boolean; error: string };
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -234,7 +235,7 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
   revalidatePath('/descobrir');
   revalidatePath('/');
 
-  return { ok: true };
+  return { ok: true, computedAt: result.computedAt };
 }
 
 /**
