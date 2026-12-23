@@ -52,8 +52,14 @@ const NOTIFICATIONS_RAIL_PATH_RE = /^\/notificacoes\/?$/;
 /** `/u/<username>` only: `/u/<username>/seguidores` and `/seguindo` keep the default rail. */
 const PROFILE_RAIL_PATH_RE = /^\/u\/[^/]+\/?$/;
 
+const ARTIST_RAIL_PATH_RE = /^\/artista\/\d+\/?$/;
+
 export function isProfileRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && PROFILE_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
+}
+
+export function isArtistRailPath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname) && ARTIST_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
 /**
@@ -76,7 +82,7 @@ export function resolveRightRail(pathname: string): RightRailKind {
   if (PROFILE_RAIL_PATH_RE.test(path)) {
     return 'profile';
   }
-  if (CONTEXT_RAIL_PATH_RE.test(path)) {
+  if (CONTEXT_RAIL_PATH_RE.test(path) || ARTIST_RAIL_PATH_RE.test(path)) {
     return 'context';
   }
   return 'trending';

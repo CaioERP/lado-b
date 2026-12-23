@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { importOrGetAlbumByDeezerId } from '@/lib/catalog/import-album';
+import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
 import { isUuid } from '@/lib/data/albums';
 import { computeAndSaveDiscoverySnapshot } from '@/lib/data/discovery';
 import {
@@ -76,29 +76,23 @@ export async function addDiscoveryAlbumToQueueAction(
     }
   }
 
-  const importResult = await importOrGetAlbumByDeezerId(deezerAlbumId);
-  if (!importResult.ok) {
-    return { ok: false, error: importResult.message };
-  }
-
-  const payload: { user_id: string; album_id: string; recommended_by?: string | null } = {
-    user_id: user.id,
-    album_id: importResult.albumId,
-  };
-  if (recommendedBy) {
-    payload.recommended_by = recommendedBy;
-  }
-
-  const { error: insertError } = await supabase.from('listen_queue').insert(payload);
-  if (insertError && insertError.code !== '23505') {
-    return { ok: false, error: t('errQueueAddFailed') };
+  const result = await importAndQueueDeezerAlbum(supabase, {
+    userId: user.id,
+    deezerAlbumId,
+    recommendedBy,
+  });
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.kind === 'import' && result.message ? result.message : t('errQueueAddFailed'),
+    };
   }
 
   revalidatePath('/descobrir');
   revalidatePath('/fila');
   revalidatePath('/');
 
-  return { ok: true, albumId: importResult.albumId };
+  return { ok: true, albumId: result.albumId };
 }
 
 /**
