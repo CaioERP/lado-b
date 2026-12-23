@@ -117,6 +117,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
           <div className="space-y-6">
             {firstAlbum ? (
               <TrendingFeature
+                key={firstAlbum.album.id}
                 item={firstAlbum}
                 viewerId={session.user.id}
                 resolvedMentions={resolvedMentions}
