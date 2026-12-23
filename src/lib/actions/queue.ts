@@ -10,9 +10,7 @@ import { createClient } from '@/lib/supabase/server';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type QueueActionResult = { ok: true; inQueue: boolean } | { ok: false; error: string };
-export type DeezerQueueActionResult =
-  | { ok: true; albumId: string }
-  | { ok: false; error: string };
+export type DeezerQueueActionResult = { ok: true; albumId: string } | { ok: false; error: string };
 
 function revalidateQueueViews(albumId: string) {
   revalidatePath('/');

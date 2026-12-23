@@ -3,10 +3,7 @@ import { FollowButton } from '@/components/profile/follow-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
-import type {
-  DeezerArtistSearchItem,
-  DeezerTrackSearchItem,
-} from '@/lib/catalog/deezer-types';
+import type { DeezerArtistSearchItem, DeezerTrackSearchItem } from '@/lib/catalog/deezer-types';
 import type { SearchAlbumItem, SearchPersonItem } from '@/lib/data/search';
 import type { TrendingPageAlbumItem } from '@/lib/data/trending';
 import { formatTrackDuration } from '@/lib/domain/review';
@@ -46,13 +43,7 @@ function SectionHeader({
   );
 }
 
-export function SearchSectionError({
-  message,
-  heading,
-}: {
-  message: string;
-  heading?: string;
-}) {
+export function SearchSectionError({ message, heading }: { message: string; heading?: string }) {
   return (
     <section className="space-y-2 border-t border-linha pt-4">
       {heading ? <h2 className="text-sub font-semibold text-papel">{heading}</h2> : null}

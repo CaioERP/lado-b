@@ -77,12 +77,7 @@ export async function GroupRoundSearchView({
           getViewerMatchesByDeezerIds(supabase, viewerId, deezerIds),
           getGroupExistingDeezerIds(supabase, groupRow.id, deezerIds),
           roundPickContext
-            ? getMembersWhoRatedByDeezerIds(
-                supabase,
-                roundPickContext.groupId,
-                viewerId,
-                deezerIds,
-              )
+            ? getMembersWhoRatedByDeezerIds(supabase, roundPickContext.groupId, viewerId, deezerIds)
             : Promise.resolve(new Map<number, string[]>()),
         ]);
         albumMatches = matches;

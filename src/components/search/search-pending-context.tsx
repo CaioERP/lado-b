@@ -1,6 +1,12 @@
 'use client';
 
-import { createContext, useContext, useTransition, type ReactNode, type TransitionStartFunction } from 'react';
+import {
+  createContext,
+  useContext,
+  useTransition,
+  type ReactNode,
+  type TransitionStartFunction,
+} from 'react';
 
 interface SearchPendingContextValue {
   isPending: boolean;

@@ -33,9 +33,7 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
 
   const rawGroupId = firstParam(params.grupo).trim();
   const candidateGroupId = isUuid(rawGroupId) ? rawGroupId : null;
-  const groupRow = candidateGroupId
-    ? await getGroupRow(session.supabase, candidateGroupId)
-    : null;
+  const groupRow = candidateGroupId ? await getGroupRow(session.supabase, candidateGroupId) : null;
 
   if (groupRow) {
     return (

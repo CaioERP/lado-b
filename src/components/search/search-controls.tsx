@@ -3,11 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
-import {
-  buildSearchHref,
-  normalizeUnifiedSearchQuery,
-  type SearchTab,
-} from '@/lib/domain/search';
+import { buildSearchHref, normalizeUnifiedSearchQuery, type SearchTab } from '@/lib/domain/search';
 import { useTranslations } from '@/lib/i18n/client';
 import { filterChipClasses } from '@/lib/ui/filter-chip';
 import { recordRecentSearch } from './recent-searches-store';
@@ -27,12 +23,7 @@ function SearchIcon() {
       className="shrink-0 text-encarte"
     >
       <circle cx="8" cy="8" r="5.25" stroke="currentColor" strokeWidth="1.6" />
-      <path
-        d="M12 12L15.5 15.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
+      <path d="M12 12L15.5 15.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -81,6 +72,9 @@ export function SearchControls({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUrlQueryRef = useRef(urlQuery);
   const selfNavQueueRef = useRef<string[]>([]);
+  // Where the latest navigation is heading. While it is pending the URL still shows the previous
+  // search, so new input must be compared with this and not with the URL.
+  const targetRef = useRef<{ tab: SearchTab; query: string }>({ tab, query: urlQuery });
 
   const groupMode = Boolean(groupId);
 
@@ -99,14 +93,16 @@ export function SearchControls({
         selfNavQueueRef.current.splice(0, idx + 1);
       } else {
         selfNavQueueRef.current = [];
+        targetRef.current = { tab, query: urlQuery };
         clearDebounce();
         setValue(urlQuery);
       }
     }
-    if (!isPending && selfNavQueueRef.current.length > 0) {
+    if (!isPending) {
       selfNavQueueRef.current = [];
+      targetRef.current = { tab, query: urlQuery };
     }
-  }, [urlQuery, isPending]);
+  }, [urlQuery, tab, isPending]);
 
   useEffect(() => () => clearDebounce(), []);
 
@@ -116,6 +112,7 @@ export function SearchControls({
     if (normalized !== urlQuery) {
       selfNavQueueRef.current.push(normalized);
     }
+    targetRef.current = { tab: nextTab, query: normalized };
     startSearchTransition(() => {
       if (mode === 'push') {
         router.push(href, { scroll: false });
@@ -131,19 +128,19 @@ export function SearchControls({
 
     const normalized = normalizeUnifiedSearchQuery(nextRaw);
     if (normalized.length === 0) {
-      if (urlQuery !== '') {
+      if (targetRef.current.query !== '') {
         debounceRef.current = setTimeout(() => {
           debounceRef.current = null;
-          navigateTo(tab, '', 'replace');
+          navigateTo(targetRef.current.tab, '', 'replace');
         }, DEBOUNCE_MS);
       }
       return;
     }
 
-    if (normalized.length >= MIN_LIVE_QUERY_LENGTH && normalized !== urlQuery) {
+    if (normalized.length >= MIN_LIVE_QUERY_LENGTH && normalized !== targetRef.current.query) {
       debounceRef.current = setTimeout(() => {
         debounceRef.current = null;
-        navigateTo(tab, normalized, 'replace');
+        navigateTo(targetRef.current.tab, normalized, 'replace');
       }, DEBOUNCE_MS);
     }
   }
@@ -152,8 +149,8 @@ export function SearchControls({
     clearDebounce();
     setValue('');
     inputRef.current?.focus();
-    if (urlQuery !== '') {
-      navigateTo(tab, '', 'replace');
+    if (targetRef.current.query !== '') {
+      navigateTo(targetRef.current.tab, '', 'replace');
     }
   }
 
@@ -164,25 +161,19 @@ export function SearchControls({
     if (!groupMode && normalized && normalized !== '@') {
       recordRecentSearch(userId, normalized);
     }
-    if (normalized !== urlQuery) {
-      navigateTo(tab, normalized, 'replace');
+    if (normalized !== targetRef.current.query) {
+      navigateTo(targetRef.current.tab, normalized, 'replace');
     }
   }
 
   function handleFilterClick(event: MouseEvent<HTMLAnchorElement>, nextTab: SearchTab) {
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      event.button !== 0
-    ) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
       return;
     }
     event.preventDefault();
     clearDebounce();
     const normalized = normalizeUnifiedSearchQuery(value);
-    if (nextTab === tab && normalized === urlQuery) {
+    if (nextTab === targetRef.current.tab && normalized === targetRef.current.query) {
       return;
     }
     navigateTo(nextTab, normalized, 'push');

@@ -186,11 +186,7 @@ describe('dedupeSongs', () => {
       { title: 'Força Estranha', artist: 'Caetano Veloso', albumTitle: 'Circuladô' },
     ];
     const clean = (t: string) => t.replace(/\s*\(Remastered\)/i, '');
-    expect(dedupeSongs(input, clean)).toEqual([
-      input[0],
-      input[2],
-      input[3],
-    ]);
+    expect(dedupeSongs(input, clean)).toEqual([input[0], input[2], input[3]]);
   });
 
   it('does not collapse distinct non-Latin songs into one entry', () => {

@@ -272,7 +272,8 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
                       </h2>
                       <p className="max-w-[55ch] text-body text-encarte">{t('nothingFoundHint')}</p>
                     </div>
-                    {searchData.albums.status === 'ok' && searchData.albums.data.items.length > 0 ? (
+                    {searchData.albums.status === 'ok' &&
+                    searchData.albums.data.items.length > 0 ? (
                       <Link
                         href={buildSearchHref('albuns', query)}
                         className="inline-flex min-h-11 items-center text-caption font-semibold text-papel underline underline-offset-4 transition-colors hover:text-agulha"

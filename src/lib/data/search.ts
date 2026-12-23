@@ -59,9 +59,7 @@ export interface SearchPersonItem {
 }
 
 export type SourceResult<T> =
-  | { status: 'ok'; data: T }
-  | { status: 'error'; message: string }
-  | { status: 'skipped' };
+  { status: 'ok'; data: T } | { status: 'error'; message: string } | { status: 'skipped' };
 
 export interface UnifiedSearchData {
   query: string;
@@ -234,8 +232,7 @@ export async function runUnifiedSearch(
       const hasSimilar = albumsRes.data.some((album) =>
         isSimilarResult(query, [album.title, album.artist]),
       );
-      const shouldResolveStates =
-        albumsRes.data.length > 0 && (tab === 'albuns' || hasSimilar);
+      const shouldResolveStates = albumsRes.data.length > 0 && (tab === 'albuns' || hasSimilar);
       const states = shouldResolveStates
         ? await getSearchAlbumStates(
             supabase,
@@ -279,7 +276,8 @@ export async function runUnifiedSearch(
       songsSource = {
         status: 'ok',
         data: {
-          items: tab === 'tudo' ? dedupeSongs(songsRes.data, formatTrackDisplayTitle) : songsRes.data,
+          items:
+            tab === 'tudo' ? dedupeSongs(songsRes.data, formatTrackDisplayTitle) : songsRes.data,
           hasSimilar,
         },
       };

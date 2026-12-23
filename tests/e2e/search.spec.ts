@@ -66,11 +66,7 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
       .map((row) => row.album_id)
       .filter((id) => !initialQueueAlbumIds.has(id));
     if (addedIds.length > 0) {
-      await admin
-        .from('listen_queue')
-        .delete()
-        .eq('user_id', ninaId)
-        .in('album_id', addedIds);
+      await admin.from('listen_queue').delete().eq('user_id', ninaId).in('album_id', addedIds);
     }
   });
 
@@ -110,7 +106,9 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
 
     await addButton.click();
 
-    const inQueueLink = albumsList.getByRole('link', { name: new RegExp(`${albumTitle}.*na fila`, 'i') });
+    const inQueueLink = albumsList.getByRole('link', {
+      name: new RegExp(`${albumTitle}.*na fila`, 'i'),
+    });
     await expect(inQueueLink).toHaveAttribute('href', '/fila');
     await expect(inQueueLink).toBeFocused();
 
@@ -175,11 +173,7 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
     await page.goto('/buscar');
     await expect(centerRecents.getByRole('link')).toHaveText(['theo']);
 
-    await page
-      .locator('aside')
-      .first()
-      .getByRole('button', { name: 'Sair' })
-      .click();
+    await page.locator('aside').first().getByRole('button', { name: 'Sair' }).click();
     await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
 
     const remainingKeys = await page.evaluate(() =>
@@ -245,6 +239,37 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
     await page.goBack();
     await expect(page).toHaveURL(/\/buscar\?q=gal\+costa/);
     await expect(searchInput).toHaveValue('gal costa');
+  });
+
+  test('typing and undoing a letter during a slow search keeps results in step with the field', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+    await page.goto('/buscar?q=gal+costa');
+    const searchInput = page.getByRole('searchbox', {
+      name: /buscar disco, artista, música ou pessoa/i,
+    });
+    await expect(page.getByRole('list', { name: 'Artistas encontrados' })).toBeVisible();
+
+    // Slow down only the search for the extra letter, so it is still pending when it is undone.
+    let slowRequests = 0;
+    await page.route(/\/buscar\?.*q=gal\+costax/, async (route) => {
+      slowRequests += 1;
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue().catch(() => {});
+    });
+    await searchInput.fill('gal costax');
+    await expect.poll(() => slowRequests).toBeGreaterThan(0);
+    await searchInput.fill('gal costa');
+    await page.waitForTimeout(6000);
+
+    await expect(searchInput).toHaveValue('gal costa');
+    await expect(page).toHaveURL(/\/buscar\?q=gal\+costa$/);
+
+    // Same while a filter is still loading: typing must keep the chosen filter.
+    await page.getByRole('link', { name: 'Músicas', exact: true }).click();
+    await searchInput.fill('gal costa baby');
+    await expect(page).toHaveURL(/\/buscar\?tipo=musicas&q=gal\+costa\+baby$/);
   });
 
   test('group mode shows only albums without filters or +, and mobile 375px has no horizontal overflow', async ({

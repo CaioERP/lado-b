@@ -125,11 +125,11 @@ export function SearchCoverAction({
     <button
       ref={addButtonRef}
       type="button"
-      disabled={isPending}
+      aria-disabled={isPending || undefined}
       aria-busy={isPending || undefined}
       aria-label={t('addToQueueAria', { title: albumTitle })}
       onClick={handleQueue}
-      className="group/corner absolute bottom-0 right-0 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-pill text-papel disabled:cursor-wait"
+      className="group/corner absolute bottom-0 right-0 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-pill text-papel aria-disabled:cursor-wait"
     >
       <span
         className={[
