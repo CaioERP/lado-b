@@ -73,7 +73,7 @@ export function MatchHeader({ viewer, target, summary, maxClashDiff, locale }: M
               />
             </div>
 
-            <h1 className="display-condensed min-w-0 truncate text-headline text-papel">
+            <h1 className="display-condensed min-w-0 truncate text-title text-papel sm:text-headline">
               {t('youAndUser', { name: target.displayName })}
             </h1>
           </div>
@@ -84,6 +84,7 @@ export function MatchHeader({ viewer, target, summary, maxClashDiff, locale }: M
               filename={buildCardDownloadFilename('match', target.username)}
               shareTitle={t('shareTitle', { name: target.displayName })}
               shareText={t('shareText', { name: target.displayName })}
+              compactOnMobile
             />
           ) : null}
         </div>

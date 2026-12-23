@@ -12,6 +12,8 @@ interface ShareCardButtonProps {
   shareText: string;
   label?: string;
   variant?: 'primary' | 'secondary' | 'ghost';
+  /** Smaller text and padding on phones, for tight header rows. */
+  compactOnMobile?: boolean;
 }
 
 export function ShareCardButton({
@@ -21,6 +23,7 @@ export function ShareCardButton({
   shareText,
   label,
   variant = 'secondary',
+  compactOnMobile = false,
 }: ShareCardButtonProps) {
   const t = useTranslations('cards');
   const [loading, setLoading] = useState(false);
@@ -98,7 +101,13 @@ export function ShareCardButton({
 
   return (
     <div className="inline-flex flex-wrap items-center gap-2">
-      <Button type="button" variant={variant} loading={loading} onClick={handleShare}>
+      <Button
+        type="button"
+        variant={variant}
+        loading={loading}
+        onClick={handleShare}
+        className={compactOnMobile ? 'max-sm:px-3 max-sm:text-caption' : ''}
+      >
         {resolvedLabel}
       </Button>
       {status ? (
