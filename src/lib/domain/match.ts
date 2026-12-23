@@ -10,6 +10,185 @@ export type HomeFeedTab = 'tudo' | 'grupos' | 'seguindo';
 export const MATCH_MIN_COMMON_ALBUMS = 3;
 export const MATCH_MIN_REVIEWS_FOR_GENRE = 3;
 
+export type MatchPhraseKey =
+  | 'phraseAlmostSameNone'
+  | 'phraseAlmostSameSmallClash'
+  | 'phraseAlmostSameBigClash'
+  | 'phraseSimilarNone'
+  | 'phraseSimilarSmallClash'
+  | 'phraseSimilarBigClash'
+  | 'phraseDifferentNone'
+  | 'phraseDifferentSmallClash'
+  | 'phraseDifferentBigClash'
+  | 'phraseVeryDifferentNone'
+  | 'phraseVeryDifferentSmallClash'
+  | 'phraseVeryDifferentBigClash';
+
+/**
+ * Picks a single localized summary sentence key from the rounded match score and the biggest
+ * clash (`absDiff`), returning `null` when no final match is available yet.
+ */
+export function getMatchPhraseKey(
+  finalMatch: number | null,
+  maxClash: number | null | undefined,
+): MatchPhraseKey | null {
+  if (finalMatch === null || !Number.isFinite(finalMatch)) {
+    return null;
+  }
+
+  const rounded = Math.round(Math.min(100, Math.max(0, finalMatch)));
+  const clashTier: 'BigClash' | 'SmallClash' | 'None' =
+    maxClash !== null && maxClash !== undefined && Number.isFinite(maxClash)
+      ? maxClash >= 2.5
+        ? 'BigClash'
+        : maxClash >= 1.5
+          ? 'SmallClash'
+          : 'None'
+      : 'None';
+
+  if (rounded >= 85) {
+    return `phraseAlmostSame${clashTier}`;
+  }
+  if (rounded >= 70) {
+    return `phraseSimilar${clashTier}`;
+  }
+  if (rounded >= 50) {
+    return `phraseDifferent${clashTier}`;
+  }
+  return `phraseVeryDifferent${clashTier}`;
+}
+
+export interface MatchHighlightCandidate {
+  albumId: string;
+  title: string;
+  scoreU: number;
+  scoreV: number;
+  absDiff: number;
+}
+
+export type MatchHighlightResult<T extends MatchHighlightCandidate> =
+  | {
+      kind: 'clash';
+      item: T;
+      agreements: T[];
+      clashes: T[];
+    }
+  | {
+      kind: 'shared';
+      item: T;
+      agreements: T[];
+      clashes: T[];
+    }
+  | {
+      kind: null;
+      item: null;
+      agreements: T[];
+      clashes: T[];
+    };
+
+/**
+ * Chooses the hero album for an unlocked match: the first clash if any exist, otherwise the
+ * mutually loved agreement (both >= 8) with highest combined score (tie-breakers: smallest
+ * difference, then title). Removes the highlighted album from the returned list so it never
+ * renders twice.
+ */
+export function pickMatchHighlight<T extends MatchHighlightCandidate>(
+  agreements: readonly T[],
+  clashes: readonly T[],
+  locale: Locale = DEFAULT_LOCALE,
+): MatchHighlightResult<T> {
+  if (clashes.length > 0) {
+    const [first, ...rest] = clashes;
+    return {
+      kind: 'clash',
+      item: first!,
+      agreements: [...agreements],
+      clashes: rest,
+    };
+  }
+
+  const loved = agreements.filter((item) => item.scoreU >= 8 && item.scoreV >= 8);
+  if (loved.length === 0) {
+    return {
+      kind: null,
+      item: null,
+      agreements: [...agreements],
+      clashes: [],
+    };
+  }
+
+  const collatorLocale = intlLocale(locale);
+  const sorted = [...loved].sort((a, b) => {
+    const sumDiff = b.scoreU + b.scoreV - (a.scoreU + a.scoreV);
+    if (sumDiff !== 0) {
+      return sumDiff;
+    }
+    const gapDiff = a.absDiff - b.absDiff;
+    if (gapDiff !== 0) {
+      return gapDiff;
+    }
+    return a.title.localeCompare(b.title, collatorLocale);
+  });
+
+  const chosen = sorted[0]!;
+  return {
+    kind: 'shared',
+    item: chosen,
+    agreements: agreements.filter((item) => item.albumId !== chosen.albumId),
+    clashes: [],
+  };
+}
+
+export interface MatchGenreCandidate {
+  affinityU: number;
+  affinityV: number;
+}
+
+export interface SplitMatchGenresResult<TCommon, TDivergent> {
+  both: TCommon[];
+  moreYou: TDivergent[];
+  moreOther: TDivergent[];
+}
+
+/**
+ * Splits match genres into three tag rows: shared favorites ("Os dois gostam"), genres the viewer
+ * favors ("Mais você"), and genres the other person favors ("Mais {nome}").
+ */
+export function splitMatchGenres<TCommon, TDivergent extends MatchGenreCandidate>(
+  commonGenres: readonly TCommon[],
+  divergentGenres: readonly TDivergent[],
+): SplitMatchGenresResult<TCommon, TDivergent> {
+  const moreYou: TDivergent[] = [];
+  const moreOther: TDivergent[] = [];
+
+  for (const genre of divergentGenres) {
+    if (genre.affinityU > genre.affinityV) {
+      moreYou.push(genre);
+    } else if (genre.affinityV > genre.affinityU) {
+      moreOther.push(genre);
+    }
+  }
+
+  return {
+    both: [...commonGenres],
+    moreYou,
+    moreOther,
+  };
+}
+
+export type SuggestionTone = 'loved' | 'liked';
+
+/**
+ * Returns "loved" ("amou") only when every suggested album was rated 9 or higher;
+ * otherwise returns "liked" ("gostou").
+ */
+export function getSuggestionTone(scores: readonly number[]): SuggestionTone {
+  if (scores.length > 0 && scores.every((score) => Number.isFinite(score) && score >= 9)) {
+    return 'loved';
+  }
+  return 'liked';
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseMatchConfidence(raw: string | null | undefined): MatchConfidence | null {

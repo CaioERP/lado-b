@@ -9,10 +9,14 @@ import {
   formatMatchPercent,
   formatMeanAbsDiff,
   formatStdDev,
+  getMatchPhraseKey,
+  getSuggestionTone,
   groupHomeFeedItems,
   parseHomeFeedTab,
   parseMatchConfidence,
+  pickMatchHighlight,
   scoreToAxisPercent,
+  splitMatchGenres,
   type DotPlotInputPoint,
 } from './match';
 
@@ -303,5 +307,99 @@ describe('match domain helpers', () => {
     if (entries[2]?.kind === 'tracks') {
       expect(entries[2].item.id).toBe('trk-grp-2');
     }
+  });
+
+  it('picks match phrase keys across score rounding and clash boundaries', () => {
+    expect(getMatchPhraseKey(null, null)).toBeNull();
+    expect(getMatchPhraseKey(Number.NaN, 2.5)).toBeNull();
+
+    // Score boundaries (rounded): < 50, 50..69, 70..84, >= 85
+    expect(getMatchPhraseKey(49, null)).toBe('phraseVeryDifferentNone');
+    expect(getMatchPhraseKey(49.4, null)).toBe('phraseVeryDifferentNone');
+    expect(getMatchPhraseKey(49.5, null)).toBe('phraseDifferentNone');
+    expect(getMatchPhraseKey(50, null)).toBe('phraseDifferentNone');
+    expect(getMatchPhraseKey(69, null)).toBe('phraseDifferentNone');
+    expect(getMatchPhraseKey(69.4, null)).toBe('phraseDifferentNone');
+    expect(getMatchPhraseKey(69.5, null)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(70, null)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(84, null)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(84.4, null)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(84.5, null)).toBe('phraseAlmostSameNone');
+    expect(getMatchPhraseKey(85, null)).toBe('phraseAlmostSameNone');
+
+    // Clash boundaries: null / < 1.5 -> None, 1.5..<2.5 -> SmallClash, >= 2.5 -> BigClash
+    expect(getMatchPhraseKey(73, undefined)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(73, 1.49)).toBe('phraseSimilarNone');
+    expect(getMatchPhraseKey(73, 1.5)).toBe('phraseSimilarSmallClash');
+    expect(getMatchPhraseKey(73, 2.49)).toBe('phraseSimilarSmallClash');
+    expect(getMatchPhraseKey(73, 2.5)).toBe('phraseSimilarBigClash');
+    expect(getMatchPhraseKey(90, 2.5)).toBe('phraseAlmostSameBigClash');
+    expect(getMatchPhraseKey(40, 1.5)).toBe('phraseVeryDifferentSmallClash');
+    expect(getMatchPhraseKey(55, 3.0)).toBe('phraseDifferentBigClash');
+  });
+
+  it('picks the biggest clash as highlight, or falls back to the highest shared >= 8 album without duplicating it', () => {
+    const agreements = [
+      { albumId: 'a1', title: 'Clube Da Esquina', scoreU: 10, scoreV: 9.5, absDiff: 0.5 },
+      { albumId: 'a2', title: 'Acabou Chorare', scoreU: 9.5, scoreV: 9.0, absDiff: 0.5 },
+      { albumId: 'a3', title: 'Blonde', scoreU: 9.5, scoreV: 10, absDiff: 0.5 },
+    ];
+    const clashes = [
+      { albumId: 'c1', title: 'BRAT', scoreU: 7.5, scoreV: 5.0, absDiff: 2.5 },
+      { albumId: 'c2', title: 'Kind Of Blue', scoreU: 8.5, scoreV: 10, absDiff: 1.5 },
+    ];
+
+    const withClash = pickMatchHighlight(agreements, clashes);
+    expect(withClash.kind).toBe('clash');
+    expect(withClash.item?.albumId).toBe('c1');
+    expect(withClash.clashes.map((c) => c.albumId)).toEqual(['c2']);
+    expect(withClash.agreements.map((a) => a.albumId)).toEqual(['a1', 'a2', 'a3']);
+
+    // No clashes: picks largest sum (19.5), tie-broken alphabetically ('Blonde' before 'Clube Da Esquina')
+    const shared = pickMatchHighlight(agreements, []);
+    expect(shared.kind).toBe('shared');
+    expect(shared.item?.albumId).toBe('a3');
+    expect(shared.agreements.map((a) => a.albumId)).toEqual(['a1', 'a2']);
+    expect(shared.clashes).toEqual([]);
+
+    // Tie-break by smallest absDiff when sum is equal (9 + 9 = 18 vs 10 + 8 = 18)
+    const tieDiff = pickMatchHighlight(
+      [
+        { albumId: 't1', title: 'Album A', scoreU: 10, scoreV: 8, absDiff: 2 },
+        { albumId: 't2', title: 'Album B', scoreU: 9, scoreV: 9, absDiff: 0 },
+      ],
+      [],
+    );
+    expect(tieDiff.kind).toBe('shared');
+    expect(tieDiff.item?.albumId).toBe('t2');
+
+    // No album where both gave >= 8
+    const belowEight = pickMatchHighlight(
+      [{ albumId: 'b1', title: 'Meh', scoreU: 8.0, scoreV: 7.5, absDiff: 0.5 }],
+      [],
+    );
+    expect(belowEight.kind).toBeNull();
+    expect(belowEight.item).toBeNull();
+    expect(belowEight.agreements).toHaveLength(1);
+  });
+
+  it('splits match genres into both, moreYou, and moreOther, and derives suggestion tone', () => {
+    const split = splitMatchGenres(
+      [{ genreId: 'g1', name: 'MPB' }],
+      [
+        { genreId: 'g2', name: 'Neo-soul', affinityU: 2.5, affinityV: -1.0 },
+        { genreId: 'g3', name: 'Hyperpop', affinityU: -1.5, affinityV: 3.0 },
+      ],
+    );
+
+    expect(split.both.map((g) => g.genreId)).toEqual(['g1']);
+    expect(split.moreYou.map((g) => g.genreId)).toEqual(['g2']);
+    expect(split.moreOther.map((g) => g.genreId)).toEqual(['g3']);
+
+    expect(getSuggestionTone([9.5, 9.0, 10])).toBe('loved');
+    expect(getSuggestionTone([9.0])).toBe('loved');
+    expect(getSuggestionTone([9.5, 8.5])).toBe('liked');
+    expect(getSuggestionTone([8.0])).toBe('liked');
+    expect(getSuggestionTone([])).toBe('liked');
   });
 });
