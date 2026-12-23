@@ -41,7 +41,13 @@ export function isNavItemActive(pathname: string, key: NavKey, username: string)
   }
 }
 
-export type RightRailKind = 'home' | 'context' | 'notifications' | 'profile' | 'trending' | 'none';
+export type RightRailKind =
+  | 'home'
+  | 'context'
+  | 'notifications'
+  | 'profile'
+  | 'trending-people'
+  | 'trending';
 
 /** `/album/<id>` (not `/album/deezer/<id>`), `/grupos/<id>` and `/grupos/<id>/rodadas/<n>`. */
 const CONTEXT_RAIL_PATH_RE =
@@ -54,6 +60,8 @@ const PROFILE_RAIL_PATH_RE = /^\/u\/[^/]+\/?$/;
 
 const ARTIST_RAIL_PATH_RE = /^\/artista\/\d+\/?$/;
 
+const TRENDING_RAIL_PATH_RE = /^\/em-alta\/?$/;
+
 export function isProfileRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && PROFILE_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
@@ -62,19 +70,23 @@ export function isArtistRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && ARTIST_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
+export function isTrendingRailPath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname) && TRENDING_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
+}
+
 /**
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
- * tracks, group or round details) inside the same shell, so the shell gets a generic label;
- * `/notificacoes` renders its own rail (to-do tasks + phone alerts) with its own landmark label,
- * and so does a profile (`/u/<username>`: "Nesta página" index, numbers, match, genres).
+ * tracks, artist friends, group or round details) inside the same shell, so the shell gets a
+ * generic label; `/notificacoes` renders its own rail (to-do tasks + phone alerts), `/u/<username>`
+ * renders the profile rail, and `/em-alta` renders the active reviewers list ("Quem mais avaliou").
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
   if (path === '/') {
     return 'home';
   }
-  if (isUnder(path, '/em-alta')) {
-    return 'none';
+  if (TRENDING_RAIL_PATH_RE.test(path)) {
+    return 'trending-people';
   }
   if (NOTIFICATIONS_RAIL_PATH_RE.test(path)) {
     return 'notifications';
