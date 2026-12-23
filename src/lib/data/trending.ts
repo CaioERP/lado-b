@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { getFollowingIdSet } from '@/lib/data/profiles';
 import { resolveAlbumYear } from '@/lib/domain/album';
+import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import {
   pickTrendingReviewers,
   rankTrendingAlbums,
@@ -22,6 +23,7 @@ const HOME_TRENDING_LIMIT = 5;
 
 export interface TrendingPageAlbumItem extends RankedTrendingAlbum {
   viewerScore: number | null;
+  inQueue: boolean;
 }
 
 export interface TrendingPageReviewerItem extends TrendingReviewerItem {
@@ -145,7 +147,9 @@ async function fetchWeeklyReviews(
   return mapRawTrendingRows(data);
 }
 
-export async function getTrendingPageData(
+const TRENDING_REVIEWER_CANDIDATES_LIMIT = 36;
+
+export const getTrendingPageData = cache(async function getTrendingPageData(
   supabase: SupabaseClient<Database>,
   viewerId: string,
   sort: TrendingSort,
@@ -157,39 +161,65 @@ export async function getTrendingPageData(
     limit: TRENDING_DEFAULT_LIMIT,
     viewerId,
   });
-  const pickedReviewers = pickTrendingReviewers(rows, viewerId, TRENDING_DEFAULT_REVIEWERS_LIMIT);
+  const candidateReviewers = pickTrendingReviewers(
+    rows,
+    viewerId,
+    TRENDING_REVIEWER_CANDIDATES_LIMIT,
+  );
 
   const albumIds = rankedAlbums.map((item) => item.album.id);
-  const reviewerIds = pickedReviewers.map((item) => item.author.id);
+  const reviewerIds = candidateReviewers.map((item) => item.author.id);
 
-  const [viewerScoresRes, followingSet] = await Promise.all([
+  const [viewerScoresRes, viewerQueueRes, followingSet] = await Promise.all([
     albumIds.length > 0
       ? supabase
           .from('reviews')
-          .select('album_id, score')
+          .select('album_id, score, created_at')
+          .eq('user_id', viewerId)
+          .in('album_id', albumIds)
+      : Promise.resolve({ data: null }),
+    albumIds.length > 0
+      ? supabase
+          .from('listen_queue')
+          .select('album_id, added_at')
           .eq('user_id', viewerId)
           .in('album_id', albumIds)
       : Promise.resolve({ data: null }),
     getFollowingIdSet(supabase, viewerId, reviewerIds),
   ]);
 
-  const viewerScoreByAlbum = new Map<string, number>();
+  const viewerReviewByAlbum = new Map<string, { score: number; createdAt: string }>();
   for (const row of viewerScoresRes.data ?? []) {
-    viewerScoreByAlbum.set(row.album_id, Number(row.score));
+    viewerReviewByAlbum.set(row.album_id, {
+      score: Number(row.score),
+      createdAt: row.created_at,
+    });
+  }
+
+  const visibleQueueAlbumIds = new Set<string>();
+  for (const row of viewerQueueRes.data ?? []) {
+    const viewerReview = viewerReviewByAlbum.get(row.album_id);
+    if (isQueueItemVisible(row.added_at, viewerReview?.createdAt ?? null)) {
+      visibleQueueAlbumIds.add(row.album_id);
+    }
   }
 
   const albums: TrendingPageAlbumItem[] = rankedAlbums.map((item) => {
-    const score = viewerScoreByAlbum.get(item.album.id);
+    const viewerReview = viewerReviewByAlbum.get(item.album.id);
     return {
       ...item,
-      viewerScore: score !== undefined ? score : null,
+      viewerScore: viewerReview ? viewerReview.score : null,
+      inQueue: visibleQueueAlbumIds.has(item.album.id),
     };
   });
 
-  const reviewers: TrendingPageReviewerItem[] = pickedReviewers.map((item) => ({
-    ...item,
-    isFollowing: followingSet.has(item.author.id),
-  }));
+  const reviewers: TrendingPageReviewerItem[] = candidateReviewers
+    .filter((item) => !followingSet.has(item.author.id))
+    .slice(0, TRENDING_DEFAULT_REVIEWERS_LIMIT)
+    .map((item) => ({
+      ...item,
+      isFollowing: false,
+    }));
 
   return {
     sort,
@@ -197,7 +227,7 @@ export async function getTrendingPageData(
     albums,
     reviewers,
   };
-}
+});
 
 export async function getHomeTrendingPreview(
   supabase: SupabaseClient<Database>,

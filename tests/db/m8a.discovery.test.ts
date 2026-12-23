@@ -174,7 +174,18 @@ describe.skipIf(!DB_URL)('M8a discovery schema & RLS (discovery_feedback, discov
       expect(updated.rowCount).toBe(1);
       expect(updated.rows[0]!.kind).toBe('dislike');
 
-      // 3. Another user (Bia) cannot read, insert for Nina, update, or delete Nina's feedback.
+      // 3. Anon and another user (Bia) cannot read, insert for Nina, update, or delete Nina's feedback.
+      await resetRole(db);
+      await impersonateAnon(db);
+
+      const anonDeleteErr = await expectQueryError(
+        db,
+        'sp_fb_anon_del',
+        `delete from public.discovery_feedback where user_id = $1`,
+        [ninaId],
+      );
+      expect(anonDeleteErr.message).toMatch(/permission denied/i);
+
       await resetRole(db);
       await impersonateAuthenticated(db, biaId);
 

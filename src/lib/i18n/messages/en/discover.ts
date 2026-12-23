@@ -54,6 +54,7 @@ const discover = {
   errQueueAddFailed: 'Couldn’t add to your queue right now. Please try again.',
   errFeedbackAuthRequired: 'Sign in to save your preference.',
   errFeedbackSaveFailed: 'Couldn’t save your preference right now. Please try again.',
+  errFeedbackUndoFailed: 'Couldn’t undo right now. Please try again.',
   errRefreshAuthRequired: 'Sign in to refresh suggestions.',
   errRefreshCooldown: {
     one: 'Your suggestions were just updated. Please try again in 1 minute.',

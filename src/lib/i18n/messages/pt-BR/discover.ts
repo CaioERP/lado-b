@@ -54,6 +54,7 @@ const discover = {
   errQueueAddFailed: 'Não foi possível adicionar à fila agora. Tente novamente.',
   errFeedbackAuthRequired: 'Entre na sua conta para salvar sua preferência.',
   errFeedbackSaveFailed: 'Não foi possível salvar sua preferência agora. Tente novamente.',
+  errFeedbackUndoFailed: 'Não foi possível desfazer agora. Tente novamente.',
   errRefreshAuthRequired: 'Entre na sua conta para atualizar as sugestões.',
   errRefreshCooldown: {
     one: 'Suas sugestões foram atualizadas há pouco. Tente novamente em 1 minuto.',
