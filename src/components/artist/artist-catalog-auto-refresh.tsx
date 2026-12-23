@@ -19,8 +19,7 @@ export function ArtistCatalogAutoRefresh({ isPending }: ArtistCatalogAutoRefresh
   const router = useRouter();
   const [exhausted, setExhausted] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
-  const attemptsDoneRef = useRef(0);
-  const waitingForVisibilityRef = useRef(false);
+  const missedCheckpointRef = useRef<'none' | 'regular' | 'final'>('none');
 
   useEffect(() => {
     if (!isPending || exhausted) {
@@ -30,18 +29,13 @@ export function ArtistCatalogAutoRefresh({ isPending }: ArtistCatalogAutoRefresh
     let cancelled = false;
     const timers: number[] = [];
 
-    function triggerRefresh() {
-      if (cancelled || attemptsDoneRef.current >= REFRESH_CHECKPOINTS_MS.length) {
-        return;
-      }
+    function triggerRefresh(isFinalAttempt: boolean) {
       if (document.visibilityState !== 'visible') {
-        waitingForVisibilityRef.current = true;
+        missedCheckpointRef.current = isFinalAttempt ? 'final' : 'regular';
         return;
       }
 
-      waitingForVisibilityRef.current = false;
-      attemptsDoneRef.current += 1;
-      const isFinalAttempt = attemptsDoneRef.current >= REFRESH_CHECKPOINTS_MS.length;
+      missedCheckpointRef.current = 'none';
 
       startRefresh(() => {
         router.refresh();
@@ -57,14 +51,14 @@ export function ArtistCatalogAutoRefresh({ isPending }: ArtistCatalogAutoRefresh
       }
     }
 
-    for (let i = attemptsDoneRef.current; i < REFRESH_CHECKPOINTS_MS.length; i += 1) {
-      const delay = REFRESH_CHECKPOINTS_MS[i]!;
-      timers.push(window.setTimeout(triggerRefresh, delay));
-    }
+    REFRESH_CHECKPOINTS_MS.forEach((delay, index) => {
+      const isFinalAttempt = index === REFRESH_CHECKPOINTS_MS.length - 1;
+      timers.push(window.setTimeout(() => triggerRefresh(isFinalAttempt), delay));
+    });
 
     function handleVisibilityChange() {
-      if (document.visibilityState === 'visible' && waitingForVisibilityRef.current) {
-        triggerRefresh();
+      if (document.visibilityState === 'visible' && missedCheckpointRef.current !== 'none') {
+        triggerRefresh(missedCheckpointRef.current === 'final');
       }
     }
 

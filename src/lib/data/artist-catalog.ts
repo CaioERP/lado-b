@@ -151,13 +151,18 @@ export async function runArtistCatalogFetch(input: {
     }
 
     if (result.status === 'not_found') {
+      const fetchedAt = new Date().toISOString();
+      // A failed revalidation must not discard a good catalog: only postpone its next refresh.
       await admin
         .from('artist_catalogs')
-        .update({
-          status: 'not_found',
-          fetched_at: new Date().toISOString(),
-        })
-        .eq('deezer_artist_id', input.deezerArtistId);
+        .update({ fetched_at: fetchedAt })
+        .eq('deezer_artist_id', input.deezerArtistId)
+        .eq('status', 'ready');
+      await admin
+        .from('artist_catalogs')
+        .update({ status: 'not_found', fetched_at: fetchedAt })
+        .eq('deezer_artist_id', input.deezerArtistId)
+        .neq('status', 'ready');
     }
   } catch {
     // Best-effort post-response enrichment; ignore errors silently.

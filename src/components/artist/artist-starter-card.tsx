@@ -14,24 +14,34 @@ import { useTranslations } from '@/lib/i18n/client';
 
 interface ArtistStarterCardProps {
   artistName: string;
-  starter: ArtistStarterSuggestion;
+  /** Null when nothing is left to suggest. The card already on screen stays until the next visit. */
+  starter: ArtistStarterSuggestion | null;
 }
 
 export function ArtistStarterCard({ artistName, starter }: ArtistStarterCardProps) {
-  const t = useTranslations('artist');
   // Keep the arrival suggestion stable during this visit (even across background catalog refreshes
-  // or after saving it to the queue).
-  const [pinned] = useState<ArtistStarterSuggestion>(starter);
+  // or after saving it to the queue, when the server may have nothing else to suggest).
+  const [pinned] = useState(starter);
+
+  return pinned ? (
+    <PinnedStarterCard artistName={artistName} pinned={pinned} starter={starter} />
+  ) : null;
+}
+
+interface PinnedStarterCardProps extends ArtistStarterCardProps {
+  pinned: ArtistStarterSuggestion;
+}
+
+function PinnedStarterCard({ artistName, pinned, starter }: PinnedStarterCardProps) {
+  const t = useTranslations('artist');
   const [queuedAlbumId, setQueuedAlbumId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const sameAlbumRefresh = starter.deezerId === pinned.deezerId;
-  const displayedYear = sameAlbumRefresh ? (pinned.year ?? starter.year) : pinned.year;
-  const effectiveLocalId =
-    queuedAlbumId ??
-    (sameAlbumRefresh ? (pinned.localAlbumId ?? starter.localAlbumId) : pinned.localAlbumId);
+  const refreshed = starter?.deezerId === pinned.deezerId ? starter : null;
+  const displayedYear = pinned.year ?? refreshed?.year ?? null;
+  const effectiveLocalId = queuedAlbumId ?? pinned.localAlbumId ?? refreshed?.localAlbumId ?? null;
   const albumHref = effectiveLocalId
     ? `/album/${effectiveLocalId}`
     : `/album/deezer/${pinned.deezerId}`;

@@ -11,7 +11,8 @@ const MUSICBRAINZ_TIMEOUT_MS = 4000;
 const MUSICBRAINZ_ARTIST_TIMEOUT_MS = 6000;
 const MUSICBRAINZ_MIN_INTERVAL_MS = 1100;
 export const MUSICBRAINZ_ARTIST_RETRY_DELAYS_MS = [3000, 6000, 9000];
-export const MUSICBRAINZ_ARTIST_MAX_TOTAL_MS = 60_000;
+// Kept below the artist page's `maxDuration` (60s) so the result can still be saved in `after()`.
+export const MUSICBRAINZ_ARTIST_MAX_TOTAL_MS = 50_000;
 export const MUSICBRAINZ_ARTIST_PAGE_LIMIT = 100;
 export const MUSICBRAINZ_ARTIST_MAX_PAGES = 5;
 

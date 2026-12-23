@@ -114,9 +114,7 @@ export default async function ArtistPage({ params }: ArtistPageProps) {
           </div>
         </header>
 
-        {starter ? (
-          <ArtistStarterCard key={artist.id} artistName={artistName} starter={starter} />
-        ) : null}
+        <ArtistStarterCard key={artist.id} artistName={artistName} starter={starter} />
 
         {friendAlbums.length > 0 ? (
           <div className="xl:hidden">
