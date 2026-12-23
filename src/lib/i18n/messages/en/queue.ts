@@ -20,7 +20,6 @@ const queue = {
   filterShort: 'Up to 45 min · {count}',
   recommendedBy: 'Recommended by {name}',
   recommendedByWithScore: '{name} recommended it · gave {score}',
-  recommendedByAvatarAria: 'Recommended by {name}',
   yourScore: 'You already gave {score}',
   listenCta: 'Listen',
   streamingAria: 'Where to listen to this album',

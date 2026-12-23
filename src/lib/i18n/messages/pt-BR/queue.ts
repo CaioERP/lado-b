@@ -19,7 +19,6 @@ const queue = {
   filterShort: 'Até 45 min · {count}',
   recommendedBy: 'Indicado por {name}',
   recommendedByWithScore: '{name} indicou · deu {score}',
-  recommendedByAvatarAria: 'Indicado por {name}',
   yourScore: 'Você já deu {score}',
   listenCta: 'Ouvir',
   streamingAria: 'Onde ouvir este disco',
