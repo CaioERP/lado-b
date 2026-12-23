@@ -57,6 +57,8 @@ const ARTIST_RAIL_PATH_RE = /^\/artista\/\d+\/?$/;
 
 const MATCH_RAIL_PATH_RE = /^\/match\/[^/]+\/?$/;
 
+const SEARCH_RAIL_PATH_RE = /^\/buscar\/?$/;
+
 const TRENDING_RAIL_PATH_RE = /^\/em-alta\/?$/;
 
 export function isProfileRailPath(pathname: string | null | undefined): boolean {
@@ -71,16 +73,20 @@ export function isMatchRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && MATCH_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
+export function isSearchRailPath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname) && SEARCH_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
+}
+
 export function isTrendingRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && TRENDING_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
 /**
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
- * tracks, artist friends, match suggestions/genres, group or round details) inside the same shell,
- * so the shell gets a generic label; `/notificacoes` renders its own rail (to-do tasks + phone
- * alerts), `/u/<username>` renders the profile rail, and `/em-alta` renders the active reviewers
- * list ("Quem mais avaliou").
+ * tracks, artist friends, match suggestions/genres, search rail, group or round details) inside the
+ * same shell, so the shell gets a generic label; `/notificacoes` renders its own rail (to-do tasks +
+ * phone alerts), `/u/<username>` renders the profile rail, and `/em-alta` renders the active
+ * reviewers list ("Quem mais avaliou").
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
@@ -99,7 +105,8 @@ export function resolveRightRail(pathname: string): RightRailKind {
   if (
     CONTEXT_RAIL_PATH_RE.test(path) ||
     ARTIST_RAIL_PATH_RE.test(path) ||
-    MATCH_RAIL_PATH_RE.test(path)
+    MATCH_RAIL_PATH_RE.test(path) ||
+    SEARCH_RAIL_PATH_RE.test(path)
   ) {
     return 'context';
   }

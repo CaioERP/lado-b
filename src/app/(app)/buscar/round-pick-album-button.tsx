@@ -55,7 +55,7 @@ export function RoundPickAlbumButton({
     <>
       <Button
         type="button"
-        variant="primary"
+        variant="secondary"
         onClick={() => {
           setError(null);
           setOpen(true);

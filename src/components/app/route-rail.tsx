@@ -9,6 +9,7 @@ import {
   isArtistRailPath,
   isMatchRailPath,
   isProfileRailPath,
+  isSearchRailPath,
   isTrendingRailPath,
 } from '@/lib/ui/app-nav';
 
@@ -21,9 +22,9 @@ interface RouteRailProps {
 
 /**
  * Picks the route-specific right rail on `/grupos/[id]`, `/grupos/[id]/rodadas/[number]`,
- * `/notificacoes`, `/u/[username]`, `/artista/[id]`, `/match/[username]` and `/em-alta`, and falls
- * back to the global rail everywhere else (including during soft navigation away, when Next.js
- * retains the previous `@rail` slot segment).
+ * `/notificacoes`, `/u/[username]`, `/artista/[id]`, `/match/[username]`, `/buscar` and `/em-alta`,
+ * and falls back to the global rail everywhere else (including during soft navigation away, when
+ * Next.js retains the previous `@rail` slot segment).
  */
 export function RouteRail({ slot, children }: RouteRailProps) {
   const pathname = usePathname();
@@ -34,6 +35,7 @@ export function RouteRail({ slot, children }: RouteRailProps) {
     isProfileRailPath(pathname) ||
     isArtistRailPath(pathname) ||
     isMatchRailPath(pathname) ||
+    isSearchRailPath(pathname) ||
     isTrendingRailPath(pathname)
   ) {
     return <>{slot}</>;

@@ -35,9 +35,11 @@ test.describe.serial('M1 authenticated profile and follow flows (Nina)', () => {
       await page.goto('/buscar?tipo=pessoas');
       await expect(page).toHaveURL(/\/buscar\?tipo=pessoas$/);
 
-      const searchInput = page.getByRole('searchbox', { name: /buscar por nome ou @username/i });
+      const searchInput = page.getByRole('searchbox', {
+        name: /buscar disco, artista, música ou pessoa/i,
+      });
       await searchInput.fill('rafa');
-      await page.getByRole('button', { name: 'Buscar' }).click();
+      await searchInput.press('Enter');
 
       await expect(page).toHaveURL(/\/buscar\?tipo=pessoas&q=rafa/);
       const rafaRow = page.getByRole('link', { name: /Rafa.*@rafa/i });

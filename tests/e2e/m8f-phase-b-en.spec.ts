@@ -31,18 +31,20 @@ test.describe('English UI (Phase B: search, album, queue, discover)', () => {
       await page.goto('/buscar');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.getByRole('heading', { level: 1, name: 'Search' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Albums', exact: true })).toHaveAttribute(
+
+      const searchInput = page.getByRole('searchbox', {
+        name: /search album, artist, song, or person/i,
+      });
+      await expect(searchInput).toHaveAttribute('placeholder', 'Album, artist, song, or person');
+      await searchInput.fill('Discovery Daft Punk');
+      await searchInput.press('Enter');
+
+      await expect(page).toHaveURL(/\/buscar\?q=Discovery/);
+      await expect(page.getByRole('link', { name: 'All', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       );
       await expect(page.getByRole('link', { name: 'People' })).toBeVisible();
-
-      const searchInput = page.getByRole('searchbox', { name: /search by album or artist/i });
-      await expect(searchInput).toHaveAttribute('placeholder', 'Album or artist');
-      await searchInput.fill('Discovery Daft Punk');
-      await page.getByRole('button', { name: 'Search' }).click();
-
-      await expect(page).toHaveURL(/\/buscar\?q=Discovery/);
       const resultsList = page.getByRole('list', { name: 'Album search results' });
       await expect(resultsList).toBeVisible();
 

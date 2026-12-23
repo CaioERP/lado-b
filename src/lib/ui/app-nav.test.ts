@@ -3,6 +3,7 @@ import {
   BOTTOM_NAV_KEYS,
   isMatchRailPath,
   isNavItemActive,
+  isSearchRailPath,
   resolveRightRail,
   SIDEBAR_NAV_KEYS,
 } from './app-nav';
@@ -66,7 +67,7 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/em-alta/')).toBe('trending-people');
   });
 
-  it('marks album, artist, match, group and round pages as a contextual rail (their own content, generic label)', () => {
+  it('marks album, artist, match, search, group and round pages as a contextual rail (their own content, generic label)', () => {
     expect(resolveRightRail('/album/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
     expect(resolveRightRail('/artista/232')).toBe('context');
     expect(resolveRightRail('/artista/232/')).toBe('context');
@@ -75,6 +76,10 @@ describe('resolveRightRail', () => {
     expect(isMatchRailPath('/match/rafa')).toBe(true);
     expect(isMatchRailPath('/match')).toBe(false);
     expect(isMatchRailPath('/match/rafa/extra')).toBe(false);
+    expect(resolveRightRail('/buscar')).toBe('context');
+    expect(resolveRightRail('/buscar/')).toBe('context');
+    expect(isSearchRailPath('/buscar')).toBe(true);
+    expect(isSearchRailPath('/buscarx')).toBe(false);
     expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
     expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/rodadas/3')).toBe(
       'context',

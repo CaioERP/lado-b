@@ -1,4 +1,51 @@
 export const SEARCH_QUERY_MAX_LENGTH = 60;
+export const UNIFIED_SEARCH_QUERY_MAX_LENGTH = 80;
+
+export type SearchTab = 'tudo' | 'albuns' | 'musicas' | 'pessoas';
+export type SearchSectionKey = 'artist' | 'albums' | 'songs' | 'people';
+
+export function parseSearchTab(raw: string | string[] | null | undefined): SearchTab {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  const value = (first ?? '').trim().toLowerCase();
+  if (value === 'albuns' || value === 'musicas' || value === 'pessoas') {
+    return value;
+  }
+  return 'tudo';
+}
+
+export function normalizeUnifiedSearchQuery(raw: string | null | undefined): string {
+  if (!raw) {
+    return '';
+  }
+  return raw.trim().replace(/\s+/g, ' ').slice(0, UNIFIED_SEARCH_QUERY_MAX_LENGTH).trim();
+}
+
+export function isHandleOnlySearch(query: string): boolean {
+  return query.trimStart().startsWith('@');
+}
+
+export function buildSearchHref(
+  tab: SearchTab,
+  query: string,
+  groupId?: string | null,
+  roundId?: string | null,
+): string {
+  const params = new URLSearchParams();
+  if (groupId) {
+    params.set('grupo', groupId);
+    if (roundId) {
+      params.set('rodada', roundId);
+    }
+  } else if (tab !== 'tudo') {
+    params.set('tipo', tab);
+  }
+  const normalizedQuery = normalizeUnifiedSearchQuery(query);
+  if (normalizedQuery) {
+    params.set('q', normalizedQuery);
+  }
+  const qs = params.toString();
+  return qs ? `/buscar?${qs}` : '/buscar';
+}
 
 /**
  * Strips combining diacritical marks (accents) from a string.
@@ -126,4 +173,237 @@ export function pickSearchArtistMatches<T extends ArtistMatchCandidate>(
     picked.push(artist);
   }
   return picked;
+}
+
+function editDistanceWithin(a: string, b: string, maxDist: number): boolean {
+  const lenA = a.length;
+  const lenB = b.length;
+  if (Math.abs(lenA - lenB) > maxDist) {
+    return false;
+  }
+  if (a === b) {
+    return true;
+  }
+
+  let prev = new Array<number>(lenB + 1);
+  let curr = new Array<number>(lenB + 1);
+  for (let j = 0; j <= lenB; j += 1) {
+    prev[j] = j;
+  }
+
+  for (let i = 1; i <= lenA; i += 1) {
+    curr[0] = i;
+    let rowMin = curr[0]!;
+    const charA = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lenB; j += 1) {
+      const cost = charA === b.charCodeAt(j - 1) ? 0 : 1;
+      const val = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+      curr[j] = val;
+      if (val < rowMin) {
+        rowMin = val;
+      }
+    }
+    if (rowMin > maxDist) {
+      return false;
+    }
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+
+  return prev[lenB]! <= maxDist;
+}
+
+function maxTypoDistance(tokenLength: number): number {
+  if (tokenLength >= 8) {
+    return 2;
+  }
+  if (tokenLength >= 4) {
+    return 1;
+  }
+  return 0;
+}
+
+function queryTokenMatchesCandidate(qToken: string, candidate: string): boolean {
+  if (!qToken || !candidate) {
+    return false;
+  }
+  if (candidate.startsWith(qToken)) {
+    return true;
+  }
+  const maxDist = maxTypoDistance(qToken.length);
+  if (maxDist > 0 && editDistanceWithin(qToken, candidate, maxDist)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether a catalog result is loosely similar to the search query:
+ * at least half of the query words match a title/artist word (by prefix or small typo),
+ * also comparing without spaces (e.g. "ac/dc" vs "acdc").
+ * Queries or results that normalize to empty (non-Latin scripts, symbols) count as similar.
+ */
+export function isSimilarResult(
+  query: string,
+  fields: readonly (string | null | undefined)[],
+): boolean {
+  const normalizedQuery = normalizeMatchText(query);
+  const queryTokens = tokens(normalizedQuery);
+  if (queryTokens.length === 0) {
+    return true;
+  }
+
+  const fieldCandidates = new Set<string>();
+  let hasAnyFieldToken = false;
+
+  for (const field of fields) {
+    if (!field) {
+      continue;
+    }
+    const fieldTokens = tokens(normalizeMatchText(field));
+    if (fieldTokens.length === 0) {
+      continue;
+    }
+    hasAnyFieldToken = true;
+    for (const token of fieldTokens) {
+      fieldCandidates.add(token);
+    }
+    if (fieldTokens.length > 1) {
+      fieldCandidates.add(fieldTokens.join(''));
+    }
+  }
+
+  if (!hasAnyFieldToken) {
+    return true;
+  }
+
+  const candidateList = Array.from(fieldCandidates);
+  const queryJoined = queryTokens.join('');
+  if (
+    queryTokens.length > 1 &&
+    candidateList.some((candidate) => queryTokenMatchesCandidate(queryJoined, candidate))
+  ) {
+    return true;
+  }
+
+  let matchedCount = 0;
+  for (const qToken of queryTokens) {
+    if (candidateList.some((candidate) => queryTokenMatchesCandidate(qToken, candidate))) {
+      matchedCount += 1;
+    }
+  }
+
+  return matchedCount * 2 >= queryTokens.length;
+}
+
+export interface SongDedupeCandidate {
+  title: string;
+  artist: string;
+}
+
+function normalizeSongKeyPart(value: string): string {
+  const normalized = normalizeMatchText(value);
+  return normalized || value.trim().toLowerCase();
+}
+
+/**
+ * Removes duplicate entries of the same song by the same artist (e.g. album vs compilation/single),
+ * preserving Deezer's relevance order.
+ */
+export function dedupeSongs<T extends SongDedupeCandidate>(
+  songs: readonly T[],
+  normalizeTitle: (title: string) => string = (title) => title,
+): T[] {
+  const seen = new Set<string>();
+  const deduped: T[] = [];
+
+  for (const song of songs) {
+    const cleanTitle = normalizeTitle(song.title);
+    const key = `${normalizeSongKeyPart(cleanTitle)}::${normalizeSongKeyPart(song.artist)}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    deduped.push(song);
+  }
+
+  return deduped;
+}
+
+export interface SearchSectionOrderInput {
+  query: string;
+  artistCount: number;
+  albums: readonly { title: string }[];
+  songs: readonly { title: string }[];
+  people: readonly { displayName: string; username: string }[];
+  normalizeSongTitle?: (title: string) => string;
+}
+
+export interface SearchSectionOrderResult {
+  order: SearchSectionKey[];
+  peopleFirst: boolean;
+  songsBeforeAlbums: boolean;
+}
+
+/**
+ * Orders non-empty sections for the "Tudo" search view:
+ * - `@query` shows only people.
+ * - Exact person name/@username match puts people first.
+ * - Exact song title match in the top 3 songs (with no exact album title match) puts songs before albums.
+ * - Default order: artist, albums, songs, people.
+ */
+export function orderSearchSections(input: SearchSectionOrderInput): SearchSectionOrderResult {
+  if (isHandleOnlySearch(input.query)) {
+    return {
+      order: input.people.length > 0 ? ['people'] : [],
+      peopleFirst: input.people.length > 0,
+      songsBeforeAlbums: false,
+    };
+  }
+
+  const normalizedQuery = normalizeMatchText(input.query);
+  const peopleFirst =
+    normalizedQuery.length > 0 &&
+    input.people.some(
+      (person) =>
+        normalizeMatchText(person.displayName) === normalizedQuery ||
+        normalizeMatchText(person.username) === normalizedQuery,
+    );
+
+  const normalizeSongTitle = input.normalizeSongTitle ?? ((title: string) => title);
+  const hasExactSongTitle =
+    normalizedQuery.length > 0 &&
+    input.songs
+      .slice(0, 3)
+      .some(
+        (song) =>
+          normalizeMatchText(normalizeSongTitle(song.title)) === normalizedQuery ||
+          normalizeMatchText(song.title) === normalizedQuery,
+      );
+  const hasExactAlbumTitle =
+    normalizedQuery.length > 0 &&
+    input.albums.some((album) => normalizeMatchText(album.title) === normalizedQuery);
+  const songsBeforeAlbums = hasExactSongTitle && !hasExactAlbumTitle;
+
+  const baseOrder: SearchSectionKey[] = peopleFirst
+    ? songsBeforeAlbums
+      ? ['people', 'artist', 'songs', 'albums']
+      : ['people', 'artist', 'albums', 'songs']
+    : songsBeforeAlbums
+      ? ['artist', 'songs', 'albums', 'people']
+      : ['artist', 'albums', 'songs', 'people'];
+
+  const nonEmpty: Record<SearchSectionKey, boolean> = {
+    artist: input.artistCount > 0,
+    albums: input.albums.length > 0,
+    songs: input.songs.length > 0,
+    people: input.people.length > 0,
+  };
+
+  return {
+    order: baseOrder.filter((section) => nonEmpty[section]),
+    peopleFirst,
+    songsBeforeAlbums,
+  };
 }
