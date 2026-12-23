@@ -1,0 +1,98 @@
+'use client';
+
+import Link from 'next/link';
+import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
+import { toggleListenQueueAction } from '@/lib/actions/queue';
+import { useTranslations } from '@/lib/i18n/client';
+
+interface TrendingQueueButtonProps {
+  albumId: string;
+  albumTitle: string;
+  initialInQueue: boolean;
+  variant: 'feature' | 'row';
+}
+
+export function TrendingQueueButton({
+  albumId,
+  albumTitle,
+  initialInQueue,
+  variant,
+}: TrendingQueueButtonProps) {
+  const t = useTranslations('trending');
+  const [localSave, setLocalSave] = useState<{ source: boolean; saved: boolean }>({
+    source: initialInQueue,
+    saved: false,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const savedLocally = localSave.source === initialInQueue && localSave.saved;
+  const inQueue = initialInQueue || savedLocally;
+
+  function handleQueue() {
+    if (isPending || inQueue) {
+      return;
+    }
+
+    setError(null);
+    startTransition(async () => {
+      const result = await toggleListenQueueAction(albumId, true);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setLocalSave({ source: initialInQueue, saved: true });
+    });
+  }
+
+  if (inQueue) {
+    return (
+      <Link
+        href="/fila"
+        className={
+          variant === 'feature'
+            ? 'inline-flex min-h-11 items-center justify-center rounded-control border border-borda-controle bg-capa px-4 py-2.5 text-body font-semibold leading-none text-papel transition-colors hover:bg-linha'
+            : 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-pill border border-borda-controle bg-vinil px-3 text-caption font-semibold whitespace-nowrap text-encarte transition-colors hover:border-encarte hover:text-papel'
+        }
+      >
+        {t('inQueueCta')}
+      </Link>
+    );
+  }
+
+  if (variant === 'feature') {
+    return (
+      <div className="space-y-2">
+        <Button type="button" variant="primary" loading={isPending} onClick={handleQueue}>
+          {t('featureQueueCta')}
+        </Button>
+        {error ? (
+          <p role="alert" className="text-caption text-atrito">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="shrink-0 text-right">
+      <button
+        type="button"
+        disabled={isPending}
+        aria-busy={isPending || undefined}
+        aria-label={t('addToQueueRowAria', { title: albumTitle })}
+        onClick={handleQueue}
+        className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-pill border border-borda-controle bg-vinil px-3 text-caption font-semibold whitespace-nowrap text-papel transition-colors hover:border-papel hover:bg-capa disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {t('addToQueueRowCta')}
+      </button>
+      {error ? (
+        <p role="alert" className="mt-1 max-w-36 text-caption text-atrito">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

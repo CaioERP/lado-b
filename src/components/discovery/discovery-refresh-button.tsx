@@ -1,55 +1,37 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
-import { Button } from '@/components/ui/button';
+import { useTransition } from 'react';
+import { useDiscoveryBatch } from '@/components/discovery/discovery-batch-context';
 import { refreshDiscoverySnapshotAction } from '@/lib/actions/discovery';
 import { useTranslations } from '@/lib/i18n/client';
 
 export function DiscoveryRefreshButton() {
-  const router = useRouter();
   const t = useTranslations('discover');
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { reportRefreshResult } = useDiscoveryBatch();
   const [isPending, startTransition] = useTransition();
 
   function handleRefresh() {
-    setNotice(null);
-    setError(null);
+    if (isPending) {
+      return;
+    }
 
     startTransition(async () => {
       const result = await refreshDiscoverySnapshotAction();
-      if (!result.ok) {
-        if (result.rateLimited) {
-          setNotice(result.error);
-        } else {
-          setError(result.error);
-        }
-        return;
-      }
-
-      setNotice(t('refreshNoticeUpdated'));
-      router.refresh();
+      startTransition(() => {
+        reportRefreshResult(result);
+      });
     });
   }
 
   return (
-    <div className="space-y-2">
-      <Button type="button" variant="secondary" loading={isPending} onClick={handleRefresh}>
-        {t('refreshCta')}
-      </Button>
-
-      {notice ? (
-        <p role="status" aria-live="polite" className="text-caption text-encarte">
-          {notice}
-        </p>
-      ) : null}
-
-      {error ? (
-        <p role="alert" className="text-caption text-atrito">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <button
+      type="button"
+      disabled={isPending}
+      aria-busy={isPending || undefined}
+      onClick={handleRefresh}
+      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-1 text-caption font-semibold text-encarte transition-colors hover:text-papel disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {t('refreshCta')}
+    </button>
   );
 }

@@ -1,21 +1,18 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { FollowButton } from '@/components/profile/follow-button';
-import { ReviewMentionText } from '@/components/reviews/review-mention-text';
-import { Avatar } from '@/components/ui/avatar';
-import { Cover } from '@/components/ui/cover';
-import { List, ListRow } from '@/components/ui/list-row';
-import { Score } from '@/components/ui/score';
+import { TrendingFeature } from '@/components/trending/trending-feature';
+import { TrendingPeople } from '@/components/trending/trending-people';
+import { TrendingRow } from '@/components/trending/trending-row';
 import { Surface } from '@/components/ui/surface';
 import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getTrendingPageData } from '@/lib/data/trending';
-import { formatScore } from '@/lib/domain/score';
 import { parseTrendingSort, TRENDING_SORTS, type TrendingSort } from '@/lib/domain/trending';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { filterChipClasses } from '@/lib/ui/filter-chip';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,9 +45,12 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
   const t = getTranslator(locale, 'trending');
   const tShell = getTranslator(locale, 'shell');
   const data = await getTrendingPageData(session.supabase, session.user.id, sort);
+
+  const firstAlbum = data.albums[0] ?? null;
+  const otherAlbums = data.albums.slice(1);
   const resolvedMentions = await resolveReviewMentionsForBodies(
     session.supabase,
-    data.albums.map((item) => item.featuredReview?.body ?? null),
+    firstAlbum?.featuredReview ? [firstAlbum.featuredReview.body] : [],
   );
 
   const sortLabels: Record<TrendingSort, string> = {
@@ -59,7 +59,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
   };
 
   return (
-    <TranslationsProvider namespaces={['profile']}>
+    <TranslationsProvider namespaces={['trending', 'profile']}>
       <div className="space-y-6">
         <header className="space-y-2">
           <div className="pb-1">
@@ -71,13 +71,9 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
             </Link>
           </div>
           <h1 className="display-condensed text-headline text-papel">{t('heading')}</h1>
-          <p className="max-w-[58ch] text-body text-encarte">{t('subtitle')}</p>
         </header>
 
-        <nav
-          aria-label={t('sortNavAria')}
-          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-control border border-linha bg-capa p-1"
-        >
+        <nav aria-label={t('sortNavAria')} className="flex flex-wrap gap-2">
           {TRENDING_SORTS.map((itemSort) => {
             const active = itemSort === sort;
             return (
@@ -85,12 +81,7 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
                 key={itemSort}
                 href={buildSortHref(itemSort)}
                 aria-current={active ? 'page' : undefined}
-                className={[
-                  'inline-flex min-h-11 items-center justify-center rounded-[8px] px-3.5 text-caption font-semibold transition-colors',
-                  active
-                    ? 'bg-agulha text-vinil'
-                    : 'text-encarte hover:bg-vinil/60 hover:text-papel',
-                ].join(' ')}
+                className={filterChipClasses(active)}
               >
                 {sortLabels[itemSort]}
               </Link>
@@ -123,181 +114,31 @@ export default async function EmAltaPage({ searchParams }: EmAltaPageProps) {
             </div>
           </Surface>
         ) : (
-          <ol
-            aria-label={t('rankedListAria')}
-            className="divide-y divide-linha border-t border-linha"
-          >
-            {data.albums.map((item, index) => {
-              const position = index + 1;
-              return (
-                <li key={item.album.id} data-testid="trending-album-row" className="py-4">
-                  <div className="flex items-start gap-3">
-                    <span className="display-condensed w-6 shrink-0 pt-0.5 text-right text-sub tabular-nums text-encarte">
-                      {position}
-                    </span>
+          <div className="space-y-6">
+            {firstAlbum ? (
+              <TrendingFeature
+                item={firstAlbum}
+                viewerId={session.user.id}
+                resolvedMentions={resolvedMentions}
+                locale={locale}
+              />
+            ) : null}
 
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <Link
-                          href={`/album/${item.album.id}`}
-                          className="group flex min-w-0 flex-1 items-start gap-3 rounded-control"
-                        >
-                          <Cover
-                            src={item.album.coverUrl}
-                            alt={t('coverAlt', { title: item.album.title })}
-                            size="md"
-                            seed={`${item.album.artist}-${item.album.title}`}
-                          />
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="truncate text-body font-semibold text-papel transition-colors group-hover:text-agulha">
-                              {item.album.title}
-                            </p>
-                            <p className="truncate text-caption text-encarte">
-                              {item.album.artist}
-                              {item.album.year ? ` · ${item.album.year}` : ''}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-                              <span className="text-caption tabular-nums text-encarte">
-                                {t('albumMeta', { count: item.reviewCount })}
-                              </span>
-                              {item.viewerScore !== null ? (
-                                <span className="inline-flex items-center rounded-pill border border-agulha/35 bg-agulha/10 px-2 py-0.5 text-[0.75rem] font-semibold tabular-nums text-agulha">
-                                  {t('yourScore', { score: formatScore(item.viewerScore) })}
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </Link>
-
-                        <Score
-                          value={item.averageScore}
-                          size="md"
-                          tone="other"
-                          className="shrink-0 pt-0.5"
-                        />
-                      </div>
-
-                      {item.reviewers.length > 0 ? (
-                        <ul
-                          aria-label={t('reviewersListAria', { title: item.album.title })}
-                          className="-ml-2 flex flex-wrap items-center"
-                        >
-                          {item.reviewers.map((reviewer) => (
-                            <li key={reviewer.id} className="-ml-3 first:ml-0">
-                              <Link
-                                href={`/u/${reviewer.username}`}
-                                aria-label={t('profileAria', { name: reviewer.displayName })}
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill transition-transform hover:z-10 hover:scale-105 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agulha"
-                              >
-                                <Avatar
-                                  name={reviewer.displayName}
-                                  src={reviewer.avatarUrl}
-                                  color={reviewer.avatarColor}
-                                  size="sm"
-                                  decorative
-                                  className="ring-2 ring-vinil"
-                                />
-                              </Link>
-                            </li>
-                          ))}
-                          {item.reviewCount > item.reviewers.length ? (
-                            <li className="pl-1 text-caption font-semibold tabular-nums text-encarte">
-                              {t('moreReviewers', {
-                                count: item.reviewCount - item.reviewers.length,
-                              })}
-                            </li>
-                          ) : null}
-                        </ul>
-                      ) : null}
-
-                      {item.featuredReview ? (
-                        <blockquote className="rounded-control border border-linha bg-capa/60 px-3.5 py-2.5">
-                          <p className="line-clamp-3 text-caption text-papel/90">
-                            “
-                            <ReviewMentionText
-                              text={item.featuredReview.body}
-                              resolved={resolvedMentions}
-                            />
-                            ”
-                          </p>
-                          <footer className="mt-1.5 flex flex-wrap items-center gap-1 text-caption text-encarte">
-                            <span aria-hidden="true">—</span>
-                            <Link
-                              href={`/u/${item.featuredReview.author.username}`}
-                              className="font-semibold text-papel transition-colors hover:text-agulha"
-                            >
-                              {item.featuredReview.author.displayName}
-                            </Link>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-semibold tabular-nums text-agulha">
-                              {formatScore(item.featuredReview.score)}
-                            </span>
-                          </footer>
-                        </blockquote>
-                      ) : null}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+            {otherAlbums.length > 0 ? (
+              <ol
+                start={2}
+                aria-label={t('rankedListAria')}
+                className="divide-y divide-linha border-t border-linha"
+              >
+                {otherAlbums.map((item, idx) => (
+                  <TrendingRow key={item.album.id} item={item} position={idx + 2} locale={locale} />
+                ))}
+              </ol>
+            ) : null}
+          </div>
         )}
 
-        {data.reviewers.length > 0 ? (
-          <section
-            aria-labelledby="trending-people-heading"
-            className="space-y-3 border-t border-linha pt-6"
-          >
-            <h2 id="trending-people-heading" className="text-sub font-semibold text-papel">
-              {t('peopleHeading')}
-            </h2>
-
-            <List aria-label={t('peopleListAria')}>
-              {data.reviewers.map((person) => (
-                <ListRow
-                  key={person.author.id}
-                  leading={
-                    <Link
-                      href={`/u/${person.author.username}`}
-                      aria-label={t('profileAria', { name: person.author.displayName })}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill"
-                    >
-                      <Avatar
-                        name={person.author.displayName}
-                        src={person.author.avatarUrl}
-                        color={person.author.avatarColor}
-                        size="md"
-                        decorative
-                      />
-                    </Link>
-                  }
-                  trailing={
-                    <FollowButton
-                      targetUserId={person.author.id}
-                      targetUsername={person.author.username}
-                      targetDisplayName={person.author.displayName}
-                      initialFollowing={person.isFollowing}
-                      labelWithName
-                    />
-                  }
-                >
-                  <Link
-                    href={`/u/${person.author.username}`}
-                    className="group block min-w-0 rounded-control"
-                  >
-                    <p className="truncate text-body font-semibold text-papel transition-colors group-hover:text-agulha">
-                      {person.author.displayName}
-                    </p>
-                    <p className="truncate text-caption text-encarte">@{person.author.username}</p>
-                  </Link>
-                  <p className="mt-0.5 truncate text-caption tabular-nums text-encarte/90">
-                    {t('peopleAlbumsCount', { count: person.albumCount })}
-                  </p>
-                </ListRow>
-              ))}
-            </List>
-          </section>
-        ) : null}
+        <TrendingPeople reviewers={data.reviewers} variant="page" />
       </div>
     </TranslationsProvider>
   );

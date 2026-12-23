@@ -9,6 +9,8 @@ interface RightRailProps {
   trending: ReactNode;
   homeLabel: string;
   trendingLabel: string;
+  /** Label for `/em-alta`, which renders active reviewers not yet followed ("Quem mais avaliou"). */
+  peopleLabel: string;
   /** Label for `/notificacoes`, which renders its own rail (Para fazer + Avisos no celular). */
   notificationsLabel: string;
   /** Label for `/u/<username>`, which renders its own rail (index, numbers, match, genres). */
@@ -18,35 +20,36 @@ interface RightRailProps {
 }
 
 /**
- * Desktop right rail (xl+): open rounds + who to follow on Início, the page's own rail on album,
- * group, round and notifications pages (through `trending`, which hosts those slots), weekly
- * trending + who to follow elsewhere, hidden on /em-alta itself.
+ * Desktop right rail (xl+): open rounds + who to follow on Início, active reviewers on /em-alta,
+ * the page's own rail on album, artist, profile, group, round and notifications pages (through
+ * `trending`, which hosts those slots), and weekly trending + who to follow elsewhere. When a
+ * slot renders nothing (e.g. /em-alta with no unfollowed reviewers), `:has(*)` keeps `<aside>`
+ * hidden and unfocusable.
  */
 export function RightRail({
   home,
   trending,
   homeLabel,
   trendingLabel,
+  peopleLabel,
   notificationsLabel,
   profileLabel,
   contextLabel,
 }: RightRailProps) {
   const kind = resolveRightRail(usePathname() ?? '/');
 
-  if (kind === 'none') {
-    return null;
-  }
-
   const label =
     kind === 'home'
       ? homeLabel
-      : kind === 'notifications'
-        ? notificationsLabel
-        : kind === 'profile'
-          ? profileLabel
-          : kind === 'context'
-            ? contextLabel
-            : trendingLabel;
+      : kind === 'trending-people'
+        ? peopleLabel
+        : kind === 'notifications'
+          ? notificationsLabel
+          : kind === 'profile'
+            ? profileLabel
+            : kind === 'context'
+              ? contextLabel
+              : trendingLabel;
 
   return (
     // The rail scrolls on its own and may hold no links (e.g. a closed round's track list), so it
@@ -54,7 +57,7 @@ export function RightRail({
     <aside
       aria-label={label}
       tabIndex={0}
-      className="hidden rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha xl:sticky xl:top-0 xl:block xl:h-dvh xl:overflow-y-auto xl:py-10"
+      className="hidden rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha xl:sticky xl:top-0 xl:[&:has(*)]:block xl:h-dvh xl:overflow-y-auto xl:py-10"
     >
       {kind === 'home' ? home : trending}
     </aside>

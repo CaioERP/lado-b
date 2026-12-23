@@ -3,23 +3,32 @@
 import { revalidatePath } from 'next/cache';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
 import { isUuid } from '@/lib/data/albums';
-import { computeAndSaveDiscoverySnapshot } from '@/lib/data/discovery';
+import {
+  computeAndSaveDiscoverySnapshot,
+  loadDiscoveryPageData,
+  type DiscoveryPageData,
+} from '@/lib/data/discovery';
 import {
   getManualRefreshRemainingMinutes,
+  parseDiscoveryLevel,
   parseDiscoveryPool,
   type DiscoveryFeedbackKind,
+  type DiscoveryLevel,
 } from '@/lib/domain/discovery';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { createClient } from '@/lib/supabase/server';
 
 export type DiscoveryQueueActionResult =
-  { ok: true; albumId: string } | { ok: false; error: string };
+  { ok: true; albumId: string; added: boolean } | { ok: false; error: string };
 
 export type DiscoveryFeedbackActionResult = { ok: true } | { ok: false; error: string };
 
 export type DiscoveryRefreshActionResult =
-  { ok: true } | { ok: false; rateLimited?: boolean; error: string };
+  { ok: true; computedAt: string } | { ok: false; rateLimited?: boolean; error: string };
+
+export type DiscoveryBatchActionResult =
+  { ok: true; data: DiscoveryPageData } | { ok: false; error: string };
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -92,7 +101,7 @@ export async function addDiscoveryAlbumToQueueAction(
   revalidatePath('/fila');
   revalidatePath('/');
 
-  return { ok: true, albumId: result.albumId };
+  return { ok: true, albumId: result.albumId, added: result.added };
 }
 
 /**
@@ -233,5 +242,89 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
   revalidatePath('/descobrir');
   revalidatePath('/');
 
+  return { ok: true, computedAt: result.computedAt };
+}
+
+/**
+ * Removes `'known'` or `'dislike'` feedback on a suggested Deezer album for the signed-in user,
+ * only when the existing row matches the given `kind`.
+ */
+export async function undoDiscoveryFeedbackAction(
+  deezerAlbumId: number,
+  kind: DiscoveryFeedbackKind,
+): Promise<DiscoveryFeedbackActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'discover');
+  const tCommon = getTranslator(locale, 'common');
+
+  if (!isPositiveSafeInt(deezerAlbumId)) {
+    return { ok: false, error: t('errInvalidAlbum') };
+  }
+
+  if (kind !== 'known' && kind !== 'dislike') {
+    return { ok: false, error: t('errInvalidAction') };
+  }
+
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: tCommon('serviceUnavailable') };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: t('errFeedbackAuthRequired') };
+  }
+
+  const { error: deleteError } = await supabase
+    .from('discovery_feedback')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('deezer_album_id', deezerAlbumId)
+    .eq('kind', kind);
+
+  if (deleteError) {
+    return {
+      ok: false,
+      error: t('errFeedbackUndoFailed'),
+    };
+  }
+
+  revalidatePath('/descobrir');
+  revalidatePath('/');
+
   return { ok: true };
+}
+
+/**
+ * Reloads the discovery ranking for the given level from the existing snapshot
+ * (without recomputing the snapshot and without the 10-minute refresh cooldown).
+ */
+export async function loadDiscoveryBatchAction(
+  level: DiscoveryLevel,
+): Promise<DiscoveryBatchActionResult> {
+  const locale = await getLocale();
+  const t = getTranslator(locale, 'discover');
+  const tCommon = getTranslator(locale, 'common');
+
+  const safeLevel = parseDiscoveryLevel(level);
+  const supabase = await createClient();
+  if (!supabase) {
+    return { ok: false, error: tCommon('serviceUnavailable') };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { ok: false, error: t('errRefreshAuthRequired') };
+  }
+
+  const data = await loadDiscoveryPageData(supabase, user.id, safeLevel);
+  return { ok: true, data };
 }

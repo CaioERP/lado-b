@@ -6,7 +6,8 @@ import { importOrGetAlbumByDeezerId } from '@/lib/catalog/import-album';
 import type { Database } from '@/lib/supabase/database.types';
 
 export type QueueDeezerAlbumResult =
-  { ok: true; albumId: string } | { ok: false; kind: 'import' | 'insert'; message?: string };
+  | { ok: true; albumId: string; added: boolean }
+  | { ok: false; kind: 'import' | 'insert'; message?: string };
 
 /**
  * Shared server-only flow to import a Deezer album on demand and insert it into `listen_queue`.
@@ -33,5 +34,5 @@ export async function importAndQueueDeezerAlbum(
     return { ok: false, kind: 'insert' };
   }
 
-  return { ok: true, albumId: importResult.albumId };
+  return { ok: true, albumId: importResult.albumId, added: insertResult.added };
 }
