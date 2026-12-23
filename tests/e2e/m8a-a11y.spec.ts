@@ -253,8 +253,11 @@ test.describe('M8a WCAG 2.2 AA accessibility audit (read-only)', () => {
           const routes = [
             '/',
             '/buscar',
-            '/buscar?q=Blonde',
+            '/buscar?q=Gal+Costa',
+            '/buscar?tipo=albuns&q=Blonde',
+            '/buscar?tipo=musicas&q=Aerodynamic',
             '/buscar?tipo=pessoas&q=rafa',
+            '/buscar?q=zzxqwv',
             '/descobrir',
             '/fila',
             '/notificacoes',

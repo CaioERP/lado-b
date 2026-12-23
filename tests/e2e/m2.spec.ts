@@ -50,18 +50,20 @@ test.describe.serial('M2 catalog, reviews, profile stats, Top 4, and queue flows
     let reviewPublished = false;
 
     try {
-      // Go to /buscar (defaults to Álbuns tab)
+      // Go to /buscar (defaults to Tudo)
       await page.goto('/buscar');
-      await expect(page.getByRole('link', { name: 'Álbuns' })).toHaveAttribute(
+
+      const searchInput = page.getByRole('searchbox', {
+        name: /buscar disco, artista, música ou pessoa/i,
+      });
+      await searchInput.fill('Discovery Daft Punk');
+      await searchInput.press('Enter');
+
+      await expect(page).toHaveURL(/\/buscar\?q=Discovery/);
+      await expect(page.getByRole('link', { name: 'Tudo', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       );
-
-      const searchInput = page.getByRole('searchbox', { name: /buscar por álbum ou artista/i });
-      await searchInput.fill('Discovery Daft Punk');
-      await page.getByRole('button', { name: 'Buscar' }).click();
-
-      await expect(page).toHaveURL(/\/buscar\?q=Discovery/);
       const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
       await expect(resultsList).toBeVisible();
 

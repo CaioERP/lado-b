@@ -22,7 +22,7 @@ async function pickRumoursForRound(
 
   const searchInput = page.getByRole('searchbox');
   await searchInput.fill('Rumours');
-  await page.getByRole('button', { name: 'Buscar' }).click();
+  await searchInput.press('Enter');
 
   const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
   await expect(resultsList).toBeVisible();
