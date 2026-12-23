@@ -3,21 +3,30 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { fetchDeezerArtist, fetchDeezerArtistAlbums } from '@/lib/catalog/deezer';
-import { getViewerMatchesByDeezerIds } from '@/lib/data/albums';
-import { resolveAlbumYear } from '@/lib/domain/album';
+import type { DeezerArtistAlbum } from '@/lib/catalog/deezer-types';
+import { readArtistCatalog } from '@/lib/data/artist-catalog';
 import {
-  buildArtistDiscography,
-  computeViewerArtistStats,
-  dedupeArtistDeezerAlbums,
-  sortArtistLadoBAlbums,
-  type ArtistDiscographyAlbum,
-  type ArtistLadoBAlbum,
-  type ArtistLocalAlbumMatch,
-  type ViewerArtistStats,
+  computeViewerArtistHeaderStats,
+  pickArtistStarterAlbum,
+  shouldFetchArtistCatalog,
+  summarizeArtistFriendAlbums,
+  type ArtistDiscographyItem,
+  type ArtistFriendAlbumInput,
+  type ArtistFriendAlbumSummary,
+  type ArtistFriendReviewEntry,
+  type ArtistStarterSuggestion,
+  type ViewerArtistHeaderStats,
 } from '@/lib/domain/artist';
+import {
+  buildArtistCatalogDiscography,
+  type LocalArtistAlbumRecord,
+} from '@/lib/domain/artist-catalog';
+import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import type { Database } from '@/lib/supabase/database.types';
 
 const DEEZER_ARTIST_ALBUMS_LIMIT = 100;
+const MIN_ALBUM_YEAR = 1900;
+const MAX_ALBUM_YEAR = 2100;
 
 export interface ArtistHeaderInfo {
   id: number;
@@ -30,12 +39,32 @@ export interface ArtistMetadataInfo {
   notFound: boolean;
 }
 
+export interface ArtistCatalogFetchInput {
+  deezerArtistId: number;
+  artistName: string | null;
+  deezerAlbums: DeezerArtistAlbum[];
+}
+
 export interface ArtistPageData {
   artist: ArtistHeaderInfo;
-  ladoBAlbums: ArtistLadoBAlbum[];
-  viewerStats: ViewerArtistStats | null;
-  discography: ArtistDiscographyAlbum[];
+  viewerStats: ViewerArtistHeaderStats | null;
+  starter: ArtistStarterSuggestion | null;
+  friendAlbums: ArtistFriendAlbumSummary[];
+  discography: ArtistDiscographyItem[];
+  hasCatalogTypes: boolean;
+  isCatalogPending: boolean;
   deezerAlbumsFailed: boolean;
+  catalogFetchInput: ArtistCatalogFetchInput | null;
+}
+
+function normalizeOriginalYear(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    return null;
+  }
+  if (value < MIN_ALBUM_YEAR || value > MAX_ALBUM_YEAR) {
+    return null;
+  }
+  return value;
 }
 
 const getCachedDeezerArtist = cache((artistId: number) => fetchDeezerArtist(artistId));
@@ -44,7 +73,7 @@ const getLocalAlbumsByArtistId = cache(
   async (supabase: SupabaseClient<Database>, artistId: number) => {
     const { data, error } = await supabase
       .from('albums')
-      .select('id, deezer_id, title, artist, year, original_year, cover_url')
+      .select('id, deezer_id, deezer_artist_id, title, artist, year, original_year, cover_url')
       .eq('deezer_artist_id', artistId);
 
     if (error || !data) {
@@ -82,132 +111,217 @@ export async function getArtistMetadataInfo(
 }
 
 /**
- * Loads the complete artist page dataset:
- * - Artist profile from Deezer (with fallback to local album artist name if Deezer is unavailable)
- * - Albums on Lado B with >= 1 visible review (respecting RLS via `album_review_stats`) + viewer scores
- * - Viewer's personal stats for this artist
- * - Remaining Deezer discography (albums only, deduplicated, linked to local UUIDs when imported)
+ * Loads the complete artist page dataset, memoized per request with `React.cache` so the main
+ * page and `@rail/artista/[id]` share the exact same queries and computation.
  *
- * Returns `null` when Deezer says the artist does not exist AND we have no albums for it.
+ * - All reviews and queue items are read strictly through the viewer's RLS-scoped client.
+ * - Deezer release years are never surfaced as displayed years; only MusicBrainz artist
+ *   catalog years or `albums.original_year` are shown.
  */
-export async function getArtistPageData(
-  supabase: SupabaseClient<Database>,
-  artistId: number,
-  viewerId: string,
-): Promise<ArtistPageData | null> {
-  // Wave 1: fetch Deezer artist profile, Deezer artist albums, and local DB albums in parallel.
-  const [artistRes, albumsRes, localAlbums] = await Promise.all([
-    getCachedDeezerArtist(artistId),
-    fetchDeezerArtistAlbums(artistId, DEEZER_ARTIST_ALBUMS_LIMIT),
-    getLocalAlbumsByArtistId(supabase, artistId),
-  ]);
+export const getArtistPageData = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    artistId: number,
+    viewerId: string,
+  ): Promise<ArtistPageData | null> => {
+    const [artistRes, albumsRes, localAlbumsByArtist, catalogRead] = await Promise.all([
+      getCachedDeezerArtist(artistId),
+      fetchDeezerArtistAlbums(artistId, DEEZER_ARTIST_ALBUMS_LIMIT),
+      getLocalAlbumsByArtistId(supabase, artistId),
+      readArtistCatalog(supabase, artistId),
+    ]);
 
-  if (!artistRes.ok && artistRes.reason === 'not_found' && localAlbums.length === 0) {
-    return null;
-  }
-
-  const artistName = artistRes.ok
-    ? artistRes.data.name
-    : localAlbums.length > 0
-      ? localAlbums[0]!.artist
-      : null;
-  const pictureUrl = artistRes.ok ? artistRes.data.pictureUrl : null;
-
-  const localAlbumIds = localAlbums.map((album) => album.id);
-  const candidateDeezerAlbums = albumsRes.ok ? dedupeArtistDeezerAlbums(albumsRes.data) : [];
-  const candidateDeezerIds = candidateDeezerAlbums.map((album) => album.id);
-
-  // Wave 2: RLS-aware review stats & viewer scores for local albums + local UUID lookup for Deezer discography.
-  const [statsRes, viewerReviewsRes, deezerMatches] = await Promise.all([
-    localAlbumIds.length > 0
-      ? supabase
-          .from('album_review_stats')
-          .select('album_id, review_count, average_score')
-          .in('album_id', localAlbumIds)
-      : Promise.resolve({ data: [], error: null }),
-    localAlbumIds.length > 0
-      ? supabase
-          .from('reviews')
-          .select('album_id, score')
-          .eq('user_id', viewerId)
-          .in('album_id', localAlbumIds)
-      : Promise.resolve({ data: [], error: null }),
-    candidateDeezerIds.length > 0
-      ? getViewerMatchesByDeezerIds(supabase, viewerId, candidateDeezerIds)
-      : Promise.resolve(new Map()),
-  ]);
-
-  const statsByAlbumId = new Map<string, { reviewCount: number; averageScore: number | null }>();
-  for (const row of statsRes.data ?? []) {
-    if (!row.album_id) {
-      continue;
-    }
-    statsByAlbumId.set(row.album_id, {
-      reviewCount: row.review_count ?? 0,
-      averageScore:
-        row.average_score !== null && row.average_score !== undefined
-          ? Number(row.average_score)
-          : null,
-    });
-  }
-
-  const viewerScoreByAlbumId = new Map<string, number>();
-  for (const row of viewerReviewsRes.data ?? []) {
-    viewerScoreByAlbumId.set(row.album_id, Number(row.score));
-  }
-
-  const ladoBAlbumsRaw: ArtistLadoBAlbum[] = [];
-  for (const album of localAlbums) {
-    const stats = statsByAlbumId.get(album.id);
-    const reviewCount = stats?.reviewCount ?? 0;
-    if (reviewCount < 1) {
-      continue;
+    if (!artistRes.ok && artistRes.reason === 'not_found' && localAlbumsByArtist.length === 0) {
+      return null;
     }
 
-    ladoBAlbumsRaw.push({
-      id: album.id,
-      deezerId: album.deezer_id,
-      title: album.title,
-      coverUrl: album.cover_url,
-      year: resolveAlbumYear(album),
-      reviewCount,
-      averageScore: stats?.averageScore ?? null,
-      viewerScore: viewerScoreByAlbumId.get(album.id) ?? null,
-    });
-  }
+    const deezerAlbums = albumsRes.ok ? albumsRes.data : [];
+    const artistName = artistRes.ok
+      ? artistRes.data.name
+      : localAlbumsByArtist.length > 0
+        ? localAlbumsByArtist[0]!.artist
+        : null;
+    const pictureUrl = artistRes.ok ? artistRes.data.pictureUrl : null;
 
-  const ladoBAlbums = sortArtistLadoBAlbums(ladoBAlbumsRaw);
-  const viewerStats = computeViewerArtistStats(ladoBAlbums);
+    // Also include legacy local rows matched by Deezer album ID when `deezer_artist_id` is null.
+    const localById = new Map(localAlbumsByArtist.map((row) => [row.id, row]));
+    const knownDeezerIds = new Set(localAlbumsByArtist.map((row) => row.deezer_id));
+    const missingDeezerIds = Array.from(
+      new Set(
+        deezerAlbums
+          .filter(
+            (album) =>
+              album.recordType.trim().toLowerCase() === 'album' && !knownDeezerIds.has(album.id),
+          )
+          .map((album) => album.id),
+      ),
+    );
 
-  const localMatchesByDeezerId = new Map<number, ArtistLocalAlbumMatch>();
-  for (const [deezerId, match] of deezerMatches.entries()) {
-    localMatchesByDeezerId.set(deezerId, {
-      albumId: match.albumId,
-      originalYear: match.originalYear,
+    if (missingDeezerIds.length > 0) {
+      const { data: extraLocalRows } = await supabase
+        .from('albums')
+        .select('id, deezer_id, deezer_artist_id, title, artist, year, original_year, cover_url')
+        .in('deezer_id', missingDeezerIds);
+
+      for (const row of extraLocalRows ?? []) {
+        if (
+          (row.deezer_artist_id === null || row.deezer_artist_id === artistId) &&
+          !localById.has(row.id)
+        ) {
+          localById.set(row.id, row);
+        }
+      }
+    }
+
+    const localAlbums = Array.from(localById.values());
+    const localAlbumIds = localAlbums.map((album) => album.id);
+
+    // Wave 2: RLS-scoped reviews (with author profile) and viewer's listen queue.
+    const [reviewsRes, queueRes] = await Promise.all([
+      localAlbumIds.length > 0
+        ? supabase
+            .from('reviews')
+            .select(
+              'id, user_id, album_id, score, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+            )
+            .in('album_id', localAlbumIds)
+        : Promise.resolve({ data: [], error: null }),
+      localAlbumIds.length > 0
+        ? supabase
+            .from('listen_queue')
+            .select('album_id, added_at')
+            .eq('user_id', viewerId)
+            .in('album_id', localAlbumIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    const viewerReviewByAlbumId = new Map<string, { score: number; createdAt: string }>();
+    const friendReviewsByAlbumId = new Map<string, ArtistFriendReviewEntry[]>();
+
+    for (const row of reviewsRes.data ?? []) {
+      const numericScore = Number(row.score);
+      if (!Number.isFinite(numericScore)) {
+        continue;
+      }
+
+      if (row.user_id === viewerId) {
+        viewerReviewByAlbumId.set(row.album_id, {
+          score: numericScore,
+          createdAt: row.created_at,
+        });
+        continue;
+      }
+
+      if (!row.author || !row.author.username) {
+        continue;
+      }
+
+      const list = friendReviewsByAlbumId.get(row.album_id) ?? [];
+      list.push({
+        id: row.author.id,
+        username: row.author.username,
+        displayName: row.author.display_name || row.author.username,
+        avatarUrl: row.author.avatar_url,
+        avatarColor: row.author.avatar_color,
+        score: numericScore,
+        createdAt: row.created_at,
+      });
+      friendReviewsByAlbumId.set(row.album_id, list);
+    }
+
+    const visibleQueueAlbumIds = new Set<string>();
+    for (const row of queueRes.data ?? []) {
+      const viewerReview = viewerReviewByAlbumId.get(row.album_id);
+      if (isQueueItemVisible(row.added_at, viewerReview?.createdAt ?? null)) {
+        visibleQueueAlbumIds.add(row.album_id);
+      }
+    }
+
+    const localRecords: LocalArtistAlbumRecord[] = localAlbums.map((album) => {
+      const viewerReview = viewerReviewByAlbumId.get(album.id);
+      const friendList = friendReviewsByAlbumId.get(album.id) ?? [];
+      return {
+        id: album.id,
+        deezerId: album.deezer_id,
+        title: album.title,
+        coverUrl: album.cover_url,
+        originalYear: normalizeOriginalYear(album.original_year),
+        deezerYear: album.year,
+        hasVisibleReviews: friendList.length > 0 || viewerReview !== undefined,
+        viewerScore: viewerReview?.score ?? null,
+        inQueue: visibleQueueAlbumIds.has(album.id),
+      };
     });
-  }
-  for (const album of localAlbums) {
-    if (!localMatchesByDeezerId.has(album.deezer_id)) {
-      localMatchesByDeezerId.set(album.deezer_id, {
-        albumId: album.id,
-        originalYear: resolveAlbumYear(album),
+
+    const catalog = catalogRead.catalog;
+    const hasCatalogTypes = Boolean(
+      catalog && catalog.status === 'ready' && catalog.releases.length > 0,
+    );
+    const catalogReleases = hasCatalogTypes ? catalog!.releases : null;
+    const isCatalogPending =
+      catalogRead.ok && albumsRes.ok && (!catalog || catalog.status === 'pending');
+
+    const discography = buildArtistCatalogDiscography(deezerAlbums, localRecords, catalogReleases);
+
+    const discoByLocalId = new Map<string, ArtistDiscographyItem>();
+    for (const item of discography) {
+      if (item.localAlbumId) {
+        discoByLocalId.set(item.localAlbumId, item);
+      }
+    }
+
+    const friendAlbumInputs: ArtistFriendAlbumInput[] = [];
+    for (const local of localRecords) {
+      const reviews = friendReviewsByAlbumId.get(local.id) ?? [];
+      if (reviews.length === 0) {
+        continue;
+      }
+      const discoMatch = discoByLocalId.get(local.id);
+      friendAlbumInputs.push({
+        albumId: local.id,
+        deezerId: local.deezerId,
+        title: discoMatch?.title ?? local.title,
+        coverUrl: discoMatch?.coverUrl ?? local.coverUrl,
+        year: discoMatch?.year ?? local.originalYear,
+        fans: discoMatch?.fans ?? 0,
+        inQueue: local.inQueue,
+        viewerScore: local.viewerScore,
+        reviews,
       });
     }
-  }
 
-  const discography = albumsRes.ok
-    ? buildArtistDiscography(albumsRes.data, ladoBAlbums, localMatchesByDeezerId)
-    : [];
+    const friendAlbums = summarizeArtistFriendAlbums(friendAlbumInputs, viewerId);
+    const viewerStats = computeViewerArtistHeaderStats(
+      localRecords.map((record) => record.viewerScore),
+    );
+    const starter = pickArtistStarterAlbum({
+      discography,
+      friendAlbums,
+      hasCatalogTypes,
+    });
 
-  return {
-    artist: {
-      id: artistId,
-      name: artistName,
-      pictureUrl,
-    },
-    ladoBAlbums,
-    viewerStats,
-    discography,
-    deezerAlbumsFailed: !albumsRes.ok,
-  };
-}
+    const shouldScheduleFetch = catalogRead.ok && albumsRes.ok && shouldFetchArtistCatalog(catalog);
+
+    return {
+      artist: {
+        id: artistId,
+        name: artistName,
+        pictureUrl,
+      },
+      viewerStats,
+      starter,
+      friendAlbums,
+      discography,
+      hasCatalogTypes,
+      isCatalogPending,
+      deezerAlbumsFailed: !albumsRes.ok,
+      catalogFetchInput: shouldScheduleFetch
+        ? {
+            deezerArtistId: artistId,
+            artistName,
+            deezerAlbums,
+          }
+        : null,
+    };
+  },
+);
