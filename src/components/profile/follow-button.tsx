@@ -13,6 +13,10 @@ interface FollowButtonProps {
   initialFollowing: boolean;
   /** Appends the person’s name to the accessible name (“Seguir Rafa”) when several buttons share a page. */
   labelWithName?: boolean;
+  /** Visual tone when not following: `primary` (Agulha) by default, or `paper` for dense lists. */
+  followTone?: 'primary' | 'paper';
+  /** Custom label when not following (e.g. "Seguir de volta"). */
+  followLabel?: string;
 }
 
 export function FollowButton({
@@ -21,6 +25,8 @@ export function FollowButton({
   targetDisplayName,
   initialFollowing,
   labelWithName = false,
+  followTone = 'primary',
+  followLabel,
 }: FollowButtonProps) {
   const t = useTranslations('profile');
   const tCommon = useTranslations('common');
@@ -28,6 +34,7 @@ export function FollowButton({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const resolvedFollowLabel = followLabel ?? t('followButton');
 
   function handleFollow() {
     setError(null);
@@ -66,12 +73,12 @@ export function FollowButton({
         </Button>
       ) : (
         <Button
-          variant="primary"
+          variant={followTone === 'paper' ? 'paper' : 'primary'}
           onClick={handleFollow}
           loading={isPending}
-          aria-label={labelWithName ? `${t('followButton')} ${targetDisplayName}` : undefined}
+          aria-label={labelWithName ? `${resolvedFollowLabel} ${targetDisplayName}` : undefined}
         >
-          {t('followButton')}
+          {resolvedFollowLabel}
         </Button>
       )}
 
