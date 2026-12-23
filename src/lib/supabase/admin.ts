@@ -28,8 +28,9 @@ function createServiceRoleClient(): SupabaseClient<Database> | null {
  *
  * SECURITY BOUNDARY:
  * - Strictly server-only (`import 'server-only'`). Never import in client code.
- * - Used ONLY for catalog upserts (`albums`, `tracks`, `genres`, `album_genres`)
- *   where data comes directly from Deezer (and optionally Last.fm), never from user input.
+ * - Used ONLY for public catalog upserts (`albums`, `tracks`, `genres`, `album_genres`,
+ *   `artist_catalogs`, and `reserve_artist_catalog_fetch`) where data comes directly from
+ *   Deezer, MusicBrainz, or Last.fm, never from user input or user reviews.
  */
 export function createCatalogAdminClient(): SupabaseClient<Database> | null {
   return createServiceRoleClient();

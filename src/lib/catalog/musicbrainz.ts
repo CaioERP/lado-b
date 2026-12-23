@@ -2,15 +2,18 @@ import 'server-only';
 
 import {
   buildReleaseGroupQuery,
+  lookupMusicBrainzArtistCatalog as rawLookupMusicBrainzArtistCatalog,
   lookupMusicBrainzReleaseGroup,
   matchArtistCredit,
   matchReleaseGroupTitle,
   MUSICBRAINZ_USER_AGENT,
   normalizeCatalogText,
   parseMusicBrainzYear,
+  pickBestMusicBrainzArtistId,
   selectBestMusicBrainzReleaseGroup,
   stripEditionSuffixes,
 } from './musicbrainz-core.mjs';
+import type { ArtistCatalogRelease } from '@/lib/domain/artist';
 
 export interface MusicBrainzReleaseGroupCandidate {
   id?: unknown;
@@ -32,6 +35,15 @@ export type MusicBrainzLookupStatusResult =
   | { status: 'not_found' }
   | { status: 'error' };
 
+export type MusicBrainzArtistCatalogResult =
+  | {
+      status: 'ready';
+      musicbrainzArtistId: string;
+      releases: ArtistCatalogRelease[];
+    }
+  | { status: 'not_found' }
+  | { status: 'error' };
+
 export {
   buildReleaseGroupQuery,
   matchArtistCredit,
@@ -39,6 +51,7 @@ export {
   MUSICBRAINZ_USER_AGENT,
   normalizeCatalogText,
   parseMusicBrainzYear,
+  pickBestMusicBrainzArtistId,
   selectBestMusicBrainzReleaseGroup,
   stripEditionSuffixes,
 };
@@ -71,4 +84,16 @@ export async function lookupMusicBrainzOriginalYearWithStatus(
   title: string,
 ): Promise<MusicBrainzLookupStatusResult> {
   return lookupMusicBrainzReleaseGroup(artist, title);
+}
+
+/**
+ * Resolves a Deezer artist on MusicBrainz and fetches up to 500 Album/EP release-groups.
+ * Respects the 1.1s request serializer, retries 503s (3s/6s/9s) within 60s, and never returns partial pages.
+ */
+export async function lookupMusicBrainzArtistCatalog(input: {
+  deezerArtistId: number;
+  artistName: string | null;
+  deezerAlbumTitles: readonly string[];
+}): Promise<MusicBrainzArtistCatalogResult> {
+  return rawLookupMusicBrainzArtistCatalog(input);
 }
