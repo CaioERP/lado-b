@@ -55,6 +55,8 @@ const PROFILE_RAIL_PATH_RE = /^\/u\/[^/]+\/?$/;
 
 const ARTIST_RAIL_PATH_RE = /^\/artista\/\d+\/?$/;
 
+const MATCH_RAIL_PATH_RE = /^\/match\/[^/]+\/?$/;
+
 const TRENDING_RAIL_PATH_RE = /^\/em-alta\/?$/;
 
 export function isProfileRailPath(pathname: string | null | undefined): boolean {
@@ -65,15 +67,20 @@ export function isArtistRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && ARTIST_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
+export function isMatchRailPath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname) && MATCH_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
+}
+
 export function isTrendingRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && TRENDING_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
 /**
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
- * tracks, artist friends, group or round details) inside the same shell, so the shell gets a
- * generic label; `/notificacoes` renders its own rail (to-do tasks + phone alerts), `/u/<username>`
- * renders the profile rail, and `/em-alta` renders the active reviewers list ("Quem mais avaliou").
+ * tracks, artist friends, match suggestions/genres, group or round details) inside the same shell,
+ * so the shell gets a generic label; `/notificacoes` renders its own rail (to-do tasks + phone
+ * alerts), `/u/<username>` renders the profile rail, and `/em-alta` renders the active reviewers
+ * list ("Quem mais avaliou").
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
@@ -89,7 +96,11 @@ export function resolveRightRail(pathname: string): RightRailKind {
   if (PROFILE_RAIL_PATH_RE.test(path)) {
     return 'profile';
   }
-  if (CONTEXT_RAIL_PATH_RE.test(path) || ARTIST_RAIL_PATH_RE.test(path)) {
+  if (
+    CONTEXT_RAIL_PATH_RE.test(path) ||
+    ARTIST_RAIL_PATH_RE.test(path) ||
+    MATCH_RAIL_PATH_RE.test(path)
+  ) {
     return 'context';
   }
   return 'trending';

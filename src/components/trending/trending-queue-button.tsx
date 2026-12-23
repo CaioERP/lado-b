@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
 import { useTranslations } from '@/lib/i18n/client';
@@ -26,9 +26,19 @@ export function TrendingQueueButton({
   });
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const moveFocusToLinkRef = useRef(false);
 
   const savedLocally = localSave.source === initialInQueue && localSave.saved;
   const inQueue = initialInQueue || savedLocally;
+
+  useEffect(() => {
+    if (inQueue && moveFocusToLinkRef.current) {
+      moveFocusToLinkRef.current = false;
+      linkRef.current?.focus();
+    }
+  }, [inQueue]);
 
   function handleQueue() {
     if (isPending || inQueue) {
@@ -42,6 +52,7 @@ export function TrendingQueueButton({
         setError(result.error);
         return;
       }
+      moveFocusToLinkRef.current = document.activeElement === buttonRef.current;
       setLocalSave({ source: initialInQueue, saved: true });
     });
   }
@@ -49,6 +60,7 @@ export function TrendingQueueButton({
   if (inQueue) {
     return (
       <Link
+        ref={linkRef}
         href="/fila"
         className={
           variant === 'feature'
@@ -64,7 +76,13 @@ export function TrendingQueueButton({
   if (variant === 'feature') {
     return (
       <div className="space-y-2">
-        <Button type="button" variant="primary" loading={isPending} onClick={handleQueue}>
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="primary"
+          loading={isPending}
+          onClick={handleQueue}
+        >
           {t('featureQueueCta')}
         </Button>
         {error ? (
@@ -79,6 +97,7 @@ export function TrendingQueueButton({
   return (
     <div className="shrink-0 text-right">
       <button
+        ref={buttonRef}
         type="button"
         disabled={isPending}
         aria-busy={isPending || undefined}

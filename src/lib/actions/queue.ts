@@ -67,6 +67,7 @@ export async function toggleListenQueueAction(
   revalidatePath('/descobrir');
   revalidatePath('/em-alta');
   revalidatePath('/notificacoes');
+  revalidatePath('/match/[username]', 'page');
   revalidatePath(`/album/${albumId}`);
 
   return { ok: true, inQueue: nextInQueue };

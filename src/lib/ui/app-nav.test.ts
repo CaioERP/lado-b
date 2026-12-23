@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BOTTOM_NAV_KEYS, isNavItemActive, resolveRightRail, SIDEBAR_NAV_KEYS } from './app-nav';
+import {
+  BOTTOM_NAV_KEYS,
+  isMatchRailPath,
+  isNavItemActive,
+  resolveRightRail,
+  SIDEBAR_NAV_KEYS,
+} from './app-nav';
 
 describe('nav items', () => {
   it('lists 6 sidebar items: Início, Grupos, Buscar, Fila, Notificações, Perfil', () => {
@@ -60,10 +66,15 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/em-alta/')).toBe('trending-people');
   });
 
-  it('marks album, artist, group and round pages as a contextual rail (their own content, generic label)', () => {
+  it('marks album, artist, match, group and round pages as a contextual rail (their own content, generic label)', () => {
     expect(resolveRightRail('/album/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
     expect(resolveRightRail('/artista/232')).toBe('context');
     expect(resolveRightRail('/artista/232/')).toBe('context');
+    expect(resolveRightRail('/match/rafa')).toBe('context');
+    expect(resolveRightRail('/match/Rafa/')).toBe('context');
+    expect(isMatchRailPath('/match/rafa')).toBe(true);
+    expect(isMatchRailPath('/match')).toBe(false);
+    expect(isMatchRailPath('/match/rafa/extra')).toBe(false);
     expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
     expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/rodadas/3')).toBe(
       'context',
