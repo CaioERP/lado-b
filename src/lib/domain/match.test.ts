@@ -355,6 +355,10 @@ describe('match domain helpers', () => {
     expect(withClash.clashes.map((c) => c.albumId)).toEqual(['c2']);
     expect(withClash.agreements.map((a) => a.albumId)).toEqual(['a1', 'a2', 'a3']);
 
+    // The same album can come back as a clash and as an agreement: it only shows as a clash
+    const overlapping = pickMatchHighlight([...agreements, clashes[0]!, clashes[1]!], clashes);
+    expect(overlapping.agreements.map((a) => a.albumId)).toEqual(['a1', 'a2', 'a3']);
+
     // No clashes: picks largest sum (19.5), tie-broken alphabetically ('Blonde' before 'Clube Da Esquina')
     const shared = pickMatchHighlight(agreements, []);
     expect(shared.kind).toBe('shared');

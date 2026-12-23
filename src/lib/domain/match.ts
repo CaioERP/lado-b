@@ -86,11 +86,20 @@ export type MatchHighlightResult<T extends MatchHighlightCandidate> =
       clashes: T[];
     };
 
+export function excludeClashes<T extends { albumId: string }>(
+  agreements: readonly T[],
+  clashes: readonly T[],
+): T[] {
+  const clashIds = new Set(clashes.map((item) => item.albumId));
+  return agreements.filter((item) => !clashIds.has(item.albumId));
+}
+
 /**
  * Chooses the hero album for an unlocked match: the first clash if any exist, otherwise the
  * mutually loved agreement (both >= 8) with highest combined score (tie-breakers: smallest
  * difference, then title). Removes the highlighted album from the returned list so it never
- * renders twice.
+ * renders twice. The database may list one album as both (agreement discounts each person's average),
+ * so albums already shown as clashes are dropped from the agreements.
  */
 export function pickMatchHighlight<T extends MatchHighlightCandidate>(
   agreements: readonly T[],
@@ -102,7 +111,7 @@ export function pickMatchHighlight<T extends MatchHighlightCandidate>(
     return {
       kind: 'clash',
       item: first!,
-      agreements: [...agreements],
+      agreements: excludeClashes(agreements, clashes),
       clashes: rest,
     };
   }

@@ -8,7 +8,7 @@ import { MatchLowOverlapNudge } from '@/components/match/match-low-overlap-nudge
 import { MatchSuggestions } from '@/components/match/match-suggestions';
 import { getCachedMatchProfile, getMatchPageData } from '@/lib/data/match';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
-import { MATCH_MIN_COMMON_ALBUMS, pickMatchHighlight } from '@/lib/domain/match';
+import { excludeClashes, MATCH_MIN_COMMON_ALBUMS, pickMatchHighlight } from '@/lib/domain/match';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
@@ -161,7 +161,7 @@ export default async function MatchPage({ params }: MatchPageProps) {
             ) : null}
 
             <MatchAgreements
-              agreements={details.agreements}
+              agreements={excludeClashes(details.agreements, details.clashes)}
               targetName={targetInfo.displayName}
               locale={locale}
             />

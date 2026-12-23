@@ -100,6 +100,7 @@ test.describe.serial('Match & Seguidores rework', () => {
       const inQueueLink = rail.getByRole('link', { name: 'Na fila', exact: true });
       await expect(inQueueLink).toBeVisible();
       await expect(inQueueLink).toHaveAttribute('href', '/fila');
+      await expect(inQueueLink).toBeFocused();
 
       // Persists across reload
       await page.reload();

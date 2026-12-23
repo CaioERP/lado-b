@@ -36,7 +36,10 @@ export function TrendingQueueButton({
   useEffect(() => {
     if (inQueue && moveFocusToLinkRef.current) {
       moveFocusToLinkRef.current = false;
-      linkRef.current?.focus();
+      // The button may already be disabled or gone, which drops focus to <body>. Only then recover it.
+      if (!document.activeElement || document.activeElement === document.body) {
+        linkRef.current?.focus();
+      }
     }
   }, [inQueue]);
 
@@ -46,13 +49,14 @@ export function TrendingQueueButton({
     }
 
     setError(null);
+    moveFocusToLinkRef.current = document.activeElement === buttonRef.current;
     startTransition(async () => {
       const result = await toggleListenQueueAction(albumId, true);
       if (!result.ok) {
+        moveFocusToLinkRef.current = false;
         setError(result.error);
         return;
       }
-      moveFocusToLinkRef.current = document.activeElement === buttonRef.current;
       setLocalSave({ source: initialInQueue, saved: true });
     });
   }
@@ -99,11 +103,11 @@ export function TrendingQueueButton({
       <button
         ref={buttonRef}
         type="button"
-        disabled={isPending}
+        aria-disabled={isPending || undefined}
         aria-busy={isPending || undefined}
         aria-label={t('addToQueueRowAria', { title: albumTitle })}
         onClick={handleQueue}
-        className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-pill border border-borda-controle bg-vinil px-3 text-caption font-semibold whitespace-nowrap text-papel transition-colors hover:border-papel hover:bg-capa disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-pill border border-borda-controle bg-vinil px-3 text-caption font-semibold whitespace-nowrap text-papel transition-colors hover:border-papel hover:bg-capa aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       >
         {t('addToQueueRowCta')}
       </button>

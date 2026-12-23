@@ -21,42 +21,69 @@ interface FollowPeopleListProps {
   matchesPromise: Promise<Record<string, MatchSummary | null>> | null;
 }
 
-interface FollowPeopleRowsProps {
-  people: readonly ProfileSummary[];
-  matches: Record<string, MatchSummary | null> | null;
-  viewerId: string | null;
-  viewerFollowingSet: ReadonlySet<string>;
-  isOwnProfile: boolean;
-  tab: 'followers' | 'following';
-  listAriaLabel: string;
+interface PersonMatchLineProps {
+  person: ProfileSummary;
+  matchesPromise: Promise<Record<string, MatchSummary | null>>;
 }
 
-function FollowPeopleRows({
+function UsernameLine({ username }: { username: string }) {
+  return <p className="truncate text-caption leading-6 text-encarte">@{username}</p>;
+}
+
+/** Second line of a row. Every state keeps 24px (leading-6) height so streaming never jumps layout. */
+function PersonMatchLine({ person, matchesPromise }: PersonMatchLineProps) {
+  const t = useTranslations('profile');
+  const locale = useLocale();
+  const match = use(matchesPromise)[person.id] ?? null;
+
+  if (match && match.finalMatch !== null && Number.isFinite(match.finalMatch)) {
+    const matchPct = Math.round(Math.min(100, Math.max(0, match.finalMatch)));
+    return (
+      <p className="truncate text-caption leading-6 text-encarte">
+        <Link
+          href={`/match/${person.username}`}
+          aria-label={t('followMatchAria', { pct: matchPct, name: person.display_name })}
+          className="inline-block max-w-full truncate align-bottom leading-6 transition-colors hover:text-papel"
+        >
+          <span className="font-semibold tabular-nums text-contraponto">{matchPct}%</span>{' '}
+          <span>{t('followMatchSuffix')}</span>
+        </Link>
+      </p>
+    );
+  }
+
+  if (match && match.commonCount > 0) {
+    return (
+      <p className="truncate text-caption leading-6 tabular-nums text-encarte">
+        {formatCommonAlbumsCount(match.commonCount, locale)}
+      </p>
+    );
+  }
+
+  return <UsernameLine username={person.username} />;
+}
+
+export function FollowPeopleList({
   people,
-  matches,
   viewerId,
-  viewerFollowingSet,
+  viewerFollowingIds,
   isOwnProfile,
   tab,
   listAriaLabel,
-}: FollowPeopleRowsProps) {
+  matchesPromise,
+}: FollowPeopleListProps) {
   const t = useTranslations('profile');
-  const locale = useLocale();
+  // Pin arrival people for this visit so unfollowing in "Seguindo" keeps the row in place to undo.
+  const [pinned] = useState(people);
+  const viewerFollowingSet = new Set(viewerFollowingIds);
   const isOwnFollowersTab = isOwnProfile && tab === 'followers';
 
   return (
     <ul aria-label={listAriaLabel} className="divide-y divide-linha">
-      {people.map((person, index) => {
+      {pinned.map((person, index) => {
         const isSelf = Boolean(viewerId && person.id === viewerId);
         const isFollowed = viewerFollowingSet.has(person.id);
-        const match =
-          !isSelf && viewerId && index < MATCH_LIST_LIMIT && matches
-            ? (matches[person.id] ?? null)
-            : null;
-        const matchPct =
-          match && match.finalMatch !== null && Number.isFinite(match.finalMatch)
-            ? Math.round(Math.min(100, Math.max(0, match.finalMatch)))
-            : null;
+        const usernameLine = <UsernameLine username={person.username} />;
 
         return (
           <li key={person.id} className="flex items-center justify-between gap-3 py-3">
@@ -84,29 +111,13 @@ function FollowPeopleRows({
                   {person.display_name}
                 </Link>
 
-                {/* Every state keeps 24px (leading-6) height so streaming match never jumps layout. */}
-                {matchPct !== null ? (
-                  <p className="truncate text-caption leading-6 text-encarte">
-                    <Link
-                      href={`/match/${person.username}`}
-                      aria-label={t('followMatchAria', {
-                        pct: matchPct,
-                        name: person.display_name,
-                      })}
-                      className="inline-block max-w-full truncate align-bottom leading-6 transition-colors hover:text-papel"
-                    >
-                      <span className="font-semibold tabular-nums text-contraponto">
-                        {matchPct}%
-                      </span>{' '}
-                      <span>{t('followMatchSuffix')}</span>
-                    </Link>
-                  </p>
-                ) : match && match.commonCount > 0 ? (
-                  <p className="truncate text-caption leading-6 tabular-nums text-encarte">
-                    {formatCommonAlbumsCount(match.commonCount, locale)}
-                  </p>
+                {/* Only this line waits for the matches, so buttons and focus survive the stream. */}
+                {matchesPromise && viewerId && !isSelf && index < MATCH_LIST_LIMIT ? (
+                  <Suspense fallback={usernameLine}>
+                    <PersonMatchLine person={person} matchesPromise={matchesPromise} />
+                  </Suspense>
                 ) : (
-                  <p className="truncate text-caption leading-6 text-encarte">@{person.username}</p>
+                  usernameLine
                 )}
               </div>
             </div>
@@ -132,69 +143,5 @@ function FollowPeopleRows({
         );
       })}
     </ul>
-  );
-}
-
-function FollowPeopleRowsWithMatches({
-  matchesPromise,
-  ...props
-}: Omit<FollowPeopleRowsProps, 'matches'> & {
-  matchesPromise: Promise<Record<string, MatchSummary | null>>;
-}) {
-  const matches = use(matchesPromise);
-  return <FollowPeopleRows {...props} matches={matches} />;
-}
-
-export function FollowPeopleList({
-  people,
-  viewerId,
-  viewerFollowingIds,
-  isOwnProfile,
-  tab,
-  listAriaLabel,
-  matchesPromise,
-}: FollowPeopleListProps) {
-  // Pin arrival people for this visit so unfollowing in "Seguindo" keeps the row in place to undo.
-  const [pinned] = useState(people);
-  const viewerFollowingSet = new Set(viewerFollowingIds);
-
-  if (!matchesPromise) {
-    return (
-      <FollowPeopleRows
-        people={pinned}
-        matches={null}
-        viewerId={viewerId}
-        viewerFollowingSet={viewerFollowingSet}
-        isOwnProfile={isOwnProfile}
-        tab={tab}
-        listAriaLabel={listAriaLabel}
-      />
-    );
-  }
-
-  return (
-    <Suspense
-      fallback={
-        <FollowPeopleRows
-          people={pinned}
-          matches={null}
-          viewerId={viewerId}
-          viewerFollowingSet={viewerFollowingSet}
-          isOwnProfile={isOwnProfile}
-          tab={tab}
-          listAriaLabel={listAriaLabel}
-        />
-      }
-    >
-      <FollowPeopleRowsWithMatches
-        people={pinned}
-        matchesPromise={matchesPromise}
-        viewerId={viewerId}
-        viewerFollowingSet={viewerFollowingSet}
-        isOwnProfile={isOwnProfile}
-        tab={tab}
-        listAriaLabel={listAriaLabel}
-      />
-    </Suspense>
   );
 }
