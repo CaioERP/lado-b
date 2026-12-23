@@ -56,7 +56,11 @@ export function RecentSearches({ userId, variant }: RecentSearchesProps) {
 
   if (variant === 'rail') {
     return (
-      <section aria-labelledby={headingId} data-testid="recent-searches-rail" className="space-y-2">
+      <section
+        aria-labelledby={headingId}
+        data-testid="recent-searches-rail"
+        className="mb-4 space-y-2"
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 id={headingId} className="text-sub font-semibold text-papel">
             {t('recentHeading')}
