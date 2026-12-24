@@ -7,7 +7,9 @@ import {
   CARD_HEIGHT,
   CARD_WIDTH,
   formatRetroPeriodLabel,
+  getRetroRpcRefTime,
   parseRetroPeriod,
+  parseRetroRef,
   truncateCardText,
 } from '@/lib/domain/retention';
 import { formatAverageScore, formatScore } from '@/lib/domain/score';
@@ -36,9 +38,16 @@ export async function GET(request: NextRequest) {
     return new Response(t('errUnauthenticated'), { status: 401 });
   }
 
+  const now = new Date();
   const period = parseRetroPeriod(request.nextUrl.searchParams.get('periodo') ?? undefined);
+  const { refDate, isCurrent } = parseRetroRef(
+    period,
+    request.nextUrl.searchParams.get('em') ?? undefined,
+    now,
+  );
+  const refTime = getRetroRpcRefTime(period, refDate, isCurrent);
   const groupId = request.nextUrl.searchParams.get('grupo')?.trim() || null;
-  const periodLabel = formatRetroPeriodLabel(period, undefined, locale);
+  const periodLabel = formatRetroPeriodLabel(period, refDate, locale, { isCurrent, now });
 
   if (groupId) {
     if (!isUuid(groupId)) {
@@ -48,7 +57,7 @@ export async function GET(request: NextRequest) {
     // Strictly uses the caller's session client: non-members get null -> 404.
     const [groupRes, retro, fonts] = await Promise.all([
       supabase.from('groups').select('id, name').eq('id', groupId).maybeSingle(),
-      getGroupRetrospective(supabase, groupId, period),
+      getGroupRetrospective(supabase, groupId, period, refTime),
       getCardFonts(),
     ]);
 
@@ -304,7 +313,7 @@ export async function GET(request: NextRequest) {
   // Personal retrospective card
   const [profileRes, retro, fonts] = await Promise.all([
     supabase.from('profiles').select('username, display_name').eq('id', user.id).maybeSingle(),
-    getPersonalRetrospective(supabase, period),
+    getPersonalRetrospective(supabase, period, refTime),
     getCardFonts(),
   ]);
 
