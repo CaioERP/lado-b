@@ -295,6 +295,10 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 ## 10. Melhorias futuras (fora do lançamento)
 
 - Conectar **Spotify / YouTube Music**: "ouvindo agora" e **scrobble** estilo Last.fm
+- **Discos mais ouvidos via ListenBrainz** (adiado em 23/12/2026: pouca gente do grupo usa). Colagem de capas pelos discos mais ouvidos, com período e tamanho à escolha.
+  - Desenho: https://claude.ai/artifact/7dBNq4qa4pSs4eyWLaNeY1 (opção "Mais ouvidos")
+  - Por que ListenBrainz: a leitura é pública e não pede chave (testado em 23/12). O Spotify limita apps em modo de desenvolvimento a 5 pessoas e o Last.fm passou a exigir conta Pro para criar chave.
+  - Antes de fazer: ler os termos de uso, respeitar o limite de 1 chamada por segundo e guardar o resultado. A pessoa conecta o Spotify lá, reconecta a cada 6 meses e só conta o que ouvir depois disso.
 - Magic link por e-mail (com domínio próprio)
 - ~~Perfis públicos~~, ~~inglês~~ e ~~MusicBrainz~~ foram antecipados para o M8a
 - App nativo: descartado (o PWA basta)
