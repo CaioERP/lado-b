@@ -1,13 +1,16 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { isUuid } from '@/lib/data/albums';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import {
+  compareRetroWallItems,
   isValidAwardKey,
   parseRetroPeriod,
   type AwardKey,
   type RetroPeriod,
+  type RetroPeriodBounds,
   type SeasonSpec,
 } from '@/lib/domain/retention';
 import {
@@ -477,15 +480,29 @@ export async function getGroupSeasonAwards(
   return awards;
 }
 
+function normalizeRefTimeIso(refTime?: Date | string | null): string | undefined {
+  if (!refTime) {
+    return undefined;
+  }
+  if (refTime instanceof Date) {
+    return Number.isNaN(refTime.getTime()) ? undefined : refTime.toISOString();
+  }
+  const trimmed = refTime.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 /**
  * Loads the signed-in user's personal retrospective for the requested period (America/Sao_Paulo bounds).
  */
 export async function getPersonalRetrospective(
   supabase: SupabaseClient<Database>,
   period: RetroPeriod,
+  refTime?: Date | string | null,
 ): Promise<PersonalRetrospectiveData | null> {
+  const refIso = normalizeRefTimeIso(refTime);
   const { data, error } = await supabase.rpc('personal_retrospective', {
     period_key: period,
+    ...(refIso ? { ref_time: refIso } : {}),
   });
 
   const row = Array.isArray(data) ? data[0] : null;
@@ -515,14 +532,17 @@ export async function getGroupRetrospective(
   supabase: SupabaseClient<Database>,
   groupId: string,
   period: RetroPeriod,
+  refTime?: Date | string | null,
 ): Promise<GroupRetrospectiveData | null> {
   if (!isUuid(groupId)) {
     return null;
   }
 
+  const refIso = normalizeRefTimeIso(refTime);
   const { data, error } = await supabase.rpc('group_retrospective', {
     target_group_id: groupId,
     period_key: period,
+    ...(refIso ? { ref_time: refIso } : {}),
   });
 
   const row = Array.isArray(data) ? data[0] : null;
@@ -545,6 +565,151 @@ export async function getGroupRetrospective(
     polemica: parsePolemicaJson(row.polemica),
   };
 }
+
+export interface RetroWallItem {
+  albumId: string;
+  title: string;
+  artist: string;
+  coverUrl: string | null;
+  score: number;
+  createdAt: string;
+}
+
+const RETRO_WALL_PAGE_SIZE = 1000;
+
+/**
+ * Loads the viewer's own rated albums for the period ([bounds.start, bounds.end)), ordered from
+ * highest score to lowest with the same tie-breakers as `personal_retrospective.best_album`
+ * (most recent `created_at` desc, album `title` asc, `album_id` asc).
+ */
+export async function getRetrospectiveWall(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+  bounds: Pick<RetroPeriodBounds, 'start' | 'end'>,
+  limit?: number | null,
+): Promise<RetroWallItem[]> {
+  if (!isUuid(viewerId)) {
+    return [];
+  }
+
+  const normalizedLimit =
+    typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? Math.trunc(limit) : null;
+
+  const startIso = bounds.start ? bounds.start.toISOString() : null;
+  const endIso = bounds.end ? bounds.end.toISOString() : null;
+
+  const items: RetroWallItem[] = [];
+  for (let offset = 0; ; offset += RETRO_WALL_PAGE_SIZE) {
+    let query = supabase
+      .from('reviews')
+      .select(
+        'album_id, score, created_at, album:albums!reviews_album_id_fkey(id, title, artist, cover_url)',
+      )
+      .eq('user_id', viewerId);
+
+    if (startIso) {
+      query = query.gte('created_at', startIso);
+    }
+    if (endIso) {
+      query = query.lt('created_at', endIso);
+    }
+
+    const { data, error } = await query
+      .order('score', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('album_id', { ascending: true })
+      .range(offset, offset + RETRO_WALL_PAGE_SIZE - 1);
+
+    if (error || !data || data.length === 0) {
+      break;
+    }
+
+    for (const row of data) {
+      if (!row.album) {
+        continue;
+      }
+      items.push({
+        albumId: row.album.id,
+        title: row.album.title,
+        artist: row.album.artist,
+        coverUrl: row.album.cover_url,
+        score: Number(row.score),
+        createdAt: row.created_at,
+      });
+    }
+
+    if (data.length < RETRO_WALL_PAGE_SIZE) {
+      break;
+    }
+
+    // If a finite limit was requested and the last row of this page already has a strictly lower
+    // (score, created_at) pair than the row at `normalizedLimit - 1`, later pages cannot alter
+    // the top `normalizedLimit` items even after title tie-breaking.
+    if (normalizedLimit !== null && items.length >= normalizedLimit) {
+      const boundaryRow = data[normalizedLimit - 1];
+      const lastRow = data[data.length - 1];
+      if (
+        offset === 0 &&
+        boundaryRow &&
+        lastRow &&
+        (Number(lastRow.score) < Number(boundaryRow.score) ||
+          lastRow.created_at < boundaryRow.created_at)
+      ) {
+        break;
+      }
+    }
+  }
+
+  items.sort(compareRetroWallItems);
+  return normalizedLimit !== null ? items.slice(0, normalizedLimit) : items;
+}
+
+/**
+ * Request-memoized personal retrospective loader shared between `page.tsx` and `@rail/retrospectiva`.
+ */
+export const getCachedPersonalRetrospective = cache(
+  (
+    supabase: SupabaseClient<Database>,
+    period: RetroPeriod,
+    refTimeIso: string | null,
+  ): Promise<PersonalRetrospectiveData | null> =>
+    getPersonalRetrospective(supabase, period, refTimeIso),
+);
+
+/**
+ * Request-memoized group retrospective loader shared between `page.tsx` and `@rail/grupos/[id]/retrospectiva`.
+ */
+export const getCachedGroupRetrospective = cache(
+  (
+    supabase: SupabaseClient<Database>,
+    groupId: string,
+    period: RetroPeriod,
+    refTimeIso: string | null,
+  ): Promise<GroupRetrospectiveData | null> =>
+    getGroupRetrospective(supabase, groupId, period, refTimeIso),
+);
+
+/**
+ * Request-memoized personal wall loader.
+ */
+export const getCachedRetrospectiveWall = cache(
+  (
+    supabase: SupabaseClient<Database>,
+    viewerId: string,
+    startIso: string | null,
+    endIso: string | null,
+    limit: number | null,
+  ): Promise<RetroWallItem[]> =>
+    getRetrospectiveWall(
+      supabase,
+      viewerId,
+      {
+        start: startIso ? new Date(startIso) : null,
+        end: endIso ? new Date(endIso) : null,
+      },
+      limit,
+    ),
+);
 
 /**
  * Loads a single review for shareable card generation using the caller's session client.
@@ -570,9 +735,7 @@ export async function getVisibleReviewForCard(
     return null;
   }
 
-  const tags = Array.isArray(data.review_tags)
-    ? data.review_tags.map((t) => t.tag).sort()
-    : [];
+  const tags = Array.isArray(data.review_tags) ? data.review_tags.map((t) => t.tag).sort() : [];
 
   return {
     reviewId: data.id,
