@@ -63,7 +63,7 @@ export function RetroWall({ period, items, showAllHref, locale }: RetroWallProps
               />
 
               <div className="mt-1.5">
-                <Score value={Math.round(item.score * 10) / 10} size="sm" tone="other" />
+                <Score value={Math.round(item.score * 10) / 10} size="sm" tone="mine" />
               </div>
 
               <p className="mt-0.5 line-clamp-2 text-caption leading-snug text-papel transition-colors group-hover:text-agulha">

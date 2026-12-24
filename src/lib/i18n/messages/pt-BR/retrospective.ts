@@ -68,8 +68,8 @@ const retrospective = {
   bestAlbumTudo: 'Seu disco favorito',
   bestAlbumGroup: 'O disco do grupo',
   ratingCountInline: {
-    one: '1 nota',
-    other: '{count} notas',
+    one: '1 avaliação',
+    other: '{count} avaliações',
   },
   wallHeadingSemana: 'Os outros discos da semana',
   wallHeadingMes: 'Os outros discos do mês',
