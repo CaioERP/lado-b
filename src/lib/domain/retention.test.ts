@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   AWARD_KEYS,
   buildCardDownloadFilename,
+  buildRetroHref,
   buildSeasonSpec,
   CARD_HEIGHT,
   CARD_WIDTH,
+  compareRetroWallItems,
   formatAwardMetric,
   formatRecommendationByline,
   formatRecommendationLines,
@@ -12,11 +14,15 @@ import {
   getAwardMeta,
   getCardTitleFontSize,
   getCurrentSeason,
+  getRetroNeighbors,
   getRetroPeriodBounds,
+  getRetroRpcRefTime,
   getReviewCardScoreFontSize,
   isValidAwardKey,
   listAvailableSeasons,
   parseRetroPeriod,
+  parseRetroRef,
+  parseRetroTodos,
   parseSeasonKey,
   truncateCardText,
 } from '@/lib/domain/retention';
@@ -82,6 +88,216 @@ describe('retrospective period bounds (America/Sao_Paulo)', () => {
       whoLine: 'Nina (91% match)',
       scoreLine: 'Gave 9.5',
     });
+  });
+
+  it('parses ?em= references at noon SP, respects 23h SP / UTC day rollover, and rejects invalid/future/pre-2020/wrong-format/repeated values', () => {
+    // 2026-12-01T02:30:00Z is 2026-11-30 23:30 in São Paulo (still November!)
+    const nov2330Sp = new Date('2026-12-01T02:30:00Z');
+    const curMonth = parseRetroRef('mes', undefined, nov2330Sp);
+    expect(curMonth).toEqual({
+      refDate: new Date('2026-11-30T15:00:00.000Z'),
+      key: '2026-11',
+      isCurrent: true,
+    });
+    // 2026-12 is already tomorrow's month in UTC, but STILL FUTURE in SP -> falls back to 2026-11!
+    expect(parseRetroRef('mes', '2026-12', nov2330Sp)).toEqual(curMonth);
+    expect(parseRetroRef('mes', '2026-11', nov2330Sp).isCurrent).toBe(true);
+
+    // 2027-01-01T02:59:59Z is 2026-12-31 23:59:59 in SP (still 2026!)
+    const dec31LateSp = new Date('2027-01-01T02:59:59Z');
+    const curYear = parseRetroRef('ano', undefined, dec31LateSp);
+    expect(curYear.key).toBe('2026');
+    expect(curYear.isCurrent).toBe(true);
+    expect(parseRetroRef('ano', '2027', dec31LateSp).key).toBe('2026');
+    expect(parseRetroRef('ano', '2025', dec31LateSp)).toEqual({
+      refDate: new Date('2025-06-15T15:00:00.000Z'),
+      key: '2025',
+      isCurrent: false,
+    });
+
+    // Wrong format, invalid, pre-2020, repeated URL params, and leap-year validation
+    const now = new Date('2026-12-23T15:00:00Z');
+    expect(parseRetroRef('ano', '2025-11', now).isCurrent).toBe(true);
+    expect(parseRetroRef('ano', '2019', now).isCurrent).toBe(true);
+    expect(parseRetroRef('ano', ['2024', '2022'], now)).toEqual({
+      refDate: new Date('2024-06-15T15:00:00.000Z'),
+      key: '2024',
+      isCurrent: false,
+    });
+
+    expect(parseRetroRef('mes', '2026-13', now).isCurrent).toBe(true);
+    expect(parseRetroRef('mes', '2026-00', now).isCurrent).toBe(true);
+    expect(parseRetroRef('mes', '2026-11-01', now).isCurrent).toBe(true);
+    expect(parseRetroRef('mes', '2019-12', now).isCurrent).toBe(true);
+    expect(parseRetroRef('mes', ['2026-10', '2026-09'], now).key).toBe('2026-10');
+
+    expect(parseRetroRef('semana', '2026-02-29', now).isCurrent).toBe(true); // 2026 not leap year
+    expect(parseRetroRef('semana', '2024-02-29', now)).toEqual({
+      refDate: new Date('2024-02-29T15:00:00.000Z'),
+      key: '2024-02-29',
+      isCurrent: false,
+    });
+    expect(parseRetroRef('semana', '2026-12-24', now).isCurrent).toBe(true); // future
+    expect(parseRetroRef('semana', '2019-12-31', now).isCurrent).toBe(true); // pre-2020
+    expect(parseRetroRef('semana', ['2026-12-16', '2026-12-09'], now).key).toBe('2026-12-16');
+
+    expect(parseRetroRef('tudo', '2025', now)).toEqual({
+      refDate: new Date('2026-12-23T15:00:00.000Z'),
+      key: null,
+      isCurrent: true,
+    });
+
+    expect(parseRetroTodos('1')).toBe(true);
+    expect(parseRetroTodos(['1', '0'])).toBe(true);
+    expect(parseRetroTodos('0')).toBe(false);
+    expect(parseRetroTodos(undefined)).toBe(false);
+  });
+
+  it('computes previous/next neighbors with 2020 and current-period limits and builds hrefs', () => {
+    const now = new Date('2026-12-23T15:00:00Z');
+
+    // Tudo has no arrows
+    expect(getRetroNeighbors('tudo', now, now)).toEqual({
+      prev: null,
+      next: null,
+      nextIsCurrent: false,
+    });
+
+    // Ano
+    expect(getRetroNeighbors('ano', new Date('2026-06-15T15:00:00Z'), now)).toEqual({
+      prev: '2025',
+      next: null,
+      nextIsCurrent: false,
+    });
+    expect(getRetroNeighbors('ano', new Date('2025-06-15T15:00:00Z'), now)).toEqual({
+      prev: '2024',
+      next: '2026',
+      nextIsCurrent: true,
+    });
+    expect(getRetroNeighbors('ano', new Date('2020-06-15T15:00:00Z'), now)).toEqual({
+      prev: null,
+      next: '2021',
+      nextIsCurrent: false,
+    });
+
+    // Mes across year boundary and 2020 floor
+    expect(getRetroNeighbors('mes', new Date('2026-01-15T15:00:00Z'), now)).toEqual({
+      prev: '2025-12',
+      next: '2026-02',
+      nextIsCurrent: false,
+    });
+    expect(getRetroNeighbors('mes', new Date('2026-11-15T15:00:00Z'), now)).toEqual({
+      prev: '2026-10',
+      next: '2026-12',
+      nextIsCurrent: true,
+    });
+    expect(getRetroNeighbors('mes', new Date('2020-01-15T15:00:00Z'), now)).toEqual({
+      prev: null,
+      next: '2020-02',
+      nextIsCurrent: false,
+    });
+
+    // Semana 7-day steps, leap year, clamping to today, and 2020 floor
+    expect(getRetroNeighbors('semana', new Date('2026-12-23T15:00:00Z'), now)).toEqual({
+      prev: '2026-12-16',
+      next: null,
+      nextIsCurrent: false,
+    });
+    expect(getRetroNeighbors('semana', new Date('2026-12-16T15:00:00Z'), now)).toEqual({
+      prev: '2026-12-09',
+      next: '2026-12-23',
+      nextIsCurrent: true,
+    });
+    expect(getRetroNeighbors('semana', new Date('2026-12-18T15:00:00Z'), now)).toEqual({
+      prev: '2026-12-11',
+      next: '2026-12-23',
+      nextIsCurrent: true,
+    });
+    expect(getRetroNeighbors('semana', new Date('2024-03-04T15:00:00Z'), now)).toEqual({
+      prev: '2024-02-26',
+      next: '2024-03-11',
+      nextIsCurrent: false,
+    });
+    expect(getRetroNeighbors('semana', new Date('2020-01-05T15:00:00Z'), now)).toEqual({
+      prev: null,
+      next: '2020-01-12',
+      nextIsCurrent: false,
+    });
+
+    // buildRetroHref omits em when null or tudo
+    expect(buildRetroHref('/retrospectiva', { period: 'ano' })).toBe('/retrospectiva?periodo=ano');
+    expect(buildRetroHref('/retrospectiva', { period: 'ano', em: null })).toBe(
+      '/retrospectiva?periodo=ano',
+    );
+    expect(buildRetroHref('/retrospectiva', { period: 'ano', em: '2025' })).toBe(
+      '/retrospectiva?periodo=ano&em=2025',
+    );
+    expect(buildRetroHref('/retrospectiva', { period: 'ano', em: '2025', todos: true })).toBe(
+      '/retrospectiva?periodo=ano&em=2025&todos=1',
+    );
+    expect(buildRetroHref('/retrospectiva', { period: 'tudo', em: '2025' })).toBe(
+      '/retrospectiva?periodo=tudo',
+    );
+  });
+
+  it('formats past week date ranges in pt-BR and en (same month, cross-month, cross-year)', () => {
+    const now = new Date('2026-12-23T15:00:00Z');
+
+    // Same month: Dec 10-16, 2026
+    const dec16 = new Date('2026-12-16T15:00:00Z');
+    expect(formatRetroPeriodLabel('semana', dec16, 'pt-BR', { isCurrent: false, now })).toBe(
+      '10 a 16 de dezembro',
+    );
+    expect(formatRetroPeriodLabel('semana', dec16, 'en', { isCurrent: false, now })).toBe(
+      'Dec 10–16',
+    );
+
+    // Cross month: Nov 28 - Dec 4, 2026
+    const dec4 = new Date('2026-12-04T15:00:00Z');
+    expect(formatRetroPeriodLabel('semana', dec4, 'pt-BR', { isCurrent: false, now })).toBe(
+      '28 de nov. a 4 de dez.',
+    );
+    expect(formatRetroPeriodLabel('semana', dec4, 'en', { isCurrent: false, now })).toBe(
+      'Nov 28 – Dec 4',
+    );
+
+    // Cross year: Dec 28, 2025 - Jan 3, 2026
+    const jan3 = new Date('2026-01-03T15:00:00Z');
+    expect(formatRetroPeriodLabel('semana', jan3, 'pt-BR', { isCurrent: false, now })).toBe(
+      '28 de dez. de 2025 a 3 de jan. de 2026',
+    );
+    expect(formatRetroPeriodLabel('semana', jan3, 'en', { isCurrent: false, now })).toBe(
+      'Dec 28, 2025 – Jan 3, 2026',
+    );
+
+    // Earlier year: Dec 10-16, 2025
+    const dec16_2025 = new Date('2025-12-16T15:00:00Z');
+    expect(formatRetroPeriodLabel('semana', dec16_2025, 'pt-BR', { isCurrent: false, now })).toBe(
+      '10 a 16 de dezembro de 2025',
+    );
+    expect(formatRetroPeriodLabel('semana', dec16_2025, 'en', { isCurrent: false, now })).toBe(
+      'Dec 10–16, 2025',
+    );
+  });
+
+  it('computes RPC ref_time for past periods and sorts wall items matching SQL best_row', () => {
+    expect(getRetroRpcRefTime('mes', new Date('2026-12-23T15:00:00Z'), true)).toBeUndefined();
+    expect(getRetroRpcRefTime('tudo', new Date('2026-12-23T15:00:00Z'), false)).toBeUndefined();
+    expect(getRetroRpcRefTime('ano', new Date('2025-06-15T15:00:00Z'), false)?.toISOString()).toBe(
+      '2026-01-01T02:59:59.999Z',
+    );
+    expect(getRetroRpcRefTime('mes', new Date('2026-11-15T15:00:00Z'), false)?.toISOString()).toBe(
+      '2026-12-01T02:59:59.999Z',
+    );
+
+    const sorted = [
+      { albumId: 'b', title: 'Zebra', score: 9.5, createdAt: '2026-12-01T12:00:00Z' },
+      { albumId: 'a', title: 'Alpha', score: 9.5, createdAt: '2026-12-01T12:00:00Z' },
+      { albumId: 'c', title: 'Beta', score: 9.5, createdAt: '2026-12-02T12:00:00Z' },
+      { albumId: 'd', title: 'Top', score: 10, createdAt: '2026-12-01T12:00:00Z' },
+    ].sort(compareRetroWallItems);
+
+    expect(sorted.map((x) => x.albumId)).toEqual(['d', 'c', 'a', 'b']);
   });
 });
 
