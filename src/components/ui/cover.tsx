@@ -7,6 +7,7 @@ export interface CoverProps {
   alt: string;
   size?: CoverSize;
   seed?: string;
+  loading?: 'lazy' | 'eager';
   className?: string;
 }
 
@@ -18,7 +19,14 @@ const sizeClasses: Record<CoverSize, string> = {
   full: 'w-full aspect-square',
 };
 
-export function Cover({ src, alt, size = 'md', seed, className = '' }: CoverProps) {
+export function Cover({
+  src,
+  alt,
+  size = 'md',
+  seed,
+  loading = 'lazy',
+  className = '',
+}: CoverProps) {
   const normalizedSrc = src?.trim() || null;
   const frameClass = [
     'relative aspect-square shrink-0 overflow-hidden rounded-cover bg-capa',
@@ -34,7 +42,7 @@ export function Cover({ src, alt, size = 'md', seed, className = '' }: CoverProp
         <img
           src={normalizedSrc}
           alt={alt}
-          loading="lazy"
+          loading={loading}
           decoding="async"
           className="block h-full w-full object-cover"
         />

@@ -3,6 +3,7 @@ import {
   BOTTOM_NAV_KEYS,
   isMatchRailPath,
   isNavItemActive,
+  isRetroRailPath,
   isSearchRailPath,
   resolveRightRail,
   SIDEBAR_NAV_KEYS,
@@ -84,6 +85,17 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/rodadas/3')).toBe(
       'context',
     );
+    expect(resolveRightRail('/retrospectiva')).toBe('context');
+    expect(resolveRightRail('/retrospectiva/')).toBe('context');
+    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/retrospectiva')).toBe(
+      'context',
+    );
+    expect(isRetroRailPath('/retrospectiva')).toBe(true);
+    expect(isRetroRailPath('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/retrospectiva')).toBe(
+      true,
+    );
+    expect(isRetroRailPath('/retrospectiva/extra')).toBe(false);
+    expect(isRetroRailPath('/retrospectivax')).toBe(false);
   });
 
   it('marks /notificacoes as its own notifications rail (Para fazer + Avisos no celular)', () => {

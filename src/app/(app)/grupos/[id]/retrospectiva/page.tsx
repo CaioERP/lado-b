@@ -3,8 +3,13 @@ import { notFound, redirect } from 'next/navigation';
 import { RetrospectiveView } from '@/components/retention/retrospective-view';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
-import { getGroupRetrospective } from '@/lib/data/retention';
-import { parseRetroPeriod } from '@/lib/domain/retention';
+import { getCachedGroupRetrospective } from '@/lib/data/retention';
+import {
+  getRetroNeighbors,
+  getRetroRpcRefTime,
+  parseRetroPeriod,
+  parseRetroRef,
+} from '@/lib/domain/retention';
 import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
@@ -50,11 +55,15 @@ export default async function GroupRetrospectivaPage({
     notFound();
   }
 
+  const now = new Date();
   const period = parseRetroPeriod(query.periodo);
+  const { refDate, key: emKey, isCurrent } = parseRetroRef(period, query.em, now);
+  const neighbors = getRetroNeighbors(period, refDate, now);
+  const refTimeIso = getRetroRpcRefTime(period, refDate, isCurrent)?.toISOString() ?? null;
 
   const [group, data] = await Promise.all([
     getGroupRow(session.supabase, id),
-    getGroupRetrospective(session.supabase, id, period),
+    getCachedGroupRetrospective(session.supabase, id, period, refTimeIso),
   ]);
 
   if (!group || !data) {
@@ -68,6 +77,11 @@ export default async function GroupRetrospectivaPage({
       groupId={group.id}
       groupName={group.name}
       period={period}
+      refDate={refDate}
+      emKey={emKey}
+      isCurrent={isCurrent}
+      neighbors={neighbors}
+      now={now}
       data={data}
     />
   );

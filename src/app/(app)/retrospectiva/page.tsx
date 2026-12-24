@@ -1,9 +1,16 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { RetrospectiveView } from '@/components/retention/retrospective-view';
-import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
-import { getPersonalRetrospective } from '@/lib/data/retention';
-import { parseRetroPeriod } from '@/lib/domain/retention';
+import { getCachedPersonalRetrospective, getCachedRetrospectiveWall } from '@/lib/data/retention';
+import {
+  getRetroNeighbors,
+  getRetroPeriodBounds,
+  getRetroRpcRefTime,
+  parseRetroPeriod,
+  parseRetroRef,
+  parseRetroTodos,
+  RETRO_WALL_INITIAL_LIMIT,
+} from '@/lib/domain/retention';
 import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
 
@@ -26,25 +33,43 @@ export default async function RetrospectivaPage({ searchParams }: RetrospectivaP
     redirect('/login?next=/retrospectiva');
   }
 
+  const now = new Date();
   const period = parseRetroPeriod(query.periodo);
-  const [session, data] = await Promise.all([
-    getCurrentSession(),
-    getPersonalRetrospective(identity.supabase, period),
+  const { refDate, key: emKey, isCurrent } = parseRetroRef(period, query.em, now);
+  const showAllWall = parseRetroTodos(query.todos);
+  const neighbors = getRetroNeighbors(period, refDate, now);
+  const refTimeIso = getRetroRpcRefTime(period, refDate, isCurrent)?.toISOString() ?? null;
+  const bounds = getRetroPeriodBounds(period, refDate);
+  const wallLimit = showAllWall ? null : RETRO_WALL_INITIAL_LIMIT + 2;
+
+  const [data, wallItems] = await Promise.all([
+    getCachedPersonalRetrospective(identity.supabase, period, refTimeIso),
+    getCachedRetrospectiveWall(
+      identity.supabase,
+      identity.user.id,
+      bounds.start ? bounds.start.toISOString() : null,
+      bounds.end ? bounds.end.toISOString() : null,
+      wallLimit,
+    ),
   ]);
 
-  if (!session || !data) {
+  if (!data) {
     redirect('/login');
   }
-
-  const ownerLabel = resolveFallbackDisplayName(session.user, session.profile);
 
   return (
     <RetrospectiveView
       mode="personal"
       basePath="/retrospectiva"
-      ownerLabel={ownerLabel}
       period={period}
+      refDate={refDate}
+      emKey={emKey}
+      isCurrent={isCurrent}
+      neighbors={neighbors}
+      now={now}
       data={data}
+      wallItems={wallItems}
+      showAllWall={showAllWall}
     />
   );
 }

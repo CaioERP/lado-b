@@ -61,6 +61,8 @@ const SEARCH_RAIL_PATH_RE = /^\/buscar\/?$/;
 
 const TRENDING_RAIL_PATH_RE = /^\/em-alta\/?$/;
 
+const RETRO_RAIL_PATH_RE = /^\/(?:retrospectiva|grupos\/[^/]+\/retrospectiva)\/?$/;
+
 export function isProfileRailPath(pathname: string | null | undefined): boolean {
   return Boolean(pathname) && PROFILE_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
@@ -81,12 +83,16 @@ export function isTrendingRailPath(pathname: string | null | undefined): boolean
   return Boolean(pathname) && TRENDING_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
 }
 
+export function isRetroRailPath(pathname: string | null | undefined): boolean {
+  return Boolean(pathname) && RETRO_RAIL_PATH_RE.test((pathname ?? '').toLowerCase());
+}
+
 /**
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
- * tracks, artist friends, match suggestions/genres, search rail, group or round details) inside the
- * same shell, so the shell gets a generic label; `/notificacoes` renders its own rail (to-do tasks +
- * phone alerts), `/u/<username>` renders the profile rail, and `/em-alta` renders the active
- * reviewers list ("Quem mais avaliou").
+ * tracks, artist friends, match suggestions/genres, search rail, group, round, or retrospective
+ * details) inside the same shell, so the shell gets a generic label; `/notificacoes` renders its
+ * own rail (to-do tasks + phone alerts), `/u/<username>` renders the profile rail, and `/em-alta`
+ * renders the active reviewers list ("Quem mais avaliou").
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
@@ -106,7 +112,8 @@ export function resolveRightRail(pathname: string): RightRailKind {
     CONTEXT_RAIL_PATH_RE.test(path) ||
     ARTIST_RAIL_PATH_RE.test(path) ||
     MATCH_RAIL_PATH_RE.test(path) ||
-    SEARCH_RAIL_PATH_RE.test(path)
+    SEARCH_RAIL_PATH_RE.test(path) ||
+    RETRO_RAIL_PATH_RE.test(path)
   ) {
     return 'context';
   }
