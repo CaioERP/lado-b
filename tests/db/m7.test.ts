@@ -224,7 +224,9 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
         recommender_id: string;
         recommender_score: string;
         match_score: number;
-      }>(`select album_id, recommender_id, recommender_score, match_score from public.match_recommendations(10)`);
+      }>(
+        `select album_id, recommender_id, recommender_score, match_score from public.match_recommendations(10)`,
+      );
 
       const returnedAlbumIds = rows.map((r) => r.album_id);
       expect(returnedAlbumIds).toContain(recTop);
@@ -278,10 +280,10 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       );
 
       // Clean up albumVisible so we can test rejected inserts on it.
-      await db.query(
-        `delete from public.listen_queue where user_id = $1 and album_id = $2`,
-        [viewer, albumVisible],
-      );
+      await db.query(`delete from public.listen_queue where user_id = $1 and album_id = $2`, [
+        viewer,
+        albumVisible,
+      ]);
 
       // Score < 8.0 -> rejected by RLS.
       await expectQueryError(
@@ -393,11 +395,10 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
         winner_user_id: string;
         metric_value: number;
         sample_count: number;
-      }>(`select award_key, winner_user_id, metric_value, sample_count from public.group_season_awards($1, $2, $3)`, [
-        groupId,
-        sStart,
-        sEnd,
-      ]);
+      }>(
+        `select award_key, winner_user_id, metric_value, sample_count from public.group_season_awards($1, $2, $3)`,
+        [groupId, sStart, sEnd],
+      );
 
       const byKey = new Map(rows.map((r) => [r.award_key, r]));
       expect(byKey.size).toBe(6);
@@ -414,10 +415,11 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       // Non-member gets NOTHING!
       await resetRole(db);
       await impersonateAuthenticated(db, outsider);
-      const outsiderRes = await db.query(
-        `select * from public.group_season_awards($1, $2, $3)`,
-        [groupId, sStart, sEnd],
-      );
+      const outsiderRes = await db.query(`select * from public.group_season_awards($1, $2, $3)`, [
+        groupId,
+        sStart,
+        sEnd,
+      ]);
       expect(outsiderRes.rows).toHaveLength(0);
     });
   });
@@ -502,12 +504,56 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       expect(Number(decRetro.rows[0]?.average_score)).toBeCloseTo(9.5, 5);
 
       // Group retrospective in December SP: memberB & memberC's blind reviews MUST NOT count for memberA!
-      const groupDec = await db.query<{ review_count: number; average_score: number }>(
-        `select review_count, average_score from public.group_retrospective($1, 'mes', '2026-12-12T15:00:00Z')`,
+      const groupDec = await db.query<{
+        review_count: number;
+        average_score: number;
+        polemica: unknown;
+        most_active_member: { user_id: string } | null;
+      }>(
+        `select review_count, average_score, polemica, most_active_member from public.group_retrospective($1, 'mes', '2026-12-12T15:00:00Z')`,
         [groupId],
       );
       expect(groupDec.rows[0]?.review_count).toBe(1);
       expect(Number(groupDec.rows[0]?.average_score)).toBeCloseTo(9.5, 5);
+      expect(groupDec.rows[0]?.polemica).toBeNull();
+      expect(groupDec.rows[0]?.most_active_member?.user_id).toBe(memberA);
+
+      // Past ref_time (2026-12-01 02:59:59.999Z = 2026-11-30 23:59:59.999 SP):
+      // resolves November SP and still excludes hidden open blind-round reviews from November.
+      await resetRole(db);
+      const novGroupId = await createGroupWithMembers(db, 'Retro Nov Blind Group', memberA, [
+        { userId: memberB },
+        { userId: memberC },
+      ]);
+      const novBlindAlbum = (await createSyntheticAlbums(db, 1))[0]!;
+      for (const alb of [albNovLate!, novBlindAlbum]) {
+        await db.query(
+          `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,
+          [novGroupId, alb, memberA],
+        );
+      }
+      await insertReview(db, memberB, novBlindAlbum, 10.0, '2026-11-28T15:00:00Z');
+      await insertReview(db, memberC, novBlindAlbum, 1.0, '2026-11-28T16:00:00Z');
+      await db.query(
+        `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
+         values ($1, 1, $2, $3, 1, now() + interval '1 day', '2026-11-27T15:00:00Z', now() + interval '3 days')`,
+        [novGroupId, novBlindAlbum, memberB],
+      );
+
+      await impersonateAuthenticated(db, memberA);
+      const groupNov = await db.query<{
+        review_count: number;
+        average_score: number;
+        polemica: unknown;
+        best_album: { album_id: string } | null;
+      }>(
+        `select review_count, average_score, polemica, best_album from public.group_retrospective($1, 'mes', '2026-12-01T02:59:59.999Z')`,
+        [novGroupId],
+      );
+      expect(groupNov.rows[0]?.review_count).toBe(1);
+      expect(Number(groupNov.rows[0]?.average_score)).toBeCloseTo(6.0, 5);
+      expect(groupNov.rows[0]?.polemica).toBeNull();
+      expect(groupNov.rows[0]?.best_album?.album_id).toBe(albNovLate);
 
       // Non-member gets 0 rows from group_retrospective!
       await resetRole(db);

@@ -79,17 +79,19 @@ test.describe
     for (const period of ['semana', 'mes', 'ano', 'tudo'] as const) {
       await page.goto(`/retrospectiva?periodo=${period}`);
       await expect(page.getByRole('heading', { name: 'Sua retrospectiva' })).toBeVisible();
-      await expect(page.getByText('Distribuição de notas')).toBeVisible();
+      await expect(page.getByTestId('retro-summary-sentence')).toBeVisible();
+      await expect(page.getByText('Distribuição de notas')).toHaveCount(0);
     }
 
     // Group retrospective for Domingo de Disco
     const domingoHref = await getGroupHrefByName(page, 'Domingo de Disco');
     await page.goto(`${domingoHref}/retrospectiva?periodo=tudo`);
+    await expect(page.getByRole('link', { name: /Domingo de Disco/i }).first()).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: /Retrospectiva · Domingo de Disco/i }),
+      page.getByRole('heading', { level: 1, name: 'Retrospectiva', exact: true }),
     ).toBeVisible();
-    await expect(page.getByText('Quem mais avaliou')).toBeVisible();
-    await expect(page.getByText('Rodadas encerradas')).toBeVisible();
+    await expect(page.getByTestId('retro-rail-group').getByText('Quem mais avaliou')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Rodadas encerradas' })).toBeVisible();
   });
 
   test('shareable card endpoints return PNG for visible reviews/match/retro and 404 for hidden blind-round review & non-member group', async ({
