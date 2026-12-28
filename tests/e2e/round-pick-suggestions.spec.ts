@@ -88,8 +88,8 @@ test('round pick shows group suggestions, toggles with search, and picks from su
     await page.getByRole('button', { name: 'Excluir grupo' }).click();
     await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(groupName);
     await page.locator('dialog[open]').getByRole('button', { name: 'Confirmar exclusão' }).click();
-    groupDeleted = true;
     await expect(page).toHaveURL(/\/grupos$/);
+    groupDeleted = true;
   } finally {
     if (createdGroupId && !groupDeleted) {
       await page.goto(`/grupos/${createdGroupId}/configuracoes`);
