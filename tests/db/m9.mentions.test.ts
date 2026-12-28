@@ -244,7 +244,7 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
         `insert into public.group_album_tags (group_id, album_id, user_id, tagged_by)
          values ($1, $2, $3, $4)`,
         [groupId, albumId, recommender, recommender],
-        /row-level security|group_album_tags_no_self_check/,
+        /row-level security/,
       );
       await resetRole(db);
     });
