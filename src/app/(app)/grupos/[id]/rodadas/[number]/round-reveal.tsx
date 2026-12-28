@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
 import { ShareCardButton } from '@/components/cards/share-card-button';
 import { ReviewMentionText } from '@/components/reviews/review-mention-text';
+import { RoundFavoriteTrack } from '@/components/rounds/round-favorite-track';
 import { RoundPublishedNotice } from '@/components/rounds/round-published-notice';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
@@ -11,20 +12,18 @@ import { Avatar } from '@/components/ui/avatar';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
-import { formatGroupScoreAriaLabel, type GroupScoreSummary } from '@/lib/domain/group-score';
-import type { ResolvedReviewMentions } from '@/lib/domain/mentions';
+import { formatGroupScoreAriaLabel } from '@/lib/domain/group-score';
 import { buildCardDownloadFilename } from '@/lib/domain/retention';
-import { formatReviewDatePtBr, formatReviewTag, type ReviewQuickTag } from '@/lib/domain/review';
+import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import {
   formatMissingMembersLabel,
   resolveRoundScoreTone,
   sortRoundReviewsDescending,
 } from '@/lib/domain/round';
-import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
-import type { RoundState } from '@/lib/domain/round-status';
 import { canShareRoundCard } from '@/lib/domain/round-card';
-import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
-import { formatTrackDisplayTitle, type GroupFavoriteTrack } from '@/lib/domain/track-rating';
+import type { RoundRevealView } from '@/lib/domain/round-view';
+import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
+import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
 import { FaceRuler } from './face-ruler';
 
@@ -34,47 +33,8 @@ const SOCIAL_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | 
   divided: 'stdDevDivided',
 };
 
-export interface RoundRevealEntry {
-  reviewId: string;
-  userId: string;
-  username: string;
-  displayName: string;
-  avatarUrl: string | null;
-  avatarColor: string;
-  score: number;
-  body: string | null;
-  favoriteTrackTitle: string | null;
-  tags: readonly ReviewQuickTag[];
-  createdAt: string;
-  social: ReviewSocialData;
-}
-
-export interface PendingMemberSummary {
-  userId: string;
-  displayName: string;
-}
-
 interface RoundRevealProps {
-  roundId: string;
-  roundNumber: number;
-  roundState: RoundState;
-  groupId: string;
-  groupName: string;
-  albumId?: string;
-  albumTitle: string;
-  viewerId: string;
-  canModerate: boolean;
-  entries: readonly RoundRevealEntry[];
-  pendingMembers: readonly PendingMemberSummary[];
-  totalMembers: number;
-  mean: number | null;
-  stdDev: number | null;
-  ratingCount: number;
-  groupScoreSummary: GroupScoreSummary | null;
-  missingGroupScoreHint: string | null;
-  roundPolemica: PolemicaData | null;
-  favoriteTrack: GroupFavoriteTrack | null;
-  resolvedMentions?: ResolvedReviewMentions;
+  view: RoundRevealView;
 }
 
 /**
@@ -82,28 +42,32 @@ interface RoundRevealProps {
  * 1. Group card (Nota do grupo / partial status, Polêmica badge, dynamic face ruler, group favorite track)
  * 2. Full reviews list immediately below, sorted highest score first with the viewer's review marked in Agulha.
  */
-export function RoundReveal({
-  roundId,
-  roundNumber,
-  roundState,
-  groupId,
-  groupName,
-  albumId,
-  albumTitle,
-  viewerId,
-  canModerate,
-  entries,
-  pendingMembers,
-  totalMembers,
-  mean,
-  stdDev,
-  ratingCount,
-  groupScoreSummary,
-  missingGroupScoreHint,
-  roundPolemica,
-  favoriteTrack,
-  resolvedMentions,
-}: RoundRevealProps) {
+export function RoundReveal({ view }: RoundRevealProps) {
+  const {
+    round,
+    group,
+    album,
+    viewerId,
+    canModerate,
+    entries,
+    pendingMembers,
+    totalMembers,
+    mean,
+    stdDev,
+    ratingCount,
+    groupScoreSummary,
+    missingGroupScoreHint,
+    roundPolemica,
+    favoriteTrack,
+    resolvedMentions,
+  } = view;
+  const roundId = round.id;
+  const roundNumber = round.number;
+  const roundState = round.state;
+  const groupId = group.id;
+  const groupName = group.name;
+  const albumId = album.id;
+  const albumTitle = album.title;
   const locale = useLocale();
   const t = useTranslations('reveal');
   const tRounds = useTranslations('rounds');
@@ -250,29 +214,12 @@ export function RoundReveal({
 
         {/* Group favorite track (when >= 2 group members rated tracks) */}
         {favoriteTrack ? (
-          <div
-            data-testid="round-favorite-track"
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-3.5"
-          >
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-caption text-encarte">
-                <span>{tRounds('groupFavoriteTrackHeading')}: </span>
-                <span className="font-semibold text-papel">
-                  {formatTrackDisplayTitle(favoriteTrack.title)}
-                </span>
-              </p>
-              <p className="text-caption tabular-nums text-encarte">
-                {tRounds('trackRatingsCount', { count: favoriteTrack.ratingCount })}
-              </p>
-            </div>
-
-            <Score
-              value={Math.round(favoriteTrack.averageScore * 10) / 10}
-              size="sm"
-              tone="contraponto"
-              className="shrink-0"
-            />
-          </div>
+          <RoundFavoriteTrack
+            favoriteTrack={favoriteTrack}
+            heading={tRounds('groupFavoriteTrackHeading')}
+            countLabel={tRounds('trackRatingsCount', { count: favoriteTrack.ratingCount })}
+            layout="inline"
+          />
         ) : null}
 
         {canShareRoundCard(roundState, ratingCount) ? (

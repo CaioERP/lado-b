@@ -15,7 +15,11 @@ import {
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
 import { summarizeGroupTrackAverages, type GroupTrackAverage } from '@/lib/domain/round';
-import { canShareRoundCard } from '@/lib/domain/round-card';
+import {
+  buildRoundCardData,
+  type RoundCardData,
+  type RoundCardRating,
+} from '@/lib/domain/round-view';
 import {
   deriveRoundState,
   resolveRoundStatus,
@@ -177,26 +181,7 @@ export interface ViewerActiveRoundCard {
   memberCount: number;
 }
 
-export interface RoundCardRating {
-  displayName: string;
-  avatarColor: string;
-  score: number;
-}
-
-export interface RoundCardData {
-  roundNumber: number;
-  groupName: string;
-  album: {
-    title: string;
-    artist: string;
-    year: number | null;
-    coverUrl: string | null;
-  };
-  mean: number;
-  ratedCount: number;
-  memberCount: number;
-  ratings: RoundCardRating[];
-}
+export type { RoundCardData, RoundCardRating };
 
 const advancedGroups = cache(() => new Map<string, Promise<void>>());
 
@@ -1002,39 +987,5 @@ export async function getRoundCardData(
     viewerId,
   );
 
-  if (!pageData || !pageData.round.album || !pageData.comparison) {
-    return null;
-  }
-
-  if (!canShareRoundCard(pageData.round.state, pageData.comparison.ratingCount)) {
-    return null;
-  }
-
-  const ratings: RoundCardRating[] = pageData.comparison.ratings.map((item) => ({
-    displayName: item.displayName,
-    avatarColor: item.avatarColor,
-    score: item.score,
-  }));
-
-  const fallbackMean =
-    ratings.reduce((sum, item) => sum + item.score, 0) / Math.max(1, ratings.length);
-  const mean =
-    pageData.groupScore?.isComplete && pageData.groupScore.score !== null
-      ? pageData.groupScore.score
-      : (pageData.comparison.mean ?? fallbackMean);
-
-  return {
-    roundNumber: pageData.round.number,
-    groupName: pageData.group.name,
-    album: {
-      title: pageData.round.album.title,
-      artist: pageData.round.album.artist,
-      year: pageData.round.album.year,
-      coverUrl: pageData.round.album.coverUrl,
-    },
-    mean,
-    ratedCount: pageData.comparison.ratingCount,
-    memberCount: pageData.groupScore?.memberCount ?? pageData.comparison.memberCount,
-    ratings,
-  };
+  return pageData ? buildRoundCardData(pageData) : null;
 }
