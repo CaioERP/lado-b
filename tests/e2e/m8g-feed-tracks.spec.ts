@@ -76,15 +76,27 @@ test.describe.serial('M8g song ratings in home feed', () => {
         .click();
       await expect(row2.getByTestId(`track-rate-trigger-${track2Id}`)).toHaveText('8.0');
 
-      // Nina opens home feed and sees ONE line for Theo with "2 faixas".
+      // Nina opens home feed and sees ONE grouped entry for Discovery with Theo's "2 faixas" inside details.
       await devLoginAs(ninaPage, 'Nina');
       await ninaPage.goto('/');
 
-      const theoTrackItems = ninaPage.locator('[data-testid="feed-tracks-item"]', {
-        hasText: /Theo.*2 faixas.*Discovery/i,
+      const feedList = ninaPage.getByRole('list', { name: /^Avaliações/i });
+      const discoveryGroups = feedList.locator('> li[data-testid="feed-group-item"]', {
+        hasText: /Discovery/i,
       });
-      await expect(theoTrackItems).toHaveCount(1);
-      await expect(theoTrackItems.first()).toContainText('9.0');
+      await expect(discoveryGroups).toHaveCount(1);
+      await expect(
+        feedList.locator('> li[data-testid="feed-tracks-item"]', { hasText: /Discovery/i }),
+      ).toHaveCount(0);
+
+      const discoveryGroup = discoveryGroups.first();
+      await discoveryGroup.locator('summary').click();
+      const theoDetailRow = discoveryGroup
+        .locator('details ul > li')
+        .filter({ hasText: /Theo/i })
+        .filter({ hasText: /2 faixas/i });
+      await expect(theoDetailRow).toHaveCount(1);
+      await expect(theoDetailRow.first()).toContainText('9.0');
     } finally {
       // Restore through the service client: UI clicks here race with navigation.
       const admin = createServiceClient();

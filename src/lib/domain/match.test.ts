@@ -192,68 +192,75 @@ describe('match domain helpers', () => {
     expect(decodeFeedCursor('2026-12-13T10:30:00.000Z|not-a-uuid')).toBeNull();
   });
 
-  it('groups home feed items by album + group + São Paulo day while preserving order and singletons', () => {
+  it('groups home feed items by album across different days and groups while preserving album order and singletons', () => {
     const items = [
       {
         reviewId: 'r1',
         score: 8.5,
-        createdAt: '2026-12-13T18:00:00.000Z', // Dec 13 SP
+        createdAt: '2026-12-13T18:00:00.000Z',
         album: { id: 'alb-1' },
         group: { id: 'grp-1' },
       },
       {
         reviewId: 'r2',
-        score: 10,
-        createdAt: '2026-12-13T15:00:00.000Z', // Dec 13 SP (same album + group + day)
-        album: { id: 'alb-1' },
-        group: { id: 'grp-1' },
-      },
-      {
-        reviewId: 'r3',
         score: 9.0,
-        createdAt: '2026-12-13T14:00:00.000Z', // Dec 13 SP (different group)
+        createdAt: '2026-12-13T14:00:00.000Z', // different group on alb-1
         album: { id: 'alb-1' },
         group: { id: 'grp-2' },
       },
       {
-        reviewId: 'r4',
-        score: 7.5,
-        createdAt: '2026-12-13T02:30:00.000Z', // Dec 12 23:30 SP (previous calendar day in SP!)
-        album: { id: 'alb-1' },
+        reviewId: 'r-other',
+        score: 8.0,
+        createdAt: '2026-12-13T12:00:00.000Z', // different album singleton
+        album: { id: 'alb-2' },
         group: { id: 'grp-1' },
       },
       {
-        reviewId: 'r5',
-        score: 9.5,
-        createdAt: '2026-12-12T20:00:00.000Z', // Dec 12 17:00 SP (groups with r4!)
+        reviewId: 'r3',
+        score: 7.5,
+        createdAt: '2026-12-11T20:00:00.000Z', // different day and solo on alb-1
         album: { id: 'alb-1' },
-        group: { id: 'grp-1' },
+        group: null,
       },
     ];
 
     const entries = groupHomeFeedItems(items);
-    expect(entries).toHaveLength(3);
+    expect(entries).toHaveLength(2);
 
-    expect(entries[0]?.kind).toBe('group');
-    if (entries[0]?.kind === 'group') {
-      expect(entries[0].dayKey).toBe('2026-12-13');
-      expect(entries[0].items.map((i) => i.reviewId)).toEqual(['r1', 'r2']);
-    }
+    expect(entries[0]).toEqual({
+      kind: 'group',
+      key: 'alb-1',
+      latestCreatedAt: '2026-12-13T18:00:00.000Z',
+      items: [items[0], items[1], items[3]],
+      tracks: [],
+    });
 
     expect(entries[1]?.kind).toBe('single');
     if (entries[1]?.kind === 'single') {
-      expect(entries[1].item.reviewId).toBe('r3');
-    }
-
-    expect(entries[2]?.kind).toBe('group');
-    if (entries[2]?.kind === 'group') {
-      expect(entries[2].dayKey).toBe('2026-12-12');
-      expect(entries[2].items.map((i) => i.reviewId)).toEqual(['r4', 'r5']);
+      expect(entries[1].item.reviewId).toBe('r-other');
     }
   });
 
-  it('groupHomeFeedItems leaves tracks items unmerged and in order alongside grouped reviews', () => {
+  it('merges reviews and track items for the same album and merges multiple track items without reviews', () => {
     const items = [
+      {
+        kind: 'tracks' as const,
+        id: 'trk-1',
+        createdAt: '2026-12-15T19:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: { id: 'grp-1' },
+        trackCount: 3,
+        topTrack: { title: 'Tudo Que Você Podia Ser', score: 9.5 },
+      },
+      {
+        kind: 'tracks' as const,
+        id: 'trk-only-a',
+        createdAt: '2026-12-15T18:30:00.000Z',
+        album: { id: 'alb-2' },
+        group: null,
+        trackCount: 2,
+        topTrack: { title: 'One More Time', score: 9.0 },
+      },
       {
         kind: 'review' as const,
         reviewId: 'r1',
@@ -264,48 +271,79 @@ describe('match domain helpers', () => {
       },
       {
         kind: 'tracks' as const,
-        id: 'trk-grp-1',
+        id: 'trk-solo',
         createdAt: '2026-12-15T17:00:00.000Z',
-        album: { id: 'alb-1' },
-        group: { id: 'grp-1' },
-        trackCount: 3,
-        topTrack: { title: 'Tudo Que Você Podia Ser', score: 9.5 },
-      },
-      {
-        kind: 'review' as const,
-        reviewId: 'r2',
-        score: 8.5,
-        createdAt: '2026-12-15T16:00:00.000Z',
-        album: { id: 'alb-1' },
-        group: { id: 'grp-1' },
+        album: { id: 'alb-3' },
+        group: null,
+        trackCount: 1,
+        topTrack: { title: 'Nights', score: 10 },
       },
       {
         kind: 'tracks' as const,
-        id: 'trk-grp-2',
-        createdAt: '2026-12-15T15:00:00.000Z',
-        album: { id: 'alb-1' },
-        group: { id: 'grp-1' },
+        id: 'trk-only-b',
+        createdAt: '2026-12-14T15:00:00.000Z',
+        album: { id: 'alb-2' },
+        group: { id: 'grp-2' },
         trackCount: 1,
-        topTrack: { title: 'Cais', score: 9.0 },
+        topTrack: { title: 'Aerodynamic', score: 8.5 },
       },
     ];
 
     const entries = groupHomeFeedItems(items);
     expect(entries).toHaveLength(3);
 
+    // alb-1: 1 review + 1 track item -> group, latestCreatedAt comes from tracks (19:00)
+    expect(entries[0]).toEqual({
+      kind: 'group',
+      key: 'alb-1',
+      latestCreatedAt: '2026-12-15T19:00:00.000Z',
+      items: [items[2]],
+      tracks: [items[0]],
+    });
+
+    // alb-2: 2 track items without reviews -> group
+    expect(entries[1]).toEqual({
+      kind: 'group',
+      key: 'alb-2',
+      latestCreatedAt: '2026-12-15T18:30:00.000Z',
+      items: [],
+      tracks: [items[1], items[4]],
+    });
+
+    // alb-3: 1 track item and 0 reviews -> tracks
+    expect(entries[2]).toEqual({
+      kind: 'tracks',
+      key: 'tracks|trk-solo',
+      item: items[3],
+    });
+  });
+
+  it('picks the latest createdAt across reviews and tracks even when feed order is non-monotonic', () => {
+    const items = [
+      {
+        kind: 'review' as const,
+        reviewId: 'r-older',
+        score: 8.0,
+        createdAt: '2026-12-14T10:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: null,
+      },
+      {
+        kind: 'tracks' as const,
+        id: 'trk-newer',
+        createdAt: '2026-12-15T12:00:00.000Z',
+        album: { id: 'alb-1' },
+        group: null,
+        trackCount: 2,
+        topTrack: { title: 'Cais', score: 9.0 },
+      },
+    ];
+
+    const entries = groupHomeFeedItems(items);
+    expect(entries).toHaveLength(1);
     expect(entries[0]?.kind).toBe('group');
     if (entries[0]?.kind === 'group') {
-      expect(entries[0].items.map((i) => i.reviewId)).toEqual(['r1', 'r2']);
-    }
-
-    expect(entries[1]?.kind).toBe('tracks');
-    if (entries[1]?.kind === 'tracks') {
-      expect(entries[1].item.id).toBe('trk-grp-1');
-    }
-
-    expect(entries[2]?.kind).toBe('tracks');
-    if (entries[2]?.kind === 'tracks') {
-      expect(entries[2].item.id).toBe('trk-grp-2');
+      expect(entries[0].latestCreatedAt).toBe('2026-12-15T12:00:00.000Z');
     }
   });
 

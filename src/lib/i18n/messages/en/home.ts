@@ -39,9 +39,30 @@ const home = {
     other: '{count} scores',
   },
   groupedScoresPreposition: 'on',
+  groupedTracksPeopleCount: {
+    one: '1 person',
+    other: '{count} people',
+  },
+  groupedTracksVerb: {
+    one: 'rated tracks on',
+    other: 'rated tracks on',
+  },
+  groupedTrackChipCount: {
+    one: '1 track',
+    other: '{count} tracks',
+  },
   groupedScoresAria: 'Scores on {title}',
-  showGroupedReviews: 'See all {count} reviews',
+  groupedTracksSummaryAria: 'Rated tracks on {title}',
+  showGroupedReviews: {
+    one: 'See 1 review',
+    other: 'See all {count} reviews',
+  },
+  showGroupedTracks: 'See rated tracks',
   hideGroupedReviews: 'Hide reviews',
+  groupedDetailTracks: {
+    one: '1 track, highlight “{track}”',
+    other: '{count} tracks, highlight “{track}”',
+  },
   groupedReviewsAria: 'Reviews on {title}',
   newerCta: 'Newer',
   loadMoreCta: 'Load more',
