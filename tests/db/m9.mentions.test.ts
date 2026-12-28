@@ -669,4 +669,191 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
       expect(notifsAfterRepeat.rows).toHaveLength(1);
     });
   });
+
+  it('rejects a recommender tagging on behalf of someone else (spoofed tagged_by)', async () => {
+    await withRollback(client, async (db) => {
+      const recommender = await createThrowawayUser(db, 'm9_sp1');
+      const otherMember = await createThrowawayUser(db, 'm9_sp2');
+      const target = await createThrowawayUser(db, 'm9_sp3');
+      const albumId = await createThrowawayAlbum(db, 'Disco Tag Spoof');
+
+      const groupRes = await db.query<{ id: string }>(
+        `insert into public.groups (name, owner_id) values ('Grupo Tag Spoof', $1) returning id`,
+        [recommender],
+      );
+      const groupId = groupRes.rows[0]!.id;
+
+      await db.query(
+        `insert into public.group_members (group_id, user_id, role, rotation_order)
+         values ($1, $2, 'owner', 1), ($1, $3, 'member', 2), ($1, $4, 'member', 3)`,
+        [groupId, recommender, otherMember, target],
+      );
+
+      await db.query(
+        `insert into public.group_albums (group_id, album_id, added_by)
+         values ($1, $2, $3)`,
+        [groupId, albumId, recommender],
+      );
+
+      await impersonateAuthenticated(db, recommender);
+      await expectQueryError(
+        db,
+        `insert into public.group_album_tags (group_id, album_id, user_id, tagged_by)
+         values ($1, $2, $3, $4)`,
+        [groupId, albumId, target, otherMember],
+        /row-level security/,
+      );
+      await resetRole(db);
+
+      const rows = await db.query(
+        `select user_id from public.group_album_tags where group_id = $1 and album_id = $2`,
+        [groupId, albumId],
+      );
+      expect(rows.rows).toHaveLength(0);
+    });
+  });
+
+  it('lets the recommender who tagged remove their own tag even without admin role', async () => {
+    await withRollback(client, async (db) => {
+      const owner = await createThrowawayUser(db, 'm9_rmo');
+      const recommender = await createThrowawayUser(db, 'm9_rmr');
+      const target = await createThrowawayUser(db, 'm9_rmt');
+      const albumId = await createThrowawayAlbum(db, 'Disco Tag Own Delete');
+
+      const groupRes = await db.query<{ id: string }>(
+        `insert into public.groups (name, owner_id) values ('Grupo Tag Own Delete', $1) returning id`,
+        [owner],
+      );
+      const groupId = groupRes.rows[0]!.id;
+
+      await db.query(
+        `insert into public.group_members (group_id, user_id, role, rotation_order)
+         values ($1, $2, 'owner', 1), ($1, $3, 'member', 2), ($1, $4, 'member', 3)`,
+        [groupId, owner, recommender, target],
+      );
+
+      await db.query(
+        `insert into public.group_albums (group_id, album_id, added_by)
+         values ($1, $2, $3)`,
+        [groupId, albumId, recommender],
+      );
+
+      await impersonateAuthenticated(db, recommender);
+      await db.query(
+        `insert into public.group_album_tags (group_id, album_id, user_id, tagged_by)
+         values ($1, $2, $3, $4)`,
+        [groupId, albumId, target, recommender],
+      );
+
+      const deleted = await db.query(
+        `delete from public.group_album_tags
+         where group_id = $1 and album_id = $2 and user_id = $3`,
+        [groupId, albumId, target],
+      );
+      expect(deleted.rowCount).toBe(1);
+      await resetRole(db);
+    });
+  });
+
+  it('lets only the review author delete review mentions', async () => {
+    await withRollback(client, async (db) => {
+      const author = await createThrowawayUser(db, 'm9_dma');
+      const mentioned = await createThrowawayUser(db, 'm9_dmm');
+      const otherMember = await createThrowawayUser(db, 'm9_dmo');
+      const albumId = await createThrowawayAlbum(db, 'Disco Mention Delete');
+
+      const reviewRes = await db.query<{ id: string }>(
+        `insert into public.reviews (user_id, album_id, score, body)
+         values ($1, $2, 8.0, 'Menção para testar delete')
+         returning id`,
+        [author, albumId],
+      );
+      const reviewId = reviewRes.rows[0]!.id;
+
+      await impersonateAuthenticated(db, author);
+      await db.query(
+        `insert into public.review_mentions (review_id, mentioned_user_id)
+         values ($1, $2)`,
+        [reviewId, mentioned],
+      );
+      await resetRole(db);
+
+      await impersonateAuthenticated(db, otherMember);
+      const otherDelete = await db.query(
+        `delete from public.review_mentions
+         where review_id = $1 and mentioned_user_id = $2`,
+        [reviewId, mentioned],
+      );
+      expect(otherDelete.rowCount).toBe(0);
+      await resetRole(db);
+
+      const stillExists = await db.query(
+        `select review_id from public.review_mentions where review_id = $1 and mentioned_user_id = $2`,
+        [reviewId, mentioned],
+      );
+      expect(stillExists.rows).toHaveLength(1);
+
+      await impersonateAuthenticated(db, author);
+      const authorDelete = await db.query(
+        `delete from public.review_mentions
+         where review_id = $1 and mentioned_user_id = $2`,
+        [reviewId, mentioned],
+      );
+      expect(authorDelete.rowCount).toBe(1);
+      await resetRole(db);
+    });
+  });
+
+  it('hides review mentions of a review the viewer cannot see', async () => {
+    await withRollback(client, async (db) => {
+      const author = await createThrowawayUser(db, 'm9_hva');
+      const mentioned = await createThrowawayUser(db, 'm9_hvm');
+      const unratedViewer = await createThrowawayUser(db, 'm9_hvu');
+      const albumId = await createThrowawayAlbum(db, 'Disco Mention Hidden Viewer');
+
+      const groupRes = await db.query<{ id: string }>(
+        `insert into public.groups (name, owner_id, rounds_enabled)
+         values ('Grupo Mention Hidden Viewer', $1, true)
+         returning id`,
+        [author],
+      );
+      const groupId = groupRes.rows[0]!.id;
+
+      await db.query(
+        `insert into public.group_members (group_id, user_id, role, rotation_order)
+         values ($1, $2, 'owner', 1), ($1, $3, 'member', 2), ($1, $4, 'member', 3)`,
+        [groupId, author, mentioned, unratedViewer],
+      );
+
+      await db.query(
+        `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
+         values ($1, 1, $2, $3, 1, now() - interval '1 day', now() - interval '1 hour', now() + interval '5 days')`,
+        [groupId, albumId, author],
+      );
+
+      const reviewRes = await db.query<{ id: string }>(
+        `insert into public.reviews (user_id, album_id, score, body)
+         values ($1, $2, 9.0, 'Menção oculta na rodada')
+         returning id`,
+        [author, albumId],
+      );
+      const reviewId = reviewRes.rows[0]!.id;
+
+      await impersonateAuthenticated(db, author);
+      await db.query(
+        `insert into public.review_mentions (review_id, mentioned_user_id)
+         values ($1, $2)`,
+        [reviewId, mentioned],
+      );
+      await resetRole(db);
+
+      await impersonateAuthenticated(db, unratedViewer);
+      const viewerRows = await db.query(
+        `select review_id from public.review_mentions where review_id = $1`,
+        [reviewId],
+      );
+      expect(viewerRows.rows).toHaveLength(0);
+      await resetRole(db);
+    });
+  });
 });
