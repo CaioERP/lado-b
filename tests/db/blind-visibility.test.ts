@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withRollback } from './support/transaction';
 
 const envFilePath = path.resolve(process.cwd(), '.env.local');
 if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
@@ -11,15 +12,6 @@ if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
 }
 
 const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function withRollback<T>(client: Client, fn: (db: Client) => Promise<T>): Promise<T> {
-  await client.query('begin');
-  try {
-    return await fn(client);
-  } finally {
-    await client.query('rollback');
-  }
-}
 
 async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
   const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
