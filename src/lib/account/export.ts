@@ -1,8 +1,8 @@
 import { resolveAlbumYear } from '@/lib/domain/album';
-import { resolveTopAlbumsSize } from '@/lib/domain/top-albums';
+import { resolveTopAlbumsMode, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 import { resolveTopTracksMode } from '@/lib/domain/top-tracks';
 
-export const ACCOUNT_EXPORT_SCHEMA_VERSION = 1 as const;
+export const ACCOUNT_EXPORT_SCHEMA_VERSION = 2 as const;
 
 export interface ExportAlbumSummary {
   id: string;
@@ -21,6 +21,11 @@ export interface ExportCompactAlbumSummary {
   original_year?: number | null;
 }
 
+export interface ExportPersonSummary {
+  username: string | null;
+  display_name: string;
+}
+
 export interface ExportProfileInput {
   id: string;
   username: string | null;
@@ -28,8 +33,21 @@ export interface ExportProfileInput {
   bio: string | null;
   avatar_url: string | null;
   avatar_color: string;
+  locale?: string | null;
+  is_public?: boolean;
   top_albums_size?: number | null;
+  top_albums_mode?: string | null;
   top_tracks_mode?: string | null;
+  section_order?: readonly string[] | null;
+  hidden_sections?: readonly string[] | null;
+  pinned_review_id?: string | null;
+  now_playing_album_id?: string | null;
+  now_playing_set_at?: string | null;
+  banner_mode?: string | null;
+  banner_pattern?: string | null;
+  banner_color?: string | null;
+  banner_album_id?: string | null;
+  banner_photo_path?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -155,6 +173,59 @@ export interface ExportDiscoveryFeedbackRowInput {
   created_at: string;
 }
 
+export interface ExportGroupAlbumRowInput {
+  note: string | null;
+  added_at: string;
+  group: {
+    id: string;
+    name: string;
+  } | null;
+  album: ExportAlbumSummary | null;
+}
+
+export interface ExportAlbumTagRowInput {
+  created_at: string;
+  group: {
+    id: string;
+    name: string;
+  } | null;
+  album: ExportAlbumSummary | null;
+  person: ExportPersonSummary | null;
+}
+
+export interface ExportMentionMadeRowInput {
+  created_at: string;
+  review_id: string | null;
+  album: ExportAlbumSummary | null;
+  mentioned_user: ExportPersonSummary | null;
+}
+
+export interface ExportMentionReceivedRowInput {
+  created_at: string;
+  notified_at: string | null;
+  review_id: string | null;
+  album: ExportAlbumSummary | null;
+  author: ExportPersonSummary | null;
+}
+
+export interface ExportNotificationRowInput {
+  kind: string;
+  payload: unknown;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface ExportPushPreferencesInput {
+  disabled_kinds: readonly string[];
+  updated_at: string;
+}
+
+export interface ExportPushDeviceRowInput {
+  user_agent: string | null;
+  created_at: string;
+  last_success_at: string | null;
+}
+
 export interface AccountExportInput {
   exportedAt: Date;
   email: string | null;
@@ -171,6 +242,14 @@ export interface AccountExportInput {
   reactions: readonly ExportReactionRowInput[];
   roundPicks: readonly ExportRoundPickRowInput[];
   discoveryFeedback?: readonly ExportDiscoveryFeedbackRowInput[];
+  groupAlbums?: readonly ExportGroupAlbumRowInput[];
+  albumTagsGiven?: readonly ExportAlbumTagRowInput[];
+  albumTagsReceived?: readonly ExportAlbumTagRowInput[];
+  mentionsMade?: readonly ExportMentionMadeRowInput[];
+  mentionsReceived?: readonly ExportMentionReceivedRowInput[];
+  notifications?: readonly ExportNotificationRowInput[];
+  pushPreferences?: ExportPushPreferencesInput | null;
+  pushDevices?: readonly ExportPushDeviceRowInput[];
 }
 
 export interface AccountExportPayload {
@@ -184,8 +263,21 @@ export interface AccountExportPayload {
     bio: string | null;
     avatar_url: string | null;
     avatar_color: string;
+    locale: string | null;
+    is_public: boolean;
     top_albums_size: number;
+    top_albums_mode: string;
     top_tracks_mode: string;
+    section_order: string[];
+    hidden_sections: string[];
+    pinned_review_id: string | null;
+    now_playing_album_id: string | null;
+    now_playing_set_at: string | null;
+    banner_mode: string | null;
+    banner_pattern: string | null;
+    banner_color: string | null;
+    banner_album_id: string | null;
+    banner_photo_path: string | null;
     created_at: string;
     updated_at: string;
   } | null;
@@ -286,6 +378,61 @@ export interface AccountExportPayload {
     kind: string;
     created_at: string;
   }>;
+  group_albums: Array<{
+    group_id: string | null;
+    group_name: string | null;
+    album: ExportAlbumSummary | null;
+    note: string | null;
+    added_at: string;
+  }>;
+  album_tags: {
+    given: Array<{
+      group_id: string | null;
+      group_name: string | null;
+      album: ExportAlbumSummary | null;
+      person: ExportPersonSummary | null;
+      created_at: string;
+    }>;
+    received: Array<{
+      group_id: string | null;
+      group_name: string | null;
+      album: ExportAlbumSummary | null;
+      person: ExportPersonSummary | null;
+      created_at: string;
+    }>;
+  };
+  mentions: {
+    made: Array<{
+      review_id: string | null;
+      album: ExportAlbumSummary | null;
+      mentioned_user: ExportPersonSummary | null;
+      created_at: string;
+    }>;
+    received: Array<{
+      review_id: string | null;
+      album: ExportAlbumSummary | null;
+      author: ExportPersonSummary | null;
+      created_at: string;
+      notified_at: string | null;
+    }>;
+  };
+  notifications: Array<{
+    kind: string;
+    payload: unknown;
+    created_at: string;
+    read_at: string | null;
+  }>;
+  push: {
+    preferences: {
+      disabled_kinds: string[];
+      updated_at: string;
+    } | null;
+    devices: Array<{
+      user_agent: string | null;
+      created_at: string;
+      last_success_at: string | null;
+    }>;
+  };
 }
 
 const DEFAULT_EXPORT_TIMEZONE = 'America/Sao_Paulo';
@@ -355,6 +502,27 @@ function shapeCompactAlbum(
   };
 }
 
+function shapePerson(person: ExportPersonSummary | null | undefined): ExportPersonSummary | null {
+  if (!person) {
+    return null;
+  }
+
+  return {
+    username: person.username ?? null,
+    display_name: person.display_name,
+  };
+}
+
+function shapeAlbumTagRow(row: ExportAlbumTagRowInput) {
+  return {
+    group_id: row.group?.id ?? null,
+    group_name: row.group?.name ?? null,
+    album: shapeAlbum(row.album),
+    person: shapePerson(row.person),
+    created_at: row.created_at,
+  };
+}
+
 export function buildAccountExportPayload(input: AccountExportInput): AccountExportPayload {
   return {
     schema_version: ACCOUNT_EXPORT_SCHEMA_VERSION,
@@ -368,8 +536,21 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
           bio: input.profile.bio,
           avatar_url: input.profile.avatar_url,
           avatar_color: input.profile.avatar_color,
+          locale: input.profile.locale ?? null,
+          is_public: Boolean(input.profile.is_public),
           top_albums_size: resolveTopAlbumsSize(input.profile.top_albums_size),
+          top_albums_mode: resolveTopAlbumsMode(input.profile.top_albums_mode),
           top_tracks_mode: resolveTopTracksMode(input.profile.top_tracks_mode),
+          section_order: [...(input.profile.section_order ?? [])],
+          hidden_sections: [...(input.profile.hidden_sections ?? [])],
+          pinned_review_id: input.profile.pinned_review_id ?? null,
+          now_playing_album_id: input.profile.now_playing_album_id ?? null,
+          now_playing_set_at: input.profile.now_playing_set_at ?? null,
+          banner_mode: input.profile.banner_mode ?? null,
+          banner_pattern: input.profile.banner_pattern ?? null,
+          banner_color: input.profile.banner_color ?? null,
+          banner_album_id: input.profile.banner_album_id ?? null,
+          banner_photo_path: input.profile.banner_photo_path ?? null,
           created_at: input.profile.created_at,
           updated_at: input.profile.updated_at,
         }
@@ -485,5 +666,50 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
       kind: row.kind,
       created_at: row.created_at,
     })),
+    group_albums: (input.groupAlbums ?? []).map((row) => ({
+      group_id: row.group?.id ?? null,
+      group_name: row.group?.name ?? null,
+      album: shapeAlbum(row.album),
+      note: row.note ?? null,
+      added_at: row.added_at,
+    })),
+    album_tags: {
+      given: (input.albumTagsGiven ?? []).map(shapeAlbumTagRow),
+      received: (input.albumTagsReceived ?? []).map(shapeAlbumTagRow),
+    },
+    mentions: {
+      made: (input.mentionsMade ?? []).map((row) => ({
+        review_id: row.review_id ?? null,
+        album: shapeAlbum(row.album),
+        mentioned_user: shapePerson(row.mentioned_user),
+        created_at: row.created_at,
+      })),
+      received: (input.mentionsReceived ?? []).map((row) => ({
+        review_id: row.review_id ?? null,
+        album: shapeAlbum(row.album),
+        author: shapePerson(row.author),
+        created_at: row.created_at,
+        notified_at: row.notified_at ?? null,
+      })),
+    },
+    notifications: (input.notifications ?? []).map((row) => ({
+      kind: row.kind,
+      payload: row.payload,
+      created_at: row.created_at,
+      read_at: row.read_at ?? null,
+    })),
+    push: {
+      preferences: input.pushPreferences
+        ? {
+            disabled_kinds: [...input.pushPreferences.disabled_kinds],
+            updated_at: input.pushPreferences.updated_at,
+          }
+        : null,
+      devices: (input.pushDevices ?? []).map((row) => ({
+        user_agent: row.user_agent ?? null,
+        created_at: row.created_at,
+        last_success_at: row.last_success_at ?? null,
+      })),
+    },
   };
 }
