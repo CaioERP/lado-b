@@ -58,6 +58,7 @@ export interface ListenQueueItem {
   } | null;
   album: {
     id: string;
+    deezerId: number;
     title: string;
     artist: string;
     year: number | null;
@@ -236,7 +237,7 @@ export async function getViewerListenQueue(
   const { data, error } = await supabase
     .from('listen_queue')
     .select(
-      'album_id, added_at, recommended_by, album:albums!listen_queue_album_id_fkey(id, title, artist, year, original_year, cover_url, deezer_url, tracks!tracks_album_id_fkey(duration_s), reviews!reviews_album_id_fkey(score, user_id, created_at)), recommender:profiles!listen_queue_recommended_by_fkey(id, username, display_name, avatar_url, avatar_color)',
+      'album_id, added_at, recommended_by, album:albums!listen_queue_album_id_fkey(id, deezer_id, title, artist, year, original_year, cover_url, deezer_url, tracks!tracks_album_id_fkey(duration_s), reviews!reviews_album_id_fkey(score, user_id, created_at)), recommender:profiles!listen_queue_recommended_by_fkey(id, username, display_name, avatar_url, avatar_color)',
     )
     .eq('user_id', viewerId)
     .eq('album.reviews.user_id', viewerId)
@@ -280,6 +281,7 @@ export async function getViewerListenQueue(
           : null,
       album: {
         id: row.album.id,
+        deezerId: row.album.deezer_id,
         title: row.album.title,
         artist: row.album.artist,
         year: resolveAlbumYear(row.album),
