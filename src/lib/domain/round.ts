@@ -292,8 +292,40 @@ export function resolveRoundScoreTone(options: {
 }
 
 /**
- * Mirrors `_advance_group_rounds_locked` rotation selection to predict the next picker
- * once the current round closes (members must already be sorted by rotation_order asc).
+ * Canonical member rotation comparator mirroring `_advance_group_rounds_locked`
+ * (`supabase/migrations/20261216000000_m6_social.sql`):
+ * `order by gm.rotation_order asc, gm.joined_at asc, gm.user_id asc`.
+ * The SQL function remains authoritative when advancing rounds; this comparator keeps UI
+ * rotation order and predictions consistent with database tie-breaking.
+ */
+export function compareRotationOrder(
+  a: { rotationOrder: number; joinedAt: string; userId: string },
+  b: { rotationOrder: number; joinedAt: string; userId: string },
+): number {
+  if (a.rotationOrder !== b.rotationOrder) {
+    return a.rotationOrder - b.rotationOrder;
+  }
+
+  const aJoinedMs = Date.parse(a.joinedAt);
+  const bJoinedMs = Date.parse(b.joinedAt);
+  if (Number.isFinite(aJoinedMs) && Number.isFinite(bJoinedMs) && aJoinedMs !== bJoinedMs) {
+    return aJoinedMs - bJoinedMs;
+  }
+
+  if (a.userId < b.userId) {
+    return -1;
+  }
+  if (a.userId > b.userId) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Mirrors `_advance_group_rounds_locked` (`supabase/migrations/20261216000000_m6_social.sql`)
+ * rotation selection to predict the next picker once the current round closes.
+ * `membersInRotationOrder` must already be sorted by `compareRotationOrder`
+ * (`rotation_order asc, joined_at asc, user_id asc`); the SQL function remains authoritative.
  */
 export function findNextPickerInRotation<
   T extends { userId: string; displayName: string; rotationOrder: number },

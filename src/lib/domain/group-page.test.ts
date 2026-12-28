@@ -179,9 +179,24 @@ describe('topViewerMatches', () => {
 });
 
 describe('buildPickerOrder', () => {
-  const nina = { userId: 'u1', displayName: 'Nina', rotationOrder: 1 };
-  const leo = { userId: 'u2', displayName: 'Léo', rotationOrder: 2 };
-  const bia = { userId: 'u3', displayName: 'Bia', rotationOrder: 3 };
+  const nina = {
+    userId: 'u1',
+    displayName: 'Nina',
+    rotationOrder: 1,
+    joinedAt: '2026-01-01T00:00:00Z',
+  };
+  const leo = {
+    userId: 'u2',
+    displayName: 'Léo',
+    rotationOrder: 2,
+    joinedAt: '2026-01-02T00:00:00Z',
+  };
+  const bia = {
+    userId: 'u3',
+    displayName: 'Bia',
+    rotationOrder: 3,
+    joinedAt: '2026-01-03T00:00:00Z',
+  };
 
   it('marks picking and next when the current round is awaiting_pick', () => {
     expect(
@@ -264,7 +279,12 @@ describe('buildPickerOrder', () => {
   });
 
   it('sorts members by rotationOrder even when provided out of order', () => {
-    const rafa = { userId: 'u4', displayName: 'Rafa', rotationOrder: 2 };
+    const rafa = {
+      userId: 'u4',
+      displayName: 'Rafa',
+      rotationOrder: 2,
+      joinedAt: '2026-01-02T12:00:00Z',
+    };
     expect(
       buildPickerOrder([bia, rafa, nina], {
         state: 'open',
@@ -275,6 +295,39 @@ describe('buildPickerOrder', () => {
       { member: nina, position: 1, status: 'picked' },
       { member: rafa, position: 2, status: 'next' },
       { member: bia, position: 3, status: null },
+    ]);
+  });
+
+  it('orders tied members like the database', () => {
+    const earlier = {
+      userId: 'u-b',
+      displayName: 'Ana',
+      rotationOrder: 1,
+      joinedAt: '2026-01-01T00:00:00Z',
+    };
+    const later = {
+      userId: 'u-a',
+      displayName: 'Bruno',
+      rotationOrder: 1,
+      joinedAt: '2026-01-02T00:00:00Z',
+    };
+    const nextOrder = {
+      userId: 'u-c',
+      displayName: 'Carla',
+      rotationOrder: 2,
+      joinedAt: '2025-12-01T00:00:00Z',
+    };
+
+    expect(
+      buildPickerOrder([nextOrder, later, earlier], {
+        state: 'open',
+        pickerId: earlier.userId,
+        pickerRotationOrder: 1,
+      }),
+    ).toEqual([
+      { member: earlier, position: 1, status: 'picked' },
+      { member: later, position: 2, status: null },
+      { member: nextOrder, position: 3, status: 'next' },
     ]);
   });
 

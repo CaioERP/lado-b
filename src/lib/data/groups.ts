@@ -538,7 +538,9 @@ export async function getGroupDetail(
         'user_id, role, joined_at, rotation_order, profile:profiles!group_members_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
       )
       .eq('group_id', groupId)
-      .order('joined_at', { ascending: true }),
+      .order('rotation_order', { ascending: true })
+      .order('joined_at', { ascending: true })
+      .order('user_id', { ascending: true }),
     supabase
       .from('group_album_stats')
       .select(
@@ -741,7 +743,8 @@ export async function getGroupSettingsData(
       )
       .eq('group_id', groupId)
       .order('rotation_order', { ascending: true })
-      .order('joined_at', { ascending: true }),
+      .order('joined_at', { ascending: true })
+      .order('user_id', { ascending: true }),
     supabase
       .from('rounds')
       .select('number, album_id, closes_at')
