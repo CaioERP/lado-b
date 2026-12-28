@@ -20,21 +20,24 @@ export async function VisitorShell({ initialPath, children }: VisitorShellProps)
       <SkipLink />
 
       <header className="sticky top-0 z-20 border-b border-linha bg-vinil/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-[680px] items-center justify-between gap-4 px-5 py-3">
+        <div className="mx-auto flex w-full max-w-[680px] items-center justify-between gap-2 px-5 py-3 sm:gap-4">
           <Link
             href="/login"
-            className="inline-flex min-h-11 items-center"
+            className="inline-flex min-h-11 shrink-0 items-center"
             aria-label={t('visitorSignInAria')}
           >
             <Wordmark size="sm" />
           </Link>
 
-          <VisitorLoginLink
-            initialPath={initialPath}
-            className="inline-flex min-h-11 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
-          >
-            {t('visitorSignIn')}
-          </VisitorLoginLink>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <LanguageSwitchLink className="inline-flex min-h-11 items-center whitespace-nowrap px-2 text-caption text-encarte transition-colors hover:text-papel" />
+            <VisitorLoginLink
+              initialPath={initialPath}
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+            >
+              {t('visitorSignIn')}
+            </VisitorLoginLink>
+          </div>
         </div>
       </header>
 
@@ -68,7 +71,6 @@ export async function VisitorShell({ initialPath, children }: VisitorShellProps)
             >
               {t('visitorFooterFeedback')}
             </ExternalLink>
-            <LanguageSwitchLink className="inline-flex min-h-11 items-center transition-colors hover:text-papel" />
           </div>
         </div>
       </footer>

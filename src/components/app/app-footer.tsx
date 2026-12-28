@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { getTranslations } from '@/lib/i18n/server';
-import { LanguageSwitchLink } from './language-switch-link';
 
 export const GITHUB_REPO_URL = 'https://github.com/CaioERP/lado-b';
 /** Issue chooser: bug report, idea, or a blank issue. */
@@ -61,7 +60,6 @@ export async function AppFooter({ isAdmin = false }: AppFooterProps) {
             {t('admin')}
           </Link>
         ) : null}
-        <LanguageSwitchLink className={footerLinkClass} />
       </div>
     </footer>
   );

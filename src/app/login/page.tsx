@@ -55,10 +55,13 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <TranslationsProvider namespaces={['auth']}>
-      <main className="flex min-h-dvh flex-col justify-center bg-vinil px-5 py-10">
+      <main className="flex min-h-dvh flex-col bg-vinil px-5 pb-14 pt-4">
         <PushSignedOutCleanup />
         <RecentSearchesSignedOutCleanup />
-        <div className="mx-auto w-full max-w-[440px]">
+        <div className="flex justify-end">
+          <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte transition-colors hover:text-papel" />
+        </div>
+        <div className="mx-auto my-auto w-full max-w-[440px] py-4">
           <header className="mb-8">
             <Wordmark size="lg" />
             <h1 className="display-condensed mt-6 text-headline text-papel">{t('heroHeading')}</h1>
@@ -118,7 +121,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             >
               {t('footerPrivacy')}
             </Link>
-            <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel" />
           </footer>
         </div>
       </main>
