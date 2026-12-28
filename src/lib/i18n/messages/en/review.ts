@@ -67,7 +67,7 @@ const review = {
   deleteSheetDescription: 'Your score and comment for "{albumTitle}" will be permanently removed.',
   deleteConfirmCta: 'Delete review',
   unsavedConfirmTitle: 'Close without saving?',
-  unsavedConfirmBody: 'Your draft stays saved while this page is open.',
+  unsavedConfirmBody: 'Your draft stays saved on this device.',
   unsavedKeepEditingCta: 'Keep editing',
   unsavedCloseKeepDraftCta: 'Close and keep draft',
   tagViciante: 'Addictive',

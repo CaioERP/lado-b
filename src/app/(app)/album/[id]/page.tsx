@@ -382,6 +382,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
     <TranslationsProvider namespaces={['album', 'review', 'social', 'cards']}>
       <AlbumRatingProvider
         key={`rating-${album.id}`}
+        viewerId={session.user.id}
         albumId={album.id}
         albumTitle={album.title}
         initialReview={viewerReview}

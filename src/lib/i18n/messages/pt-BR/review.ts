@@ -67,7 +67,7 @@ const review = {
     'Sua nota e comentário de "{albumTitle}" serão removidos permanentemente.',
   deleteConfirmCta: 'Apagar avaliação',
   unsavedConfirmTitle: 'Fechar sem salvar?',
-  unsavedConfirmBody: 'Seu rascunho fica guardado enquanto esta página estiver aberta.',
+  unsavedConfirmBody: 'Seu rascunho fica guardado neste aparelho.',
   unsavedKeepEditingCta: 'Continuar editando',
   unsavedCloseKeepDraftCta: 'Fechar e guardar rascunho',
   tagViciante: 'Viciante',

@@ -69,10 +69,28 @@ test.describe('Rating flow & album rework (read-only)', () => {
     await headerScore.getByRole('button', { name: 'Avaliar', exact: true }).click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Comentário')).toHaveValue(draftText);
-    // Clear draft so Escape closes cleanly
-    await dialog.getByLabel('Comentário').fill('');
+
+    // Draft and Rascunho badge survive a full page reload on the same device
+    await expect(unsavedConfirm).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(unsavedConfirm).toBeVisible();
+    await expect(unsavedConfirm).toContainText('Seu rascunho fica guardado neste aparelho.');
+    await unsavedConfirm.getByRole('button', { name: 'Fechar e guardar rascunho' }).click();
     await expect(dialog).toBeHidden();
+    await expect(headerScore.getByText('Rascunho', { exact: true })).toBeVisible();
+
+    await page.reload();
+    const headerAfterReload = page.getByTestId('album-header-score');
+    await expect(headerAfterReload.getByText('Rascunho', { exact: true })).toBeVisible();
+    await headerAfterReload.getByRole('button', { name: 'Avaliar', exact: true }).click();
+    const dialogAfterReload = page.locator('dialog[open]');
+    await expect(dialogAfterReload).toBeVisible();
+    await expect(dialogAfterReload.getByLabel('Comentário')).toHaveValue(draftText);
+
+    // Clear draft so Escape closes cleanly and read-only fixture stays untouched
+    await dialogAfterReload.getByLabel('Comentário').fill('');
+    await page.keyboard.press('Escape');
+    await expect(dialogAfterReload).toBeHidden();
 
     // Friends' scores gate shows who rated count + avatars without leaking scores
     const gate = page.getByTestId('friends-scores-gate');

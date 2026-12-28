@@ -494,6 +494,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
               <div className="space-y-2 pt-1">
                 <RoundRatingSheet
+                  viewerId={session.user.id}
                   groupId={group.id}
                   groupName={group.name}
                   roundNumber={round.number}

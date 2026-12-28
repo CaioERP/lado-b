@@ -13,6 +13,7 @@ import {
 import { TracklistSection } from '@/app/(app)/album/[id]/tracklist-section';
 import { ShareCardButton } from '@/components/cards/share-card-button';
 import { ReviewMentionEditor } from '@/components/reviews/review-mention-editor';
+import { useReviewDraft } from '@/components/reviews/use-review-draft';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
 import { Sheet, type SheetVariant } from '@/components/ui/sheet';
@@ -63,6 +64,7 @@ export interface RatingSheetProps {
   title: string;
   description?: string;
   variant?: SheetVariant;
+  viewerId?: string;
   albumId: string;
   albumTitle: string;
   initialReview: AlbumReviewItem | null;
@@ -97,6 +99,7 @@ export function RatingSheet({
   title,
   description,
   variant = 'drawer',
+  viewerId,
   albumId,
   albumTitle,
   initialReview,
@@ -120,9 +123,15 @@ export function RatingSheet({
   const unsavedConfirmRef = useRef<HTMLDivElement>(null);
 
   const baseline = useMemo(() => toBaseline(initialReview), [initialReview]);
-  const [uncontrolledDraft, setUncontrolledDraft] = useState<ReviewDraft>(() =>
-    createReviewDraft(baseline),
-  );
+  const {
+    draft: uncontrolledDraft,
+    setDraft: setUncontrolledDraft,
+    resetDraft: resetUncontrolledDraft,
+  } = useReviewDraft({
+    viewerId: controlledDraft === undefined ? (viewerId ?? null) : null,
+    albumId: controlledDraft === undefined ? albumId : null,
+    baseline,
+  });
   const currentDraft = controlledDraft ?? uncontrolledDraft;
 
   const [showAllTags, setShowAllTags] = useState(false);
@@ -269,11 +278,11 @@ export function RatingSheet({
         },
       };
 
-      const cleanDraft = createReviewDraft(toBaseline(saved));
+      const nextBaseline = toBaseline(saved);
       if (onDraftChange) {
-        onDraftChange(cleanDraft);
+        onDraftChange(createReviewDraft(nextBaseline));
       } else {
-        setUncontrolledDraft(cleanDraft);
+        resetUncontrolledDraft(nextBaseline);
       }
       setConfirmingDelete(false);
       setConfirmingUnsavedClose(false);
@@ -293,11 +302,10 @@ export function RatingSheet({
         return;
       }
 
-      const emptyDraft = createReviewDraft(null);
       if (onDraftChange) {
-        onDraftChange(emptyDraft);
+        onDraftChange(createReviewDraft(null));
       } else {
-        setUncontrolledDraft(emptyDraft);
+        resetUncontrolledDraft(null);
       }
       setConfirmingDelete(false);
       onDeleted?.(result.notice);
