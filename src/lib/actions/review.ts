@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import {
   diffMentionedUserIds,
   extractReviewMentionIds,
@@ -17,8 +18,6 @@ import { parseScoreInput } from '@/lib/domain/score';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SaveReviewInput {
   albumId: string;
@@ -64,7 +63,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
 
-  if (!UUID_REGEX.test(input.albumId)) {
+  if (!isUuid(input.albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
@@ -84,7 +83,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   }
 
   const favoriteTrackId = input.favoriteTrackId?.trim() || null;
-  if (favoriteTrackId && !UUID_REGEX.test(favoriteTrackId)) {
+  if (favoriteTrackId && !isUuid(favoriteTrackId)) {
     return { ok: false, error: t('errInvalidFavoriteTrack') };
   }
 
@@ -283,7 +282,7 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 

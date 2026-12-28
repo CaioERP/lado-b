@@ -2,13 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { isTopAlbumsSize, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 import type { PinnableAlbumOption } from '@/lib/domain/top-picker';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TopAlbumActionResult =
   { ok: true; position: number | null } | { ok: false; error: string };
@@ -17,7 +16,7 @@ export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumAction
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: tProfile('errInvalidAlbum') };
   }
 
@@ -99,7 +98,7 @@ export async function unpinTopAlbumAction(albumId: string): Promise<TopAlbumActi
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: tProfile('errInvalidAlbum') };
   }
 

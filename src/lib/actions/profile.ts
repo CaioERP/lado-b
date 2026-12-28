@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getActionUser, requireActionUser } from '@/lib/actions/session';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import { isUuid } from '@/lib/data/albums';
 import {
   extractAvatarStoragePath,
   isValidAvatarUrlForUser,
@@ -45,8 +46,6 @@ export type ProfileVisibilityActionResult =
   { ok: true; isPublic: boolean } | { ok: false; error: string };
 export type TopAlbumsModeActionResult =
   { ok: true; mode: TopAlbumsMode } | { ok: false; error: string };
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function mapProfileSaveError(code: string | undefined, message: string, locale: Locale): string {
   const tOnboarding = getTranslator(locale, 'onboarding');
@@ -357,7 +356,7 @@ export async function followUserAction(
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(targetUserId)) {
+  if (!isUuid(targetUserId)) {
     return { ok: false, error: tProfile('errInvalidProfile') };
   }
 
@@ -408,7 +407,7 @@ export async function unfollowUserAction(
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(targetUserId)) {
+  if (!isUuid(targetUserId)) {
     return { ok: false, error: tProfile('errInvalidProfile') };
   }
 

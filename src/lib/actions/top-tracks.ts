@@ -2,13 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import type { PinnableTrackOption } from '@/lib/domain/top-picker';
 import { isTopTracksMode, TOP_TRACKS_SIZE, type TopTracksMode } from '@/lib/domain/top-tracks';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TopTrackActionResult = { ok: true } | { ok: false; error: string };
 
@@ -16,7 +15,7 @@ export async function pinTopTrackAction(trackId: string): Promise<TopTrackAction
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(trackId)) {
+  if (!isUuid(trackId)) {
     return { ok: false, error: tProfile('errInvalidTrack') };
   }
 
@@ -94,7 +93,7 @@ export async function unpinTopTrackAction(trackId: string): Promise<TopTrackActi
   const locale = await getLocale();
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(trackId)) {
+  if (!isUuid(trackId)) {
     return { ok: false, error: tProfile('errInvalidTrack') };
   }
 

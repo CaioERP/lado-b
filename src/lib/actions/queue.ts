@@ -4,10 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { insertListenQueueRow } from '@/lib/actions/queue-insert';
 import { requireActionUser } from '@/lib/actions/session';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
+import { isUuid } from '@/lib/data/albums';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type QueueActionResult = { ok: true; inQueue: boolean } | { ok: false; error: string };
 export type DeezerQueueActionResult = { ok: true; albumId: string } | { ok: false; error: string };
@@ -31,11 +30,11 @@ export async function toggleListenQueueAction(
   const locale = await getLocale();
   const t = getTranslator(locale, 'queue');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  if (recommendedBy !== undefined && recommendedBy !== null && !UUID_REGEX.test(recommendedBy)) {
+  if (recommendedBy !== undefined && recommendedBy !== null && !isUuid(recommendedBy)) {
     return { ok: false, error: t('errInvalidRecommendation') };
   }
 

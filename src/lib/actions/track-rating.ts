@@ -3,14 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import { parseScoreInput } from '@/lib/domain/score';
 import { deriveViewerFavoriteTrack } from '@/lib/domain/track-rating';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Keeps `reviews.favorite_track_id` synced with the viewer's highest-rated track whenever
@@ -110,7 +109,7 @@ export async function saveTrackRatingAction(
   const locale = await getLocale();
   const t = getTranslator(locale, 'album');
 
-  if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
+  if (!isUuid(input.albumId) || !isUuid(input.trackId)) {
     return { ok: false, error: t('errInvalidTrack') };
   }
 
@@ -156,7 +155,7 @@ export async function deleteTrackRatingAction(
   const locale = await getLocale();
   const t = getTranslator(locale, 'album');
 
-  if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
+  if (!isUuid(input.albumId) || !isUuid(input.trackId)) {
     return { ok: false, error: t('errInvalidTrack') };
   }
 
