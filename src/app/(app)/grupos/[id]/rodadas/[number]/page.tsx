@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { RoundNextNotice } from '@/components/rounds/round-next-notice';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { Score } from '@/components/ui/score';
@@ -24,6 +25,7 @@ import {
   formatRoundProgressLabel,
   formatRoundStatusChip,
   isRoundControversial,
+  resolveNextRoundNotice,
 } from '@/lib/domain/round';
 import { emptyReactionSummaries, type ReviewSocialData } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
@@ -124,6 +126,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     groupScore,
     favoriteTrack,
     tracks,
+    nextRound,
   } = data;
 
   const shouldOpenRatingSheet =
@@ -135,6 +138,9 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
+  // Read from the pending list, so a failed progress load never tells someone they missed the round.
+  const viewerMissedDeadline =
+    round.state === 'closed' && pendingMembers.some((member) => member.userId === session.user.id);
   const isViewerPicker = round.picker?.id === session.user.id;
   const canCloseEarly = canCloseRoundEarly({
     state: round.state,
@@ -144,6 +150,15 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   const nextPicker = group.roundsEnabled
     ? findNextPickerInRotation(progress, round.picker?.id ?? null, round.pickerRotationOrder)
     : null;
+  const nextRoundNotice = resolveNextRoundNotice({
+    state: round.state,
+    viewerId: session.user.id,
+    roundsEnabled: group.roundsEnabled,
+    nextRound,
+    predictedPicker: nextPicker
+      ? { userId: nextPicker.userId, displayName: nextPicker.displayName }
+      : null,
+  });
   const closeConfirmationText = canCloseEarly
     ? formatCloseRoundEarlyConfirmation({
         // The viewer reads "você"/"you" (listed first) instead of their own display name.
@@ -365,6 +380,8 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
           )}
         </header>
 
+        <RoundNextNotice notice={nextRoundNotice} groupId={group.id} locale={locale} />
+
         {/* Compact single-line all-rated notice below header (open round when everyone rated) */}
         {round.state === 'open' && allRatedNotice && round.album ? (
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-y border-linha py-2.5">
@@ -480,6 +497,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
               <div className="space-y-2 pt-1">
                 <RoundRatingSheet
+                  viewerId={session.user.id}
                   groupId={group.id}
                   groupName={group.name}
                   roundNumber={round.number}
@@ -506,6 +524,23 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
         ) : (
           /* State 3: Revealed (open + viewer rated, OR closed) — static result immediately */
           <div className="space-y-6">
+            {viewerMissedDeadline && round.album ? (
+              <Surface
+                as="section"
+                aria-label={t('missedDeadlineAria')}
+                data-testid="round-missed-deadline"
+                className="flex flex-wrap items-center justify-between gap-3"
+              >
+                <p className="min-w-0 flex-1 text-body text-papel">{t('missedDeadlineNotice')}</p>
+                <Link
+                  href={`/album/${round.album.id}?avaliar=1`}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-control bg-agulha px-4 py-2.5 text-body font-semibold leading-none text-vinil transition-colors hover:bg-agulha/90 active:bg-agulha/80"
+                >
+                  {t('rateAlbumCta')}
+                </Link>
+              </Surface>
+            ) : null}
+
             {comparison && comparison.ratings.length > 0 ? (
               <RoundReveal
                 roundNumber={round.number}
@@ -573,14 +608,6 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                       className="shrink-0"
                     />
                   </div>
-                ) : null}
-                {!viewerHasReviewed ? (
-                  <Link
-                    href={`/album/${round.album.id}`}
-                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-linha bg-capa px-4 py-2.5 text-body font-semibold text-papel transition-colors hover:bg-linha"
-                  >
-                    {t('rateAlbumCta')}
-                  </Link>
                 ) : null}
               </section>
             )}

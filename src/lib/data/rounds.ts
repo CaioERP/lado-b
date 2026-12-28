@@ -129,6 +129,19 @@ export interface RoundPageData {
   tracks: TrackRow[];
   /** Per-track group average scores strictly from current group members; empty whenever blind. */
   trackGroupAverages: Record<string, GroupTrackAverage>;
+  /**
+   * Real next round (`number + 1`), loaded only when the current round is closed. `null` when it does
+   * not exist yet; `'unknown'` when the lookup failed, so nobody mistakes an error for "not created".
+   */
+  nextRound:
+    | {
+        number: number;
+        state: RoundState;
+        pickerId: string | null;
+        pickerName: string | null;
+      }
+    | 'unknown'
+    | null;
 }
 
 export interface OpenAlbumRoundLink {
@@ -439,6 +452,7 @@ export const getRoundPageData = cache(
     let favoriteTrack: GroupFavoriteTrack | null = null;
     let tracks: TrackRow[] = [];
     let trackGroupAverages: Record<string, GroupTrackAverage> = {};
+    let nextRound: RoundPageData['nextRound'] = null;
 
     const loadAlbumTracks = (albumId: string) =>
       supabase
@@ -501,13 +515,22 @@ export const getRoundPageData = cache(
     };
 
     if (state === 'closed' && row.album !== null) {
-      // Closed rounds are always revealed, so progress, comparison, tracks, and track ratings load concurrently.
-      const [loadedProgress, loadedComparison, tracksRes, trackRatingsRes] = await Promise.all([
-        getRoundProgress(supabase, row.id),
-        getAlbumGroupComparison(supabase, row.album.id, groupId),
-        loadAlbumTracks(row.album.id),
-        loadVisibleAlbumTrackRatings(row.album.id),
-      ]);
+      // Closed rounds are always revealed, so progress, comparison, tracks, track ratings, and next round load concurrently.
+      const [loadedProgress, loadedComparison, tracksRes, trackRatingsRes, nextRoundRes] =
+        await Promise.all([
+          getRoundProgress(supabase, row.id),
+          getAlbumGroupComparison(supabase, row.album.id, groupId),
+          loadAlbumTracks(row.album.id),
+          loadVisibleAlbumTrackRatings(row.album.id),
+          supabase
+            .from('rounds')
+            .select(
+              'number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, picker:profiles!rounds_picker_id_fkey(display_name)',
+            )
+            .eq('group_id', groupId)
+            .eq('number', roundNumber + 1)
+            .maybeSingle(),
+        ]);
       progress = loadedProgress;
       viewerHasReviewed = progress.some(
         (member) => member.userId === viewerId && member.hasReviewed,
@@ -525,6 +548,24 @@ export const getRoundPageData = cache(
       );
       favoriteTrack = trackStats.favoriteTrack;
       trackGroupAverages = trackStats.trackGroupAverages;
+
+      if (nextRoundRes.error) {
+        nextRound = 'unknown';
+      } else if (nextRoundRes.data) {
+        const nextRow = nextRoundRes.data;
+        nextRound = {
+          number: nextRow.number,
+          state: deriveRoundState({
+            albumId: nextRow.album_id,
+            pickerDeadline: nextRow.picker_deadline,
+            opensAt: nextRow.opens_at,
+            closesAt: nextRow.closes_at,
+            closedEarlyBy: nextRow.closed_early_by,
+          }),
+          pickerId: nextRow.picker_id,
+          pickerName: nextRow.picker?.display_name ?? null,
+        };
+      }
     } else {
       const [loadedProgress, tracksRes] = await Promise.all([
         getRoundProgress(supabase, row.id),
@@ -613,6 +654,7 @@ export const getRoundPageData = cache(
       favoriteTrack,
       tracks,
       trackGroupAverages,
+      nextRound,
     };
   },
 );

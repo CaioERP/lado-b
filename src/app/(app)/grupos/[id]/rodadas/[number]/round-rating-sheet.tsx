@@ -2,14 +2,17 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { RatingSheet } from '@/components/reviews/rating-sheet';
+import { RatingSheet, type RatingSheetPublishedResult } from '@/components/reviews/rating-sheet';
+import { useReviewDraft } from '@/components/reviews/use-review-draft';
 import { Button } from '@/components/ui/button';
 import type { TrackRow } from '@/lib/data/albums';
 import { stripAvaliarFromSearch } from '@/lib/domain/rating-sheet';
 import type { TrackRatingSummary } from '@/lib/domain/track-rating';
 import { useTranslations } from '@/lib/i18n/client';
+import { markRoundPublished } from '@/lib/ui/round-published-flag';
 
 interface RoundRatingSheetProps {
+  viewerId: string;
   groupId: string;
   groupName: string;
   roundNumber: number;
@@ -23,6 +26,7 @@ interface RoundRatingSheetProps {
 }
 
 export function RoundRatingSheet({
+  viewerId,
   groupId,
   groupName,
   roundNumber,
@@ -37,6 +41,11 @@ export function RoundRatingSheet({
   const t = useTranslations('rounds');
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(initialOpen);
+  const { draft, setDraft, resetDraft } = useReviewDraft({
+    viewerId,
+    albumId,
+    baseline: null,
+  });
 
   const cleanRoundPath = `/grupos/${groupId}/rodadas/${roundNumber}`;
 
@@ -55,7 +64,11 @@ export function RoundRatingSheet({
     }
   }
 
-  function handlePublished() {
+  function handlePublished(result: RatingSheetPublishedResult) {
+    resetDraft(null);
+    if (!result.wasExisting) {
+      markRoundPublished(groupId, roundNumber);
+    }
     setOpen(false);
     if (typeof window !== 'undefined' && window.location.search.includes('avaliar=')) {
       const nextUrl = stripAvaliarFromSearch(cleanRoundPath, window.location.search);
@@ -87,6 +100,8 @@ export function RoundRatingSheet({
         initialReview={null}
         tracks={tracks}
         trackRatings={trackRatings}
+        draft={draft}
+        onDraftChange={setDraft}
         onPublished={handlePublished}
       />
     </>

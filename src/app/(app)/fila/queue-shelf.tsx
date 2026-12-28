@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { RatingSheet } from '@/components/reviews/rating-sheet';
+import { useReviewDraft } from '@/components/reviews/use-review-draft';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
@@ -23,6 +24,7 @@ import { QueueAlbumSheet } from './queue-album-sheet';
 export const QUEUE_HEADING_ID = 'fila-heading';
 
 interface QueueShelfProps {
+  viewerId: string;
   items: ListenQueueItem[];
 }
 
@@ -37,7 +39,7 @@ function displayName(person: { displayName: string; username: string }): string 
   return person.displayName || person.username;
 }
 
-export function QueueShelf({ items }: QueueShelfProps) {
+export function QueueShelf({ viewerId, items }: QueueShelfProps) {
   const t = useTranslations('queue');
   const router = useRouter();
   const [filter, setFilter] = useState<QueueFilter>('all');
@@ -50,6 +52,13 @@ export function QueueShelf({ items }: QueueShelfProps) {
   const [removal, setRemoval] = useState<{ source: ListenQueueItem[]; ids: string[] }>({
     source: items,
     ids: [],
+  });
+
+  const sheetItem = active?.item ?? null;
+  const { draft, setDraft, resetDraft } = useReviewDraft({
+    viewerId,
+    albumId: sheetItem?.album.id ?? null,
+    baseline: null,
   });
 
   const removedIds = removal.source === items ? removal.ids : [];
@@ -113,8 +122,6 @@ export function QueueShelf({ items }: QueueShelfProps) {
       leaveQueue(item, t('noticeRemoved', { title: item.album.title }));
     });
   }
-
-  const sheetItem = active?.item ?? null;
 
   return (
     <div className="space-y-6">
@@ -261,9 +268,12 @@ export function QueueShelf({ items }: QueueShelfProps) {
             albumId={sheetItem.album.id}
             albumTitle={sheetItem.album.title}
             initialReview={null}
-            onPublished={() =>
-              leaveQueue(sheetItem, t('noticeRated', { title: sheetItem.album.title }))
-            }
+            draft={draft}
+            onDraftChange={setDraft}
+            onPublished={() => {
+              resetDraft(null);
+              leaveQueue(sheetItem, t('noticeRated', { title: sheetItem.album.title }));
+            }}
           />
         </>
       ) : null}

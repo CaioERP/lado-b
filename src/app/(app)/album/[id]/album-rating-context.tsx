@@ -3,19 +3,19 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { RatingSheet, type RatingSheetPublishedResult } from '@/components/reviews/rating-sheet';
+import { useReviewDraft } from '@/components/reviews/use-review-draft';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
 import type { AlbumReviewItem, TrackRow } from '@/lib/data/albums';
 import type { OpenAlbumRoundLink } from '@/lib/data/rounds';
 import {
-  createReviewDraft,
   isReviewDraftDirty,
   stripAvaliarFromSearch,
-  type ReviewDraft,
   type ReviewDraftBaseline,
 } from '@/lib/domain/rating-sheet';
 import type { TrackRatingSummary, ViewerFavoriteTrack } from '@/lib/domain/track-rating';
 import { useTranslations } from '@/lib/i18n/client';
+import { markRoundPublished } from '@/lib/ui/round-published-flag';
 
 interface AlbumRatingContextValue {
   savedReview: AlbumReviewItem | null;
@@ -48,6 +48,7 @@ function toBaseline(review: AlbumReviewItem | null): ReviewDraftBaseline | null 
 }
 
 export interface AlbumRatingProviderProps {
+  viewerId: string;
   albumId: string;
   albumTitle: string;
   initialReview: AlbumReviewItem | null;
@@ -61,6 +62,7 @@ export interface AlbumRatingProviderProps {
 }
 
 export function AlbumRatingProvider({
+  viewerId,
   albumId,
   albumTitle,
   initialReview,
@@ -77,15 +79,17 @@ export function AlbumRatingProvider({
 
   const [savedReview, setSavedReview] = useState<AlbumReviewItem | null>(initialReview);
   const [sheetOpen, setSheetOpen] = useState<boolean>(initialOpenSheet);
-  const [draft, setDraft] = useState<ReviewDraft>(() =>
-    createReviewDraft(toBaseline(initialReview)),
-  );
+  const baseline = useMemo(() => toBaseline(savedReview), [savedReview]);
+  const { draft, setDraft, resetDraft } = useReviewDraft({
+    viewerId,
+    albumId,
+    baseline,
+  });
   const [derivedFavoriteTrack, setDerivedFavoriteTrack] = useState<ViewerFavoriteTrack | null>(
     initialDerivedFavoriteTrack,
   );
   const [notice, setNotice] = useState<string | null>(null);
 
-  const baseline = useMemo(() => toBaseline(savedReview), [savedReview]);
   const hasDraft = useMemo(() => isReviewDraftDirty(draft, baseline), [draft, baseline]);
 
   const cleanAvaliarUrl = useCallback(() => {
@@ -109,32 +113,33 @@ export function AlbumRatingProvider({
   const handlePublished = useCallback(
     ({ review, notice: publishedNotice, wasExisting }: RatingSheetPublishedResult) => {
       setSavedReview(review);
-      setDraft(createReviewDraft(toBaseline(review)));
+      resetDraft(toBaseline(review));
       setSheetOpen(false);
       setNotice(publishedNotice);
       cleanAvaliarUrl();
 
       if (!wasExisting && openRounds.length === 1) {
         const targetRound = openRounds[0]!;
+        markRoundPublished(targetRound.groupId, targetRound.roundNumber);
         router.push(`/grupos/${targetRound.groupId}/rodadas/${targetRound.roundNumber}`);
         return;
       }
 
       router.refresh();
     },
-    [cleanAvaliarUrl, openRounds, router],
+    [cleanAvaliarUrl, openRounds, resetDraft, router],
   );
 
   const handleDeleted = useCallback(
     (deletedNotice: string) => {
       setSavedReview(null);
-      setDraft(createReviewDraft(null));
+      resetDraft(null);
       setSheetOpen(false);
       setNotice(deletedNotice);
       cleanAvaliarUrl();
       router.refresh();
     },
-    [cleanAvaliarUrl, router],
+    [cleanAvaliarUrl, resetDraft, router],
   );
 
   const value = useMemo<AlbumRatingContextValue>(

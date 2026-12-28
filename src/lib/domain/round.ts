@@ -814,3 +814,68 @@ export function summarizeGroupTrackAverages(
   }
   return result;
 }
+
+export type NextRoundNotice =
+  | { kind: 'your_turn'; roundNumber: number }
+  | { kind: 'other_turn'; roundNumber: number; pickerName: string }
+  | { kind: 'waiting_pick'; roundNumber: number }
+  | { kind: 'started'; roundNumber: number }
+  | { kind: 'predicted'; pickerName: string; isViewer: boolean };
+
+/**
+ * Resolves the post-round notice shown below a closed round's header.
+ * Reads the real `number + 1` round first (so historical closed rounds never show a stale
+ * rotation prediction) and falls back to `predictedPicker` only when the next round does not exist yet.
+ * When that lookup failed (`'unknown'`) there is no notice at all: the prediction could be wrong.
+ */
+export function resolveNextRoundNotice(input: {
+  state: RoundState;
+  viewerId: string;
+  roundsEnabled: boolean;
+  nextRound:
+    | {
+        number: number;
+        state: RoundState;
+        pickerId: string | null;
+        pickerName: string | null;
+      }
+    | 'unknown'
+    | null;
+  predictedPicker: { userId: string; displayName: string } | null;
+}): NextRoundNotice | null {
+  if (input.state !== 'closed' || !input.roundsEnabled || input.nextRound === 'unknown') {
+    return null;
+  }
+
+  if (input.nextRound) {
+    if (input.nextRound.state !== 'awaiting_pick') {
+      return { kind: 'started', roundNumber: input.nextRound.number };
+    }
+    if (input.nextRound.pickerId === input.viewerId) {
+      return { kind: 'your_turn', roundNumber: input.nextRound.number };
+    }
+    const cleanPickerName = input.nextRound.pickerName?.trim();
+    if (cleanPickerName) {
+      return {
+        kind: 'other_turn',
+        roundNumber: input.nextRound.number,
+        pickerName: cleanPickerName,
+      };
+    }
+    return { kind: 'waiting_pick', roundNumber: input.nextRound.number };
+  }
+
+  if (input.predictedPicker) {
+    const cleanPredictedName = input.predictedPicker.displayName.trim();
+    const isViewer = input.predictedPicker.userId === input.viewerId;
+    if (isViewer || cleanPredictedName) {
+      return {
+        kind: 'predicted',
+        pickerName: cleanPredictedName,
+        isViewer,
+      };
+    }
+  }
+
+  return null;
+}

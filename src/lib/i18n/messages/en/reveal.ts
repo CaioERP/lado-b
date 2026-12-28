@@ -7,6 +7,7 @@ const reveal = {
   youParen: '(you)',
   favoriteTrackLabel: 'Favorite track:',
   tagsAria: 'Tags',
+  publishedNotice: 'Rating published. Now you can see the group’s ratings.',
 } as const satisfies MessageShape<typeof ptReveal>;
 
 export default reveal;

@@ -25,7 +25,7 @@ export default async function FilaPage() {
 
   return (
     <TranslationsProvider namespaces={['queue', 'review']}>
-      <QueueShelf items={items} />
+      <QueueShelf viewerId={session.user.id} items={items} />
     </TranslationsProvider>
   );
 }

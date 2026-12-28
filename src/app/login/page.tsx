@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { PushSignedOutCleanup } from '@/components/app/push-signed-out-cleanup';
+import { ReviewDraftsSignedOutCleanup } from '@/components/reviews/review-drafts-cleanup';
 import { RecentSearchesSignedOutCleanup } from '@/components/search/recent-searches-cleanup';
 import { Surface } from '@/components/ui/surface';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -58,6 +59,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <main className="flex min-h-dvh flex-col bg-vinil px-5 pb-14 pt-4">
         <PushSignedOutCleanup />
         <RecentSearchesSignedOutCleanup />
+        <ReviewDraftsSignedOutCleanup />
         <div className="flex justify-end">
           <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte transition-colors hover:text-papel" />
         </div>
