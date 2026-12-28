@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import type { Database } from '@/lib/supabase/database.types';
-import { getMatchesWithPeople, getSuggestedCommonAlbums } from './match';
+import { getMatchDetails, getMatchesWithPeople, getSuggestedCommonAlbums } from './match';
 
 const VIEWER_ID = '11111111-1111-4111-8111-111111111111';
 const TARGET_ID = '22222222-2222-4222-8222-222222222222';
@@ -210,5 +210,112 @@ describe('getMatchesWithPeople', () => {
     expect(result.get(failId)).toBeNull();
     expect(result.get(throwId)).toBeNull();
     expect(result.has(ids[24]!)).toBe(false);
+  });
+});
+
+describe('getMatchDetails', () => {
+  it('parses agreements, clashes, common genres, and divergent genres while dropping invalid entries', async () => {
+    const rpc = async () => ({
+      data: [
+        {
+          agreements: [
+            {
+              album_id: 'alb-1',
+              title: 'Acabou Chorare',
+              artist: 'Novos Baianos',
+              year: '1972',
+              cover_url: 'https://img.example/acabou.jpg',
+              score_u: '9.5',
+              score_v: 9,
+              d: 0.5,
+              abs_diff: '0.5',
+            },
+            {
+              album_id: 'alb-bad',
+              title: '', // invalid empty title
+              artist: 'Nobody',
+              score_u: 8,
+              score_v: 8,
+              d: 0,
+              abs_diff: 0,
+            },
+            'not-an-object',
+          ],
+          clashes: [
+            {
+              album_id: 'alb-2',
+              title: 'Album Two',
+              artist: 'Artist Two',
+              year: null,
+              cover_url: null,
+              score_u: 9,
+              score_v: 4,
+              d: 5,
+              abs_diff: 5,
+            },
+          ],
+          common_genres: [
+            {
+              genre_id: 'gen-1',
+              slug: 'mpb',
+              name: 'MPB',
+              source: null, // defaults to 'deezer'
+              affinity_u: '0.9',
+              affinity_v: 0.85,
+            },
+            {
+              genre_id: 'gen-bad',
+              slug: 'rock',
+              // missing name
+              affinity_u: 0.5,
+              affinity_v: 0.5,
+            },
+          ],
+          divergent_genres: 'not-an-array',
+        },
+      ],
+      error: null,
+    });
+
+    const supabase = { rpc } as unknown as SupabaseClient<Database>;
+    const details = await getMatchDetails(supabase, VIEWER_ID, TARGET_ID);
+
+    expect(details.agreements).toEqual([
+      {
+        albumId: 'alb-1',
+        title: 'Acabou Chorare',
+        artist: 'Novos Baianos',
+        year: 1972,
+        coverUrl: 'https://img.example/acabou.jpg',
+        scoreU: 9.5,
+        scoreV: 9,
+        d: 0.5,
+        absDiff: 0.5,
+      },
+    ]);
+    expect(details.clashes).toEqual([
+      {
+        albumId: 'alb-2',
+        title: 'Album Two',
+        artist: 'Artist Two',
+        year: null,
+        coverUrl: null,
+        scoreU: 9,
+        scoreV: 4,
+        d: 5,
+        absDiff: 5,
+      },
+    ]);
+    expect(details.commonGenres).toEqual([
+      {
+        genreId: 'gen-1',
+        slug: 'mpb',
+        name: 'MPB',
+        source: 'deezer',
+        affinityU: 0.9,
+        affinityV: 0.85,
+      },
+    ]);
+    expect(details.divergentGenres).toEqual([]);
   });
 });

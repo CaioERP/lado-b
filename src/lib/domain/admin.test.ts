@@ -245,4 +245,55 @@ describe('parseAdminUsageStats', () => {
     expect(parsed?.topAlbums[0]?.title).toBe('Clube da Esquina');
     expect(parsed?.topGenres[0]?.name).toBe('MPB');
   });
+
+  it('returns null when any required block is missing and preserves defaults and list filtering', () => {
+    const base = {
+      overview: { total_users: -3, new_users_7d: '2.9' },
+      funnel: {},
+      groups: { avg_members: '4.5' },
+      rounds: { avg_participation_pct: null },
+      reviews: { pct_with_text: '50.5' },
+      social: {},
+      discovery: { known: '3', bad: 'abc', neg: -2 },
+      weekly: [
+        { week_start: '2026-12-07', new_users: '2', reviews: -1 },
+        { week_start: '   ', new_users: 1, reviews: 1 },
+        42,
+      ],
+      top_albums: [
+        { title: 'Transa', artist: 'Caetano Veloso', review_count: 3, avg_score: '9.0' },
+        { title: '', artist: 'Missing Title' },
+      ],
+      top_genres: [{ name: 'MPB', review_count: 4 }, { review_count: 2 }],
+      storage: { db_size_bytes: 100, limit_bytes: 0 },
+    };
+
+    expect(parseAdminUsageStats({ ...base, storage: undefined })).toBeNull();
+
+    const parsed = parseAdminUsageStats(base);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.overview).toEqual({
+      totalUsers: 0,
+      newUsers7d: 2,
+      newUsers30d: 0,
+      activeUsers7d: 0,
+      activeUsers30d: 0,
+    });
+    expect(parsed?.groups.avgMembers).toBe(4.5);
+    expect(parsed?.reviews.pctWithText).toBe(50.5);
+    expect(parsed?.discovery).toEqual({ known: 3, bad: 0, neg: 0 });
+    expect(parsed?.weekly).toEqual([{ weekStart: '2026-12-07', newUsers: 2, reviews: 0 }]);
+    expect(parsed?.topAlbums).toEqual([
+      {
+        albumId: null,
+        title: 'Transa',
+        artist: 'Caetano Veloso',
+        coverUrl: null,
+        reviewCount: 3,
+        avgScore: 9,
+      },
+    ]);
+    expect(parsed?.topGenres).toEqual([{ name: 'MPB', reviewCount: 4 }]);
+    expect(parsed?.storage).toEqual({ dbSizeBytes: 100, limitBytes: 1 });
+  });
 });

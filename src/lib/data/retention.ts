@@ -19,7 +19,16 @@ import {
   type ScoreDistributionSummary,
 } from '@/lib/domain/score';
 import type { PolemicaData } from '@/lib/domain/social';
-import type { Database, Json } from '@/lib/supabase/database.types';
+import type { Database } from '@/lib/supabase/database.types';
+import {
+  arrayOf,
+  field,
+  num,
+  object,
+  optional,
+  str,
+  withDefault,
+} from '@/lib/supabase/json-decode';
 
 export interface MatchRecommendationItem {
   albumId: string;
@@ -156,245 +165,121 @@ export interface ReviewCardData {
   };
 }
 
-function isRecord(value: Json | null | undefined): value is Record<string, Json | undefined> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const parseAlbumHighlight = object({
+  albumId: field('album_id', str),
+  title: str,
+  artist: str,
+  year: optional(num),
+  coverUrl: field('cover_url', optional(str)),
+  score: num,
+  ratingCount: field('rating_count', optional(num)),
+});
 
-function parseNumber(value: Json | number | null | undefined): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
+const decodeDistributionInputs = arrayOf(
+  object({
+    score: num,
+    count: num,
+  }),
+);
 
-function parseString(value: Json | null | undefined): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
-function parseAlbumHighlight(raw: Json | null | undefined): RetroAlbumHighlight | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const albumId = parseString(raw.album_id);
-  const title = parseString(raw.title);
-  const artist = parseString(raw.artist);
-  const score = parseNumber(raw.score);
-  if (!albumId || !title || !artist || score === null) {
-    return null;
-  }
-  return {
-    albumId,
-    title,
-    artist,
-    year: parseNumber(raw.year),
-    coverUrl: parseString(raw.cover_url),
-    score,
-    ratingCount: parseNumber(raw.rating_count),
-  };
-}
-
-function parseDistribution(raw: Json | null | undefined): ScoreDistributionSummary {
-  const inputs: ScoreCountInput[] = [];
-  if (Array.isArray(raw)) {
-    for (const entry of raw) {
-      if (!isRecord(entry)) {
-        continue;
-      }
-      const score = parseNumber(entry.score);
-      const count = parseNumber(entry.count);
-      if (score !== null && count !== null) {
-        inputs.push({ score, count });
-      }
-    }
-  }
+function parseDistribution(raw: unknown): ScoreDistributionSummary {
+  const inputs: ScoreCountInput[] = decodeDistributionInputs(raw);
   return buildScoreDistribution(inputs);
 }
 
-function parseTopGenres(raw: Json | null | undefined): RetroGenreItem[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const items: RetroGenreItem[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) {
-      continue;
-    }
-    const genreId = parseString(entry.genre_id);
-    const slug = parseString(entry.slug);
-    const name = parseString(entry.name);
-    const albumCount = parseNumber(entry.album_count);
-    const avgScore = parseNumber(entry.avg_score);
-    if (!genreId || !slug || !name || albumCount === null || avgScore === null) {
-      continue;
-    }
-    items.push({ genreId, slug, name, albumCount, avgScore });
-  }
-  return items;
-}
+const parseTopGenres = arrayOf(
+  object({
+    genreId: field('genre_id', str),
+    slug: str,
+    name: str,
+    albumCount: field('album_count', num),
+    avgScore: field('avg_score', num),
+  }),
+);
 
-function parseTopMatch(raw: Json | null | undefined): RetroTopMatch | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const userId = parseString(raw.user_id);
-  const username = parseString(raw.username);
-  const displayName = parseString(raw.display_name);
-  const finalMatch = parseNumber(raw.final_match);
-  const commonCount = parseNumber(raw.common_count);
-  const sharedInPeriod = parseNumber(raw.shared_in_period);
-  if (
-    !userId ||
-    !username ||
-    !displayName ||
-    finalMatch === null ||
-    commonCount === null ||
-    sharedInPeriod === null
-  ) {
-    return null;
-  }
-  return {
-    userId,
-    username,
-    displayName,
-    avatarUrl: parseString(raw.avatar_url),
-    avatarColor: parseString(raw.avatar_color) ?? '#B9A6FF',
-    finalMatch,
-    commonCount,
-    sharedInPeriod,
-  };
-}
+const parseTopMatch = object({
+  userId: field('user_id', str),
+  username: str,
+  displayName: field('display_name', str),
+  avatarUrl: field('avatar_url', optional(str)),
+  avatarColor: field('avatar_color', withDefault(str, '#B9A6FF')),
+  finalMatch: field('final_match', num),
+  commonCount: field('common_count', num),
+  sharedInPeriod: field('shared_in_period', num),
+});
 
-function parseActiveMember(raw: Json | null | undefined): RetroActiveMember | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const userId = parseString(raw.user_id);
-  const username = parseString(raw.username);
-  const displayName = parseString(raw.display_name);
-  const reviewCount = parseNumber(raw.review_count);
-  const avgScore = parseNumber(raw.avg_score);
-  if (!userId || !username || !displayName || reviewCount === null || avgScore === null) {
-    return null;
-  }
-  return {
-    userId,
-    username,
-    displayName,
-    avatarUrl: parseString(raw.avatar_url),
-    avatarColor: parseString(raw.avatar_color) ?? '#B9A6FF',
-    reviewCount,
-    avgScore,
-  };
-}
+const parseActiveMember = object({
+  userId: field('user_id', str),
+  username: str,
+  displayName: field('display_name', str),
+  avatarUrl: field('avatar_url', optional(str)),
+  avatarColor: field('avatar_color', withDefault(str, '#B9A6FF')),
+  reviewCount: field('review_count', num),
+  avgScore: field('avg_score', num),
+});
 
-function parseRoundResults(raw: Json | null | undefined): RetroRoundResult[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const items: RetroRoundResult[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) {
-      continue;
-    }
-    const roundId = parseString(entry.round_id);
-    const number = parseNumber(entry.number);
-    const albumId = parseString(entry.album_id);
-    const title = parseString(entry.title);
-    const artist = parseString(entry.artist);
-    const closesAt = parseString(entry.closes_at);
-    const ratingCount = parseNumber(entry.rating_count);
-    if (
-      !roundId ||
-      number === null ||
-      !albumId ||
-      !title ||
-      !artist ||
-      !closesAt ||
-      ratingCount === null
-    ) {
-      continue;
-    }
-    items.push({
-      roundId,
-      number,
-      albumId,
-      title,
-      artist,
-      coverUrl: parseString(entry.cover_url),
-      pickerDisplayName: parseString(entry.picker_display_name),
-      closesAt,
-      averageScore: parseNumber(entry.average_score),
-      ratingCount,
-    });
-  }
-  return items;
-}
+const parseRoundResults = arrayOf(
+  object({
+    roundId: field('round_id', str),
+    number: num,
+    albumId: field('album_id', str),
+    title: str,
+    artist: str,
+    coverUrl: field('cover_url', optional(str)),
+    pickerDisplayName: field('picker_display_name', optional(str)),
+    closesAt: field('closes_at', str),
+    averageScore: field('average_score', optional(num)),
+    ratingCount: field('rating_count', num),
+  }),
+);
 
-function parsePolemicaJson(raw: Json | null | undefined): PolemicaData | null {
-  if (!isRecord(raw)) {
-    return null;
-  }
-  const albumId = parseString(raw.album_id);
-  const albumTitle = parseString(raw.album_title);
-  const albumArtist = parseString(raw.album_artist);
-  const ratingCount = parseNumber(raw.rating_count);
-  const stdDev = parseNumber(raw.stddev);
-  const meanScore = parseNumber(raw.mean_score);
-  const minScore = parseNumber(raw.min_score);
-  const maxScore = parseNumber(raw.max_score);
-  const spread = parseNumber(raw.spread);
-  const minUserId = parseString(raw.min_user_id);
-  const minUsername = parseString(raw.min_username);
-  const minDisplayName = parseString(raw.min_display_name);
-  const maxUserId = parseString(raw.max_user_id);
-  const maxUsername = parseString(raw.max_username);
-  const maxDisplayName = parseString(raw.max_display_name);
+const decodePolemicaRow = object({
+  albumId: field('album_id', str),
+  albumTitle: field('album_title', str),
+  albumArtist: field('album_artist', str),
+  albumYear: field('album_year', optional(num)),
+  albumCoverUrl: field('album_cover_url', optional(str)),
+  ratingCount: field('rating_count', num),
+  stdDev: field('stddev', num),
+  meanScore: field('mean_score', num),
+  minScore: field('min_score', num),
+  maxScore: field('max_score', num),
+  spread: num,
+  minUserId: field('min_user_id', str),
+  minUsername: field('min_username', str),
+  minDisplayName: field('min_display_name', str),
+  maxUserId: field('max_user_id', str),
+  maxUsername: field('max_username', str),
+  maxDisplayName: field('max_display_name', str),
+});
 
-  if (
-    !albumId ||
-    !albumTitle ||
-    !albumArtist ||
-    ratingCount === null ||
-    stdDev === null ||
-    meanScore === null ||
-    minScore === null ||
-    maxScore === null ||
-    spread === null ||
-    !minUserId ||
-    !minUsername ||
-    !minDisplayName ||
-    !maxUserId ||
-    !maxUsername ||
-    !maxDisplayName
-  ) {
+function parsePolemicaJson(raw: unknown): PolemicaData | null {
+  const parsed = decodePolemicaRow(raw);
+  if (!parsed) {
     return null;
   }
 
   return {
-    albumId,
-    albumTitle,
-    albumArtist,
-    albumYear: parseNumber(raw.album_year),
-    albumCoverUrl: parseString(raw.album_cover_url),
-    ratingCount,
-    stdDev,
-    meanScore,
-    minScore,
-    maxScore,
-    spread,
+    albumId: parsed.albumId,
+    albumTitle: parsed.albumTitle,
+    albumArtist: parsed.albumArtist,
+    albumYear: parsed.albumYear,
+    albumCoverUrl: parsed.albumCoverUrl,
+    ratingCount: parsed.ratingCount,
+    stdDev: parsed.stdDev,
+    meanScore: parsed.meanScore,
+    minScore: parsed.minScore,
+    maxScore: parsed.maxScore,
+    spread: parsed.spread,
     minRater: {
-      userId: minUserId,
-      username: minUsername,
-      displayName: minDisplayName,
+      userId: parsed.minUserId,
+      username: parsed.minUsername,
+      displayName: parsed.minDisplayName,
     },
     maxRater: {
-      userId: maxUserId,
-      username: maxUsername,
-      displayName: maxDisplayName,
+      userId: parsed.maxUserId,
+      username: parsed.maxUsername,
+      displayName: parsed.maxDisplayName,
     },
   };
 }
@@ -515,7 +400,7 @@ export async function getPersonalRetrospective(
     periodStart: row.period_start,
     periodEnd: row.period_end,
     reviewCount: row.review_count ?? 0,
-    averageScore: parseNumber(row.average_score),
+    averageScore: num(row.average_score),
     bestAlbum: parseAlbumHighlight(row.best_album),
     worstAlbum: parseAlbumHighlight(row.worst_album),
     distribution: parseDistribution(row.score_distribution),
@@ -555,7 +440,7 @@ export async function getGroupRetrospective(
     periodStart: row.period_start,
     periodEnd: row.period_end,
     reviewCount: row.review_count ?? 0,
-    averageScore: parseNumber(row.average_score),
+    averageScore: num(row.average_score),
     bestAlbum: parseAlbumHighlight(row.best_album),
     worstAlbum: parseAlbumHighlight(row.worst_album),
     distribution: parseDistribution(row.score_distribution),

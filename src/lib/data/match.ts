@@ -19,6 +19,15 @@ import {
 } from '@/lib/domain/match';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database, Json } from '@/lib/supabase/database.types';
+import {
+  arrayOf,
+  field,
+  num,
+  object,
+  optional,
+  str,
+  withDefault,
+} from '@/lib/supabase/json-decode';
 
 export {
   buildAlbumGroupComparisonFromReviews,
@@ -175,106 +184,30 @@ export interface TabbedHomeFeedData {
   nextCursor: string | null;
 }
 
-function isRecord(value: Json | undefined): value is Record<string, Json | undefined> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const parseMatchAlbumsJson = arrayOf(
+  object({
+    albumId: field('album_id', str),
+    title: str,
+    artist: str,
+    year: optional(num),
+    coverUrl: field('cover_url', optional(str)),
+    scoreU: field('score_u', num),
+    scoreV: field('score_v', num),
+    d: num,
+    absDiff: field('abs_diff', num),
+  }),
+);
 
-function parseNumber(value: Json | number | null | undefined): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-function parseString(value: Json | undefined): string | null {
-  return typeof value === 'string' ? value : null;
-}
-
-function parseMatchAlbumsJson(raw: Json | null | undefined): MatchAlbumItem[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-
-  const items: MatchAlbumItem[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) {
-      continue;
-    }
-
-    const albumId = parseString(entry.album_id);
-    const title = parseString(entry.title);
-    const artist = parseString(entry.artist);
-    const scoreU = parseNumber(entry.score_u);
-    const scoreV = parseNumber(entry.score_v);
-    const d = parseNumber(entry.d);
-    const absDiff = parseNumber(entry.abs_diff);
-
-    if (
-      !albumId ||
-      !title ||
-      !artist ||
-      scoreU === null ||
-      scoreV === null ||
-      d === null ||
-      absDiff === null
-    ) {
-      continue;
-    }
-
-    items.push({
-      albumId,
-      title,
-      artist,
-      year: parseNumber(entry.year),
-      coverUrl: parseString(entry.cover_url),
-      scoreU,
-      scoreV,
-      d,
-      absDiff,
-    });
-  }
-
-  return items;
-}
-
-function parseMatchGenresJson(raw: Json | null | undefined): MatchGenreItem[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-
-  const items: MatchGenreItem[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) {
-      continue;
-    }
-
-    const genreId = parseString(entry.genre_id);
-    const slug = parseString(entry.slug);
-    const name = parseString(entry.name);
-    const source = parseString(entry.source) ?? 'deezer';
-    const affinityU = parseNumber(entry.affinity_u);
-    const affinityV = parseNumber(entry.affinity_v);
-
-    if (!genreId || !slug || !name || affinityU === null || affinityV === null) {
-      continue;
-    }
-
-    items.push({
-      genreId,
-      slug,
-      name,
-      source,
-      affinityU,
-      affinityV,
-    });
-  }
-
-  return items;
-}
+const parseMatchGenresJson = arrayOf(
+  object({
+    genreId: field('genre_id', str),
+    slug: str,
+    name: str,
+    source: withDefault(str, 'deezer'),
+    affinityU: field('affinity_u', num),
+    affinityV: field('affinity_v', num),
+  }),
+);
 
 function emptyMatchSummary(): MatchSummary {
   return {
@@ -301,12 +234,12 @@ function parseMatchSummaryRow(row: {
 }): MatchSummary {
   return {
     commonCount: row.common_count ?? 0,
-    sNotas: parseNumber(row.s_notas),
-    s: parseNumber(row.s),
-    sGenero: parseNumber(row.s_genero),
-    finalMatch: parseNumber(row.final_match),
+    sNotas: num(row.s_notas),
+    s: num(row.s),
+    sGenero: num(row.s_genero),
+    finalMatch: num(row.final_match),
     confidence: parseMatchConfidence(row.confidence),
-    meanAbsDiff: parseNumber(row.mean_abs_diff),
+    meanAbsDiff: num(row.mean_abs_diff),
     genreAffinityOnly: Boolean(row.genre_affinity_only),
   };
 }
@@ -617,7 +550,7 @@ async function loadGroupMatchRanking(
       commonCount: row.common_count,
       finalMatch: Number(row.final_match),
       confidence,
-      meanAbsDiff: parseNumber(row.mean_abs_diff),
+      meanAbsDiff: num(row.mean_abs_diff),
     });
   }
 
@@ -675,8 +608,8 @@ export async function getAlbumGroupComparison(
   return {
     groupId,
     ratings,
-    mean: parseNumber(first.group_mean),
-    stdDev: parseNumber(first.group_stddev),
+    mean: num(first.group_mean),
+    stdDev: num(first.group_stddev),
     ratingCount: first.rating_count ?? ratings.length,
     memberCount: first.member_count ?? fallbackMemberCount,
   };

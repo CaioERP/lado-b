@@ -1,5 +1,15 @@
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
+import {
+  arrayOf,
+  field,
+  num,
+  object,
+  optional,
+  str,
+  withDefault,
+  type Decoder,
+} from '@/lib/supabase/json-decode';
 
 export const ADMIN_USERS_PAGE_SIZE = 20;
 export const BYTES_PER_MIB = 1024 * 1024;
@@ -301,176 +311,102 @@ export function formatGroupCountPtBr(count: number, locale: Locale = DEFAULT_LOC
   return t('groupCount', { count: safe, formatted: formatIntPtBr(safe, locale) });
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
+const nonNegInt: Decoder<number> = (raw) => {
+  const n = num(raw);
+  return n === null ? null : Math.max(0, Math.trunc(n));
+};
 
-function toNumber(value: unknown, fallback: number = 0): number {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-  return fallback;
-}
+const minOneInt: Decoder<number> = (raw) => {
+  const n = num(raw);
+  return n === null ? null : Math.max(1, Math.trunc(n));
+};
 
-function toNullableNumber(value: unknown): number | null {
-  if (value === null || value === undefined) {
+const decodeDiscovery: Decoder<Record<string, number>> = (raw) => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return null;
   }
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-  return null;
-}
-
-function toNonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value : null;
-}
-
-export function parseAdminUsageStats(raw: unknown): AdminUsageStats | null {
-  const root = asRecord(raw);
-  if (!root) {
-    return null;
-  }
-
-  const overview = asRecord(root.overview);
-  const funnel = asRecord(root.funnel);
-  const groups = asRecord(root.groups);
-  const rounds = asRecord(root.rounds);
-  const reviews = asRecord(root.reviews);
-  const social = asRecord(root.social);
-  const storage = asRecord(root.storage);
-
-  if (!overview || !funnel || !groups || !rounds || !reviews || !social || !storage) {
-    return null;
-  }
-
-  const discoveryObj = asRecord(root.discovery) ?? {};
   const discovery: Record<string, number> = {};
-  for (const [key, val] of Object.entries(discoveryObj)) {
-    discovery[key] = Math.max(0, Math.trunc(toNumber(val, 0)));
+  for (const [key, val] of Object.entries(raw)) {
+    discovery[key] = nonNegInt(val) ?? 0;
   }
+  return discovery;
+};
 
-  const weekly: AdminWeeklyPoint[] = Array.isArray(root.weekly)
-    ? root.weekly
-        .map((entry) => {
-          const item = asRecord(entry);
-          const weekStart = item ? toNonEmptyString(item.week_start) : null;
-          if (!item || !weekStart) {
-            return null;
-          }
-          return {
-            weekStart,
-            newUsers: Math.max(0, Math.trunc(toNumber(item.new_users, 0))),
-            reviews: Math.max(0, Math.trunc(toNumber(item.reviews, 0))),
-          };
-        })
-        .filter((item): item is AdminWeeklyPoint => item !== null)
-    : [];
-
-  const topAlbums: AdminTopAlbum[] = Array.isArray(root.top_albums)
-    ? root.top_albums
-        .map((entry) => {
-          const item = asRecord(entry);
-          const title = item ? toNonEmptyString(item.title) : null;
-          const artist = item ? toNonEmptyString(item.artist) : null;
-          if (!item || !title || !artist) {
-            return null;
-          }
-          return {
-            albumId: toNonEmptyString(item.album_id),
-            title,
-            artist,
-            coverUrl: toNonEmptyString(item.cover_url),
-            reviewCount: Math.max(0, Math.trunc(toNumber(item.review_count, 0))),
-            avgScore: toNullableNumber(item.avg_score),
-          };
-        })
-        .filter((item): item is AdminTopAlbum => item !== null)
-    : [];
-
-  const topGenres: AdminTopGenre[] = Array.isArray(root.top_genres)
-    ? root.top_genres
-        .map((entry) => {
-          const item = asRecord(entry);
-          const name = item ? toNonEmptyString(item.name) : null;
-          if (!item || !name) {
-            return null;
-          }
-          return {
-            name,
-            reviewCount: Math.max(0, Math.trunc(toNumber(item.review_count, 0))),
-          };
-        })
-        .filter((item): item is AdminTopGenre => item !== null)
-    : [];
-
-  return {
-    overview: {
-      totalUsers: Math.max(0, Math.trunc(toNumber(overview.total_users, 0))),
-      newUsers7d: Math.max(0, Math.trunc(toNumber(overview.new_users_7d, 0))),
-      newUsers30d: Math.max(0, Math.trunc(toNumber(overview.new_users_30d, 0))),
-      activeUsers7d: Math.max(0, Math.trunc(toNumber(overview.active_users_7d, 0))),
-      activeUsers30d: Math.max(0, Math.trunc(toNumber(overview.active_users_30d, 0))),
-    },
-    funnel: {
-      signedUp: Math.max(0, Math.trunc(toNumber(funnel.signed_up, 0))),
-      withUsername: Math.max(0, Math.trunc(toNumber(funnel.with_username, 0))),
-      inAGroup: Math.max(0, Math.trunc(toNumber(funnel.in_a_group, 0))),
-      rated1Plus: Math.max(0, Math.trunc(toNumber(funnel.rated_1_plus, 0))),
-      rated5Plus: Math.max(0, Math.trunc(toNumber(funnel.rated_5_plus, 0))),
-    },
-    groups: {
-      total: Math.max(0, Math.trunc(toNumber(groups.total, 0))),
-      avgMembers: toNumber(groups.avg_members, 0),
-      active30d: Math.max(0, Math.trunc(toNumber(groups.active_30d, 0))),
-      withRoundsEnabled: Math.max(0, Math.trunc(toNumber(groups.with_rounds_enabled, 0))),
-      invitesCreated: Math.max(0, Math.trunc(toNumber(groups.invites_created, 0))),
-      invitesAccepted: Math.max(0, Math.trunc(toNumber(groups.invites_accepted, 0))),
-    },
-    rounds: {
-      openNow: Math.max(0, Math.trunc(toNumber(rounds.open_now, 0))),
-      closed: Math.max(0, Math.trunc(toNumber(rounds.closed, 0))),
-      awaitingPick: Math.max(0, Math.trunc(toNumber(rounds.awaiting_pick, 0))),
-      avgParticipationPct: toNullableNumber(rounds.avg_participation_pct),
-    },
-    reviews: {
-      total: Math.max(0, Math.trunc(toNumber(reviews.total, 0))),
-      last7d: Math.max(0, Math.trunc(toNumber(reviews.last_7d, 0))),
-      avgPerActiveUser30d: toNumber(reviews.avg_per_active_user_30d, 0),
-      pctWithText: toNumber(reviews.pct_with_text, 0),
-      trackRatingsTotal: Math.max(0, Math.trunc(toNumber(reviews.track_ratings_total, 0))),
-      avgScore: toNullableNumber(reviews.avg_score),
-    },
-    social: {
-      follows: Math.max(0, Math.trunc(toNumber(social.follows, 0))),
-      comments: Math.max(0, Math.trunc(toNumber(social.comments, 0))),
-      reactions: Math.max(0, Math.trunc(toNumber(social.reactions, 0))),
-      listenQueueItems: Math.max(0, Math.trunc(toNumber(social.listen_queue_items, 0))),
-    },
-    discovery,
-    weekly,
-    topAlbums,
-    topGenres,
-    storage: {
-      dbSizeBytes: Math.max(0, Math.trunc(toNumber(storage.db_size_bytes, 0))),
-      limitBytes: Math.max(
-        1,
-        Math.trunc(toNumber(storage.limit_bytes, ADMIN_STORAGE_DEFAULT_LIMIT_BYTES)),
-      ),
-    },
-  };
-}
+export const parseAdminUsageStats: Decoder<AdminUsageStats> = object({
+  overview: object({
+    totalUsers: field('total_users', withDefault(nonNegInt, 0)),
+    newUsers7d: field('new_users_7d', withDefault(nonNegInt, 0)),
+    newUsers30d: field('new_users_30d', withDefault(nonNegInt, 0)),
+    activeUsers7d: field('active_users_7d', withDefault(nonNegInt, 0)),
+    activeUsers30d: field('active_users_30d', withDefault(nonNegInt, 0)),
+  }),
+  funnel: object({
+    signedUp: field('signed_up', withDefault(nonNegInt, 0)),
+    withUsername: field('with_username', withDefault(nonNegInt, 0)),
+    inAGroup: field('in_a_group', withDefault(nonNegInt, 0)),
+    rated1Plus: field('rated_1_plus', withDefault(nonNegInt, 0)),
+    rated5Plus: field('rated_5_plus', withDefault(nonNegInt, 0)),
+  }),
+  groups: object({
+    total: withDefault(nonNegInt, 0),
+    avgMembers: field('avg_members', withDefault(num, 0)),
+    active30d: field('active_30d', withDefault(nonNegInt, 0)),
+    withRoundsEnabled: field('with_rounds_enabled', withDefault(nonNegInt, 0)),
+    invitesCreated: field('invites_created', withDefault(nonNegInt, 0)),
+    invitesAccepted: field('invites_accepted', withDefault(nonNegInt, 0)),
+  }),
+  rounds: object({
+    openNow: field('open_now', withDefault(nonNegInt, 0)),
+    closed: withDefault(nonNegInt, 0),
+    awaitingPick: field('awaiting_pick', withDefault(nonNegInt, 0)),
+    avgParticipationPct: field('avg_participation_pct', optional(num)),
+  }),
+  reviews: object({
+    total: withDefault(nonNegInt, 0),
+    last7d: field('last_7d', withDefault(nonNegInt, 0)),
+    avgPerActiveUser30d: field('avg_per_active_user_30d', withDefault(num, 0)),
+    pctWithText: field('pct_with_text', withDefault(num, 0)),
+    trackRatingsTotal: field('track_ratings_total', withDefault(nonNegInt, 0)),
+    avgScore: field('avg_score', optional(num)),
+  }),
+  social: object({
+    follows: withDefault(nonNegInt, 0),
+    comments: withDefault(nonNegInt, 0),
+    reactions: withDefault(nonNegInt, 0),
+    listenQueueItems: field('listen_queue_items', withDefault(nonNegInt, 0)),
+  }),
+  discovery: withDefault(decodeDiscovery, {}),
+  weekly: arrayOf(
+    object({
+      weekStart: field('week_start', str),
+      newUsers: field('new_users', withDefault(nonNegInt, 0)),
+      reviews: withDefault(nonNegInt, 0),
+    }),
+  ),
+  topAlbums: field(
+    'top_albums',
+    arrayOf(
+      object({
+        albumId: field('album_id', optional(str)),
+        title: str,
+        artist: str,
+        coverUrl: field('cover_url', optional(str)),
+        reviewCount: field('review_count', withDefault(nonNegInt, 0)),
+        avgScore: field('avg_score', optional(num)),
+      }),
+    ),
+  ),
+  topGenres: field(
+    'top_genres',
+    arrayOf(
+      object({
+        name: str,
+        reviewCount: field('review_count', withDefault(nonNegInt, 0)),
+      }),
+    ),
+  ),
+  storage: object({
+    dbSizeBytes: field('db_size_bytes', withDefault(nonNegInt, 0)),
+    limitBytes: field('limit_bytes', withDefault(minOneInt, ADMIN_STORAGE_DEFAULT_LIMIT_BYTES)),
+  }),
+});
