@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGroupTabHref,
+  buildPickerOrder,
   filterIndications,
   isGroupDetailRailPath,
   resolveFeaturedRoundView,
@@ -192,5 +193,125 @@ describe('isGroupDetailRailPath', () => {
     expect(isGroupDetailRailPath('/em-alta')).toBe(false);
     expect(isGroupDetailRailPath(null)).toBe(false);
     expect(isGroupDetailRailPath(undefined)).toBe(false);
+  });
+});
+
+describe('buildPickerOrder', () => {
+  const nina = { userId: 'u1', displayName: 'Nina', rotationOrder: 1 };
+  const leo = { userId: 'u2', displayName: 'Léo', rotationOrder: 2 };
+  const bia = { userId: 'u3', displayName: 'Bia', rotationOrder: 3 };
+
+  it('marks picking and next when the current round is awaiting_pick', () => {
+    expect(
+      buildPickerOrder([nina, leo, bia], {
+        state: 'awaiting_pick',
+        pickerId: 'u1',
+        pickerRotationOrder: 1,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: 'picking' },
+      { member: leo, position: 2, status: 'next' },
+      { member: bia, position: 3, status: null },
+    ]);
+  });
+
+  it('marks picked and next when the current round is open', () => {
+    expect(
+      buildPickerOrder([nina, leo, bia], {
+        state: 'open',
+        pickerId: 'u2',
+        pickerRotationOrder: 2,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: null },
+      { member: leo, position: 2, status: 'picked' },
+      { member: bia, position: 3, status: 'next' },
+    ]);
+  });
+
+  it('marks only next when the latest round is closed', () => {
+    expect(
+      buildPickerOrder([nina, leo, bia], {
+        state: 'closed',
+        pickerId: 'u1',
+        pickerRotationOrder: 1,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: null },
+      { member: leo, position: 2, status: 'next' },
+      { member: bia, position: 3, status: null },
+    ]);
+  });
+
+  it('wraps next around to the first member when the current picker is last', () => {
+    expect(
+      buildPickerOrder([nina, leo, bia], {
+        state: 'open',
+        pickerId: 'u3',
+        pickerRotationOrder: 3,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: 'next' },
+      { member: leo, position: 2, status: null },
+      { member: bia, position: 3, status: 'picked' },
+    ]);
+  });
+
+  it('uses pickerRotationOrder to find next when the current picker left the group', () => {
+    expect(
+      buildPickerOrder([nina, bia], {
+        state: 'open',
+        pickerId: 'u2',
+        pickerRotationOrder: 2,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: null },
+      { member: bia, position: 2, status: 'next' },
+    ]);
+
+    expect(
+      buildPickerOrder([nina, leo], {
+        state: 'awaiting_pick',
+        pickerId: 'u3',
+        pickerRotationOrder: 3,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: 'next' },
+      { member: leo, position: 2, status: null },
+    ]);
+  });
+
+  it('sorts members by rotationOrder even when provided out of order', () => {
+    const rafa = { userId: 'u4', displayName: 'Rafa', rotationOrder: 2 };
+    expect(
+      buildPickerOrder([bia, rafa, nina], {
+        state: 'open',
+        pickerId: 'u1',
+        pickerRotationOrder: 1,
+      }),
+    ).toEqual([
+      { member: nina, position: 1, status: 'picked' },
+      { member: rafa, position: 2, status: 'next' },
+      { member: bia, position: 3, status: null },
+    ]);
+  });
+
+  it('marks nobody as next when there is only one member', () => {
+    expect(buildPickerOrder([nina], null)).toEqual([{ member: nina, position: 1, status: null }]);
+    expect(
+      buildPickerOrder([nina], {
+        state: 'awaiting_pick',
+        pickerId: 'u1',
+        pickerRotationOrder: 1,
+      }),
+    ).toEqual([{ member: nina, position: 1, status: 'picking' }]);
+  });
+
+  it('marks the first member as next when there is no round yet and 2+ members', () => {
+    expect(buildPickerOrder([bia, nina, leo], null)).toEqual([
+      { member: nina, position: 1, status: 'next' },
+      { member: leo, position: 2, status: null },
+      { member: bia, position: 3, status: null },
+    ]);
   });
 });

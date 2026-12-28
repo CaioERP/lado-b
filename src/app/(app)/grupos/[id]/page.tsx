@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { FeaturedRoundCard } from '@/components/groups/featured-round-card';
 import { GroupMatchRanking } from '@/components/groups/group-match-ranking';
+import { GroupPickerOrder } from '@/components/groups/group-picker-order';
 import { GroupTabsNav } from '@/components/groups/group-tabs-nav';
 import { GroupAwardsSection } from '@/components/retention/group-awards-section';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
@@ -213,6 +214,14 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           />
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
+            {roundsOverview.roundsEnabled && detail.members.length >= 2 ? (
+              <GroupPickerOrder
+                members={detail.members}
+                currentRound={featuredRound}
+                viewerId={session.user.id}
+                locale={locale}
+              />
+            ) : null}
             {roundsOverview.rounds.length === 0 ? (
               <div className="space-y-4 py-6">
                 <p className="max-w-[54ch] text-body text-encarte">
