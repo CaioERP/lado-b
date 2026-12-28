@@ -65,14 +65,14 @@ test.describe.serial('M8g song ratings in home feed', () => {
       await row1.getByTestId(`track-rate-trigger-${track1Id}`).click();
       await row1
         .getByTestId(`track-picker-${track1Id}`)
-        .getByRole('button', { name: /^Nota 9 para /i })
+        .getByRole('radio', { name: /^Nota 9 para /i })
         .click();
       await expect(row1.getByTestId(`track-rate-trigger-${track1Id}`)).toHaveText('9.0');
 
       await row2.getByTestId(`track-rate-trigger-${track2Id}`).click();
       await row2
         .getByTestId(`track-picker-${track2Id}`)
-        .getByRole('button', { name: /^Nota 8 para /i })
+        .getByRole('radio', { name: /^Nota 8 para /i })
         .click();
       await expect(row2.getByTestId(`track-rate-trigger-${track2Id}`)).toHaveText('8.0');
 

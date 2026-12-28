@@ -55,7 +55,7 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
       const picker = firstTrackRow.getByTestId(`track-picker-${trackId}`);
       await expect(picker).toBeVisible();
 
-      await picker.getByRole('button', { name: /^Nota 9 para /i }).click();
+      await picker.getByRole('radio', { name: /^Nota 9 para /i }).click();
       ratedTrack = true;
 
       // Visible "Salvo" confirmation on that track row
@@ -106,6 +106,75 @@ test.describe.serial('M8a optional per-track ratings on album page', () => {
       const finalRow = finalSection.locator(`li[data-track-id="${trackId}"]`);
       await expect(finalRow.getByTestId(`track-rate-trigger-${trackId}`)).toHaveText('—');
       await expect(finalRow.getByTestId(`track-average-${trackId}`)).toHaveCount(0);
+    } finally {
+      if (ratedTrack) {
+        const cleanupSection = page.getByTestId('album-tracks-rail-section');
+        const cleanupRow = cleanupSection.locator(`li[data-track-id="${trackId}"]`);
+        const cleanupTrigger = cleanupRow.getByTestId(`track-rate-trigger-${trackId}`);
+        if ((await cleanupTrigger.textContent().catch(() => '—'))?.trim() !== '—') {
+          await cleanupTrigger.click();
+          const removeBtn = cleanupRow.getByRole('button', { name: /Remover nota de/i });
+          if (await removeBtn.isVisible().catch(() => false)) {
+            await removeBtn.click();
+            await expect(cleanupTrigger).toHaveText('—');
+          }
+        }
+      }
+    }
+  });
+
+  test('keyboard navigation (ArrowRight) picks a track score and persists across reload', async ({
+    page,
+  }) => {
+    await devLoginAsNina(page);
+
+    await page.goto('/buscar?q=Discovery+Daft+Punk');
+    const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
+    await expect(resultsList).toBeVisible();
+    await resultsList
+      .getByRole('link', { name: /Discovery.*Daft Punk/i })
+      .first()
+      .click();
+
+    await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
+    const tracksSection = page.getByTestId('album-tracks-rail-section');
+    await expect(tracksSection).toBeVisible();
+
+    const firstTrackRow = tracksSection.locator('ol li[data-track-id]').first();
+    const trackId = await firstTrackRow.getAttribute('data-track-id');
+    expect(trackId).toBeTruthy();
+
+    const triggerBtn = firstTrackRow.getByTestId(`track-rate-trigger-${trackId}`);
+    if ((await triggerBtn.textContent())?.trim() !== '—') {
+      await triggerBtn.click();
+      await firstTrackRow.getByRole('button', { name: /Remover nota de/i }).click();
+      await expect(triggerBtn).toHaveText('—');
+    }
+
+    let ratedTrack = false;
+
+    try {
+      await triggerBtn.click();
+      const picker = firstTrackRow.getByTestId(`track-picker-${trackId}`);
+      await expect(picker).toBeVisible();
+
+      const cell0 = picker.getByRole('radio', { name: /^Nota 0 para /i });
+      await cell0.focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      ratedTrack = true;
+
+      const cell3 = picker.getByRole('radio', { name: /^Nota 3 para /i });
+      await expect(cell3).toHaveAttribute('aria-checked', 'true');
+      await expect(firstTrackRow.getByRole('status')).toHaveText('Salvo');
+
+      await page.reload();
+
+      const reloadedSection = page.getByTestId('album-tracks-rail-section');
+      const reloadedRow = reloadedSection.locator(`li[data-track-id="${trackId}"]`);
+      const reloadedTrigger = reloadedRow.getByTestId(`track-rate-trigger-${trackId}`);
+      await expect(reloadedTrigger).toHaveText('3.0');
     } finally {
       if (ratedTrack) {
         const cleanupSection = page.getByTestId('album-tracks-rail-section');

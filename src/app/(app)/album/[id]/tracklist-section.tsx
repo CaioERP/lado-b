@@ -2,17 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ScorePicker } from '@/components/ui/score-picker';
 import { pinTopTrackAction, unpinTopTrackAction } from '@/lib/actions/top-tracks';
 import { deleteTrackRatingAction, saveTrackRatingAction } from '@/lib/actions/track-rating';
 import type { TrackRow } from '@/lib/data/albums';
 import { formatTrackDuration } from '@/lib/domain/review';
-import {
-  formatAverageScore,
-  formatScore,
-  MAX_SCORE,
-  MIN_SCORE,
-  stepScore,
-} from '@/lib/domain/score';
+import { formatAverageScore, formatScore } from '@/lib/domain/score';
 import {
   computeTrackVisibleStats,
   deriveViewerFavoriteTrack,
@@ -26,8 +21,6 @@ import {
   shouldTruncateTracklist,
 } from '@/lib/domain/tracklist-preview';
 import { useTranslations } from '@/lib/i18n/client';
-
-const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 type RowFeedback = 'saving' | 'saved' | 'removed';
 
@@ -102,6 +95,12 @@ export function TracklistSection({
 
   const sectionRef = useRef<HTMLElement>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const requestSeqRef = useRef<Record<string, number>>({});
+  const confirmedScoresRef = useRef<Record<string, number | null>>(
+    Object.fromEntries(
+      tracks.map((track) => [track.id, initialRatings[track.id]?.viewerScore ?? null]),
+    ),
+  );
 
   useEffect(() => {
     if (!highlightedId || isEmbedded) {
@@ -203,7 +202,9 @@ export function TracklistSection({
     const displayTitle = formatTrackDisplayTitle(track.title);
     setErrorMessage(null);
 
-    const previousScore = viewerScores[track.id] ?? null;
+    const requestId = (requestSeqRef.current[track.id] ?? 0) + 1;
+    requestSeqRef.current[track.id] = requestId;
+
     setViewerScores((prev) => ({ ...prev, [track.id]: nextScore }));
     setTrackPending(track.id, true);
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'saving' }));
@@ -214,10 +215,15 @@ export function TracklistSection({
       score: nextScore,
     });
 
+    if (requestSeqRef.current[track.id] !== requestId) {
+      return;
+    }
+
     setTrackPending(track.id, false);
 
     if (!result.ok) {
-      setViewerScores((prev) => ({ ...prev, [track.id]: previousScore }));
+      const confirmedScore = confirmedScoresRef.current[track.id] ?? null;
+      setViewerScores((prev) => ({ ...prev, [track.id]: confirmedScore }));
       setRowFeedback((prev) => {
         const next = { ...prev };
         delete next[track.id];
@@ -227,6 +233,7 @@ export function TracklistSection({
       return;
     }
 
+    confirmedScoresRef.current[track.id] = result.score;
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'saved' }));
     setLiveAnnouncement(
       t('trackSavedAnnouncement', { score: formatScore(result.score), title: displayTitle }),
@@ -245,6 +252,9 @@ export function TracklistSection({
       return;
     }
 
+    const requestId = (requestSeqRef.current[track.id] ?? 0) + 1;
+    requestSeqRef.current[track.id] = requestId;
+
     setViewerScores((prev) => ({ ...prev, [track.id]: null }));
     setTrackPending(track.id, true);
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'saving' }));
@@ -254,10 +264,15 @@ export function TracklistSection({
       trackId: track.id,
     });
 
+    if (requestSeqRef.current[track.id] !== requestId) {
+      return;
+    }
+
     setTrackPending(track.id, false);
 
     if (!result.ok) {
-      setViewerScores((prev) => ({ ...prev, [track.id]: previousScore }));
+      const confirmedScore = confirmedScoresRef.current[track.id] ?? null;
+      setViewerScores((prev) => ({ ...prev, [track.id]: confirmedScore }));
       setRowFeedback((prev) => {
         const next = { ...prev };
         delete next[track.id];
@@ -266,6 +281,8 @@ export function TracklistSection({
       setErrorMessage(result.error);
       return;
     }
+
+    confirmedScoresRef.current[track.id] = null;
 
     setPinnedTrackIds((prev) => {
       if (!prev.has(track.id)) {
@@ -433,8 +450,6 @@ export function TracklistSection({
                     const feedback = rowFeedback[track.id];
                     const formattedAvg =
                       averageScore !== null ? formatAverageScore(averageScore) : null;
-                    const activeInteger = viewerScore !== null ? Math.floor(viewerScore) : null;
-                    const hasHalfStep = viewerScore !== null && viewerScore % 1 !== 0;
                     const pickerId = `${instanceId}-track-picker-${track.id}`;
 
                     return (
@@ -562,126 +577,70 @@ export function TracklistSection({
                             onKeyDown={(event) => handlePickerKeyDown(event, track.id)}
                             className="mt-2.5 space-y-2 rounded-control border border-linha bg-capa p-2.5"
                           >
-                            <div
-                              role="group"
-                              aria-label={t('trackPickerGroupAria', { title: displayTitle })}
-                              className={
-                                isRail
-                                  ? 'grid grid-cols-6 gap-1'
-                                  : 'grid grid-cols-11 gap-0.5 sm:gap-1'
+                            <ScorePicker
+                              variant="track"
+                              compact={isRail}
+                              busy={isPending}
+                              value={viewerScore}
+                              onChange={(next) => handleSaveScore(track, next)}
+                              labels={{
+                                group: t('trackPickerGroupAria', { title: displayTitle }),
+                                option: (value) =>
+                                  t('trackScoreOptionAria', {
+                                    value,
+                                    title: displayTitle,
+                                  }),
+                                decrease: t('trackDecreaseAria', { title: displayTitle }),
+                                increase: t('trackIncreaseAria', { title: displayTitle }),
+                              }}
+                              stepRowContent={
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {viewerScore !== null ? (
+                                    <button
+                                      type="button"
+                                      disabled={isPending}
+                                      aria-pressed={pinnedTrackIds.has(track.id)}
+                                      aria-label={
+                                        pinnedTrackIds.has(track.id)
+                                          ? t('trackUnpinTop5Aria', { title: displayTitle })
+                                          : t('trackPinTop5Aria', { title: displayTitle })
+                                      }
+                                      onClick={() => handleTogglePinTop5(track)}
+                                      className={[
+                                        'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50',
+                                        pinnedTrackIds.has(track.id)
+                                          ? 'text-agulha'
+                                          : 'text-encarte hover:text-papel',
+                                      ].join(' ')}
+                                    >
+                                      {pinnedTrackIds.has(track.id)
+                                        ? t('trackInTop5')
+                                        : t('trackPinTop5')}
+                                    </button>
+                                  ) : null}
+
+                                  {viewerScore !== null ? (
+                                    <button
+                                      type="button"
+                                      disabled={isPending}
+                                      aria-label={t('trackRemoveAria', { title: displayTitle })}
+                                      onClick={() => handleRemove(track)}
+                                      className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-atrito transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      {tCommon('remove')}
+                                    </button>
+                                  ) : null}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => closePicker(track.id, true)}
+                                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-encarte transition-colors hover:bg-vinil/60 hover:text-papel"
+                                  >
+                                    {tCommon('close')}
+                                  </button>
+                                </div>
                               }
-                            >
-                              {INTEGER_SCORES.map((value) => {
-                                const isActiveBase = activeInteger === value;
-                                const isExact = isActiveBase && !hasHalfStep;
-                                const isHalfBase = isActiveBase && hasHalfStep;
-
-                                return (
-                                  <button
-                                    key={value}
-                                    type="button"
-                                    aria-pressed={isActiveBase}
-                                    aria-label={t('trackScoreOptionAria', {
-                                      value,
-                                      title: displayTitle,
-                                    })}
-                                    disabled={isPending}
-                                    onClick={() => handleSaveScore(track, value)}
-                                    className={[
-                                      'display-condensed flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control border text-caption transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:text-body',
-                                      isExact
-                                        ? 'border-agulha bg-agulha text-vinil'
-                                        : isHalfBase
-                                          ? 'border-agulha bg-vinil text-agulha ring-1 ring-agulha/60'
-                                          : 'border-borda-controle bg-vinil text-papel hover:border-papel/70 hover:bg-linha/50',
-                                    ].join(' ')}
-                                  >
-                                    {value}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={
-                                    isPending || viewerScore === null || viewerScore <= MIN_SCORE
-                                  }
-                                  aria-label={t('trackDecreaseAria', { title: displayTitle })}
-                                  onClick={() => {
-                                    if (viewerScore !== null) {
-                                      handleSaveScore(track, stepScore(viewerScore, -1));
-                                    }
-                                  }}
-                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-3 text-caption font-semibold tabular-nums text-papel transition-colors hover:bg-linha/60 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  −0.5
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    isPending || viewerScore === null || viewerScore >= MAX_SCORE
-                                  }
-                                  aria-label={t('trackIncreaseAria', { title: displayTitle })}
-                                  onClick={() => {
-                                    if (viewerScore !== null) {
-                                      handleSaveScore(track, stepScore(viewerScore, 1));
-                                    }
-                                  }}
-                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control border border-borda-controle bg-vinil px-3 text-caption font-semibold tabular-nums text-papel transition-colors hover:bg-linha/60 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  +0.5
-                                </button>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1">
-                                {viewerScore !== null ? (
-                                  <button
-                                    type="button"
-                                    disabled={isPending}
-                                    aria-pressed={pinnedTrackIds.has(track.id)}
-                                    aria-label={
-                                      pinnedTrackIds.has(track.id)
-                                        ? t('trackUnpinTop5Aria', { title: displayTitle })
-                                        : t('trackPinTop5Aria', { title: displayTitle })
-                                    }
-                                    onClick={() => handleTogglePinTop5(track)}
-                                    className={[
-                                      'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50',
-                                      pinnedTrackIds.has(track.id)
-                                        ? 'text-agulha'
-                                        : 'text-encarte hover:text-papel',
-                                    ].join(' ')}
-                                  >
-                                    {pinnedTrackIds.has(track.id)
-                                      ? t('trackInTop5')
-                                      : t('trackPinTop5')}
-                                  </button>
-                                ) : null}
-
-                                {viewerScore !== null ? (
-                                  <button
-                                    type="button"
-                                    disabled={isPending}
-                                    aria-label={t('trackRemoveAria', { title: displayTitle })}
-                                    onClick={() => handleRemove(track)}
-                                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-atrito transition-colors hover:bg-vinil/60 disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    {tCommon('remove')}
-                                  </button>
-                                ) : null}
-
-                                <button
-                                  type="button"
-                                  onClick={() => closePicker(track.id, true)}
-                                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-caption font-medium text-encarte transition-colors hover:bg-vinil/60 hover:text-papel"
-                                >
-                                  {tCommon('close')}
-                                </button>
-                              </div>
-                            </div>
+                            />
                           </div>
                         ) : null}
                       </li>

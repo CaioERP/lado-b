@@ -7,7 +7,6 @@ import {
   useState,
   useTransition,
   type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import { TracklistSection } from '@/app/(app)/album/[id]/tracklist-section';
@@ -16,6 +15,7 @@ import { ReviewMentionEditor } from '@/components/reviews/review-mention-editor'
 import { useReviewDraft } from '@/components/reviews/use-review-draft';
 import { Button } from '@/components/ui/button';
 import { Score } from '@/components/ui/score';
+import { ScorePicker } from '@/components/ui/score-picker';
 import { Sheet, type SheetVariant } from '@/components/ui/sheet';
 import { deleteReviewAction, saveReviewAction } from '@/lib/actions/review';
 import type { AlbumReviewItem, TrackRow } from '@/lib/data/albums';
@@ -35,22 +35,13 @@ import {
   REVIEW_TAG_MESSAGE_KEYS,
   type ReviewQuickTag,
 } from '@/lib/domain/review';
-import {
-  clampAndSnapScore,
-  formatScore,
-  formatScoreAriaLabel,
-  MAX_SCORE,
-  MIN_SCORE,
-  stepScore,
-} from '@/lib/domain/score';
+import { clampAndSnapScore, formatScore, formatScoreAriaLabel } from '@/lib/domain/score';
 import {
   formatTrackDisplayTitle,
   type TrackRatingSummary,
   type ViewerFavoriteTrack,
 } from '@/lib/domain/track-rating';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
-
-const INTEGER_SCORES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export interface RatingSheetPublishedResult {
   review: AlbumReviewItem;
@@ -119,7 +110,6 @@ export function RatingSheet({
   const t = useTranslations('review');
   const tCommon = useTranslations('common');
   const bodyFieldId = useId();
-  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const unsavedConfirmRef = useRef<HTMLDivElement>(null);
 
   const baseline = useMemo(() => toBaseline(initialReview), [initialReview]);
@@ -193,33 +183,6 @@ export function RatingSheet({
         ? prev.tags.filter((item) => item !== tag)
         : [...prev.tags, tag],
     }));
-  }
-
-  function selectIntegerScore(value: number) {
-    setError(null);
-    setConfirmingUnsavedClose(false);
-    updateDraft((prev) => ({ ...prev, score: value }));
-  }
-
-  function handleRadioKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentValue: number) {
-    let nextValue: number | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-      nextValue = Math.min(MAX_SCORE, currentValue + 1);
-    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-      nextValue = Math.max(MIN_SCORE, currentValue - 1);
-    } else if (event.key === 'Home') {
-      nextValue = MIN_SCORE;
-    } else if (event.key === 'End') {
-      nextValue = MAX_SCORE;
-    }
-
-    if (nextValue !== null) {
-      event.preventDefault();
-      setError(null);
-      setConfirmingUnsavedClose(false);
-      updateDraft((prev) => ({ ...prev, score: nextValue }));
-      radioRefs.current[nextValue]?.focus();
-    }
   }
 
   const resolvedFavorite = sheetFavoriteTrack ?? externalFavoriteTrack;
@@ -312,8 +275,6 @@ export function RatingSheet({
     });
   }
 
-  const activeInteger = currentDraft.score !== null ? Math.floor(currentDraft.score) : null;
-  const hasHalfStep = currentDraft.score !== null && currentDraft.score % 1 !== 0;
   const scoreHelperText =
     currentDraft.score === null
       ? t('chooseScorePrompt')
@@ -426,88 +387,28 @@ export function RatingSheet({
                 <Score value={currentDraft.score} size="lg" tone="mine" emptySymbol="—" />
               </div>
 
-              <div className="space-y-2.5">
-                <div
-                  role="radiogroup"
-                  aria-label={t('scoreRadiogroupAria')}
-                  className="grid grid-cols-11 gap-0.5 sm:gap-1"
-                >
-                  {INTEGER_SCORES.map((value) => {
-                    const isActiveBase = activeInteger === value;
-                    const isExact = isActiveBase && !hasHalfStep;
-                    const isHalfBase = isActiveBase && hasHalfStep;
-                    const isTabbable = isActiveBase || (activeInteger === null && value === 0);
-
-                    return (
-                      <button
-                        key={value}
-                        ref={(node) => {
-                          radioRefs.current[value] = node;
-                        }}
-                        type="button"
-                        role="radio"
-                        aria-checked={isActiveBase}
-                        aria-label={t('scoreOptionAria', { value })}
-                        tabIndex={isTabbable ? 0 : -1}
-                        onClick={() => selectIntegerScore(value)}
-                        onKeyDown={(event) => handleRadioKeyDown(event, value)}
-                        className={[
-                          'display-condensed flex min-h-11 w-full cursor-pointer items-center justify-center rounded-control border text-caption transition-colors sm:text-body',
-                          isExact
-                            ? 'border-agulha bg-agulha text-vinil'
-                            : isHalfBase
-                              ? 'border-agulha bg-vinil text-agulha ring-1 ring-agulha/60'
-                              : 'border-borda-controle bg-vinil text-papel hover:border-papel/70 hover:bg-linha/50',
-                        ].join(' ')}
-                      >
-                        {value}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between gap-2.5">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    aria-label={t('decreaseHalfAria')}
-                    disabled={currentDraft.score === null || currentDraft.score <= MIN_SCORE}
-                    onClick={() => {
-                      setConfirmingUnsavedClose(false);
-                      updateDraft((prev) => ({
-                        ...prev,
-                        score: prev.score === null ? null : stepScore(prev.score, -1),
-                      }));
-                    }}
-                    className="px-4 tabular-nums"
-                  >
-                    −0.5
-                  </Button>
-
+              <ScorePicker
+                variant="sheet"
+                value={currentDraft.score}
+                onChange={(nextScore) => {
+                  setError(null);
+                  setConfirmingUnsavedClose(false);
+                  updateDraft((prev) => ({ ...prev, score: nextScore }));
+                }}
+                labels={{
+                  group: t('scoreRadiogroupAria'),
+                  option: (value) => t('scoreOptionAria', { value }),
+                  decrease: t('decreaseHalfAria'),
+                  increase: t('increaseHalfAria'),
+                }}
+                stepRowContent={
                   <span className="text-caption tabular-nums text-encarte">
                     {currentDraft.score !== null
                       ? t('fineTuneLabel', { score: formatScore(currentDraft.score) })
                       : t('halfStepsHint')}
                   </span>
-
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    aria-label={t('increaseHalfAria')}
-                    disabled={currentDraft.score === null || currentDraft.score >= MAX_SCORE}
-                    onClick={() => {
-                      setConfirmingUnsavedClose(false);
-                      updateDraft((prev) => ({
-                        ...prev,
-                        score: prev.score === null ? null : stepScore(prev.score, 1),
-                      }));
-                    }}
-                    className="px-4 tabular-nums"
-                  >
-                    +0.5
-                  </Button>
-                </div>
-              </div>
+                }
+              />
             </div>
 
             {displayFavoriteTitle ? (
