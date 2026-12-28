@@ -1,7 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type FocusEvent,
+  type FormEvent,
+} from 'react';
+import { ReactionPeopleSheet } from '@/components/social/reaction-people-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
@@ -14,21 +24,28 @@ import {
 } from '@/lib/actions/social';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
+  buildReviewConversationAnchor,
   COMMENT_BODY_MAX_LENGTH,
   formatCommentCountLabel,
+  formatReactionPeople,
   getReactionLabel,
   REACTIONS,
+  toggleReactionSummary,
+  type ReactionDefinition,
   type ReactionKind,
+  type ReactionPerson,
   type ReviewCommentItem,
   type ReviewReactionSummary,
   type ReviewSocialData,
 } from '@/lib/domain/social';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
+import type { Locale } from '@/lib/i18n/config';
 
 export interface ReviewSocialBarProps {
   groupId: string;
   reviewId: string;
   viewerId: string;
+  viewer?: ReactionPerson;
   canModerate: boolean;
   initialSocial: ReviewSocialData;
   albumId?: string;
@@ -65,10 +82,168 @@ function ReactIcon() {
   );
 }
 
+interface ReactionPillProps {
+  def: ReactionDefinition;
+  summary: ReviewReactionSummary;
+  viewerId: string;
+  locale: Locale;
+  pending: boolean;
+  onToggle: (kind: ReactionKind) => void;
+}
+
+function ReactionPill({ def, summary, viewerId, locale, pending, onToggle }: ReactionPillProps) {
+  const tooltipId = useId();
+  const tooltipRef = useRef<HTMLSpanElement>(null);
+  const lastTouchTimeRef = useRef<number>(0);
+
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+
+  const label = getReactionLabel(def.kind, locale);
+  const peopleText = formatReactionPeople(summary.people, viewerId, locale);
+  const tooltipOpen = (hovered || focused) && !dismissed;
+
+  useEffect(() => {
+    if (!tooltipOpen) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setDismissed(true);
+        setHovered(false);
+        setFocused(false);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [tooltipOpen]);
+
+  useLayoutEffect(() => {
+    const el = tooltipRef.current;
+    if (!tooltipOpen || !el) {
+      return;
+    }
+
+    el.style.transform = 'translateX(-50%)';
+    const rect = el.getBoundingClientRect();
+    const margin = 16;
+    const viewportWidth = window.innerWidth;
+    let delta = 0;
+
+    if (rect.left < margin) {
+      delta = margin - rect.left;
+    } else if (rect.right > viewportWidth - margin) {
+      delta = viewportWidth - margin - rect.right;
+    }
+
+    el.style.transform = `translateX(calc(-50% + ${Math.round(delta)}px))`;
+  }, [tooltipOpen, peopleText]);
+
+  function handleMouseEnter() {
+    if (Date.now() - lastTouchTimeRef.current < 800) {
+      return;
+    }
+    setDismissed(false);
+    setHovered(true);
+  }
+
+  function handleMouseLeave() {
+    setHovered(false);
+    setDismissed(false);
+  }
+
+  function handleFocus(event: FocusEvent<HTMLButtonElement>) {
+    if (Date.now() - lastTouchTimeRef.current < 800) {
+      return;
+    }
+    if (event.currentTarget.matches(':focus-visible')) {
+      setDismissed(false);
+      setFocused(true);
+    }
+  }
+
+  function handleBlur() {
+    setFocused(false);
+    setDismissed(false);
+  }
+
+  function handleTouchStart() {
+    lastTouchTimeRef.current = Date.now();
+    setHovered(false);
+    setFocused(false);
+  }
+
+  // A long press fires its emulated mouse events after touchend, past the touchstart window.
+  function handleTouchEnd() {
+    lastTouchTimeRef.current = Date.now();
+  }
+
+  const active = summary.reactedByViewer;
+
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-describedby={tooltipOpen ? tooltipId : undefined}
+        disabled={pending}
+        onClick={() => onToggle(def.kind)}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className={[
+          'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
+          active
+            ? 'border-agulha/60 bg-capa font-semibold text-agulha'
+            : 'border-linha bg-capa/60 text-papel/90 hover:border-borda-controle hover:text-papel',
+        ].join(' ')}
+      >
+        <span aria-hidden="true" className="text-[1rem] leading-none">
+          {def.emoji}
+        </span>
+        <span className="sr-only">{label}</span>
+        <span className="tabular-nums">
+          <span className="sr-only"> (</span>
+          {summary.count}
+          <span className="sr-only">)</span>
+        </span>
+      </button>
+
+      {tooltipOpen ? (
+        <span
+          ref={tooltipRef}
+          id={tooltipId}
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-control border border-borda-controle bg-capa px-3 py-2 text-left text-caption text-papel"
+        >
+          <span className="flex items-center gap-1.5 font-semibold text-papel">
+            <span aria-hidden="true">{def.emoji}</span>
+            <span>{label}</span>
+          </span>
+          {peopleText ? (
+            <span className="mt-0.5 block break-words [overflow-wrap:anywhere] text-encarte">
+              {peopleText}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function ReviewSocialBar({
   groupId,
   reviewId,
   viewerId,
+  viewer,
   canModerate,
   initialSocial,
   albumId,
@@ -86,11 +261,53 @@ export function ReviewSocialBar({
 
   const pickerContainerRef = useRef<HTMLDivElement>(null);
   const pickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const peopleTriggerRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  const conversationAnchor = buildReviewConversationAnchor(reviewId);
 
   const [reactions, setReactions] = useState<ReviewReactionSummary[]>(initialSocial.reactions);
   const [comments, setComments] = useState<ReviewCommentItem[]>(initialSocial.comments);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [peopleSheetOpen, setPeopleSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!peopleSheetOpen) {
+      return;
+    }
+    // The sheet unmounts on close, so its own focus restore never runs. The cleanup runs once
+    // the modal has left the DOM and the trigger is no longer inert.
+    const trigger = peopleTriggerRef.current;
+    return () => {
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [peopleSheetOpen]);
+
+  useEffect(() => {
+    const targetHash = `#${conversationAnchor}`;
+
+    function openConversationFromHash() {
+      if (window.location.hash !== targetHash) {
+        return;
+      }
+      setCommentsOpen(true);
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.requestAnimationFrame(() => {
+        barRef.current?.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      });
+    }
+
+    const frame = window.requestAnimationFrame(openConversationFromHash);
+    window.addEventListener('hashchange', openConversationFromHash);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('hashchange', openConversationFromHash);
+    };
+  }, [conversationAnchor]);
 
   useEffect(() => {
     if (!pickerOpen) {
@@ -131,32 +348,29 @@ export function ReviewSocialBar({
   const [editingBody, setEditingBody] = useState('');
 
   const [deletingComment, setDeletingComment] = useState<ReviewCommentItem | null>(null);
-  const [pendingReaction, setPendingReaction] = useState<ReactionKind | null>(null);
+  const [pendingKinds, setPendingKinds] = useState<ReactionKind[]>([]);
   const [isSubmitting, startSubmitting] = useTransition();
   const [isMutatingComment, startMutatingComment] = useTransition();
 
+  const resolvedViewer: ReactionPerson = viewer ??
+    initialSocial.viewer ?? {
+      id: viewerId,
+      username: '',
+      displayName: t('reactionViewerSelf'),
+      avatarUrl: null,
+      avatarColor: null,
+    };
+
   function handleToggleReaction(kind: ReactionKind) {
-    if (pendingReaction === kind) {
+    if (pendingKinds.includes(kind)) {
       return;
     }
 
     setError(null);
-    setPendingReaction(kind);
+    setPendingKinds((current) => [...current, kind]);
 
-    const previous = reactions;
-    setReactions((current) =>
-      current.map((item) => {
-        if (item.kind !== kind) {
-          return item;
-        }
-        const nextReacted = !item.reactedByViewer;
-        return {
-          ...item,
-          reactedByViewer: nextReacted,
-          count: Math.max(0, item.count + (nextReacted ? 1 : -1)),
-        };
-      }),
-    );
+    const previousSummary = reactions.find((item) => item.kind === kind);
+    setReactions((current) => toggleReactionSummary(current, kind, resolvedViewer));
 
     void toggleReactionAction({
       groupId,
@@ -165,9 +379,18 @@ export function ReviewSocialBar({
       albumId,
       roundNumber,
     }).then((result) => {
-      setPendingReaction(null);
+      setPendingKinds((current) => current.filter((item) => item !== kind));
+      // The action toggles the stored state. When it ends opposite to the optimistic one, this
+      // screen was stale (reacted elsewhere) and the stored state matches what it showed before.
+      const expected = !(previousSummary?.reactedByViewer ?? false);
+      if (!result.ok || result.data.reacted !== expected) {
+        setReactions((current) =>
+          previousSummary
+            ? current.map((item) => (item.kind === kind ? previousSummary : item))
+            : toggleReactionSummary(current, kind, resolvedViewer),
+        );
+      }
       if (!result.ok) {
-        setReactions(previous);
         setError(result.error);
       }
     });
@@ -286,6 +509,8 @@ export function ReviewSocialBar({
 
   return (
     <div
+      ref={barRef}
+      id={conversationAnchor}
       data-testid="review-social-bar"
       data-group-id={groupId}
       data-review-id={reviewId}
@@ -300,35 +525,32 @@ export function ReviewSocialBar({
           >
             {visibleReactions.map((def) => {
               const summary = reactionMap.get(def.kind)!;
-              const active = summary.reactedByViewer;
 
               return (
-                <button
+                <ReactionPill
                   key={def.kind}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={pendingReaction === def.kind}
-                  onClick={() => handleToggleReaction(def.kind)}
-                  className={[
-                    'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
-                    active
-                      ? 'border-agulha/60 bg-capa font-semibold text-agulha'
-                      : 'border-linha bg-capa/60 text-papel/90 hover:border-borda-controle hover:text-papel',
-                  ].join(' ')}
-                >
-                  <span aria-hidden="true" className="text-[1rem] leading-none">
-                    {def.emoji}
-                  </span>
-                  <span className="sr-only">{getReactionLabel(def.kind, locale)}</span>
-                  <span className="tabular-nums">
-                    <span className="sr-only"> (</span>
-                    {summary.count}
-                    <span className="sr-only">)</span>
-                  </span>
-                </button>
+                  def={def}
+                  summary={summary}
+                  viewerId={viewerId}
+                  locale={locale}
+                  pending={pendingKinds.includes(def.kind)}
+                  onToggle={handleToggleReaction}
+                />
               );
             })}
           </div>
+        ) : null}
+
+        {visibleReactions.length > 0 ? (
+          <button
+            ref={peopleTriggerRef}
+            type="button"
+            data-testid="reaction-people-button"
+            onClick={() => setPeopleSheetOpen(true)}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-pill border border-transparent px-3 text-caption text-encarte transition-colors hover:bg-capa hover:text-papel"
+          >
+            {t('whoReactedButton')}
+          </button>
         ) : null}
 
         <button
@@ -376,13 +598,14 @@ export function ReviewSocialBar({
           role="group"
           aria-label={t('chooseReactionAria')}
           data-testid="reaction-picker"
-          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-pill border border-borda-controle bg-capa p-1"
+          className="grid w-full max-w-[19.5rem] grid-cols-6 rounded-sheet border border-borda-controle bg-capa sm:gap-1 sm:p-1"
         >
           {REACTIONS.map((def) => {
             const summary = reactionMap.get(def.kind) ?? {
               kind: def.kind,
               count: 0,
               reactedByViewer: false,
+              people: [],
             };
             const active = summary.reactedByViewer;
 
@@ -391,13 +614,13 @@ export function ReviewSocialBar({
                 key={def.kind}
                 type="button"
                 aria-pressed={active}
-                disabled={pendingReaction === def.kind}
+                disabled={pendingKinds.includes(def.kind)}
                 onClick={() => {
                   handleToggleReaction(def.kind);
                   setPickerOpen(false);
                 }}
                 className={[
-                  'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-pill border px-2 text-caption transition-colors disabled:opacity-60',
+                  'inline-flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-pill border px-1 text-caption transition-colors disabled:opacity-60',
                   active
                     ? 'border-agulha/60 bg-vinil font-semibold text-agulha'
                     : 'border-transparent bg-transparent text-encarte hover:bg-vinil hover:text-papel',
@@ -565,6 +788,15 @@ export function ReviewSocialBar({
             </div>
           </form>
         </div>
+      ) : null}
+
+      {peopleSheetOpen ? (
+        <ReactionPeopleSheet
+          open
+          onClose={() => setPeopleSheetOpen(false)}
+          reactions={reactions}
+          viewerId={viewerId}
+        />
       ) : null}
 
       {deletingComment ? (

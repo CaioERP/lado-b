@@ -122,7 +122,7 @@ describe('buildPushMessage', () => {
           review_id: 'rev-2',
         },
         expectedBody: 'Bia comentou na sua avaliação de BRAT',
-        expectedUrl: '/album/alb-2?grupo=g-2#review-rev-2',
+        expectedUrl: '/album/alb-2?grupo=g-2#conversa-rev-2',
         expectedTag: 'comment:rev-2',
       },
       {

@@ -345,10 +345,10 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       );
 
       // Once unratedReader publishes their own review, comments and reactions unlock
-      await db.query(
-        `insert into public.reviews (user_id, album_id, score) values ($1, $2, 7.5)`,
-        [unratedReader, albumId],
-      );
+      await db.query(`insert into public.reviews (user_id, album_id, score) values ($1, $2, 7.5)`, [
+        unratedReader,
+        albumId,
+      ]);
       const unlockedComments = await db.query<{ body: string }>(
         `select body from public.comments where review_id = $1`,
         [authorReviewId],
@@ -387,8 +387,21 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
         /reactions_kind_check/i,
       );
 
-      // All 5 valid kinds succeed and can be toggled off by owner
-      for (const kind of ['fogo', 'coracao', 'risada', 'concordo', 'discordo']) {
+      // All 12 valid kinds succeed and can be toggled off by owner
+      for (const kind of [
+        'fogo',
+        'coracao',
+        'risada',
+        'concordo',
+        'discordo',
+        'aplauso',
+        'pirei',
+        'chorei',
+        'duvida',
+        'olhos',
+        'sono',
+        'joia',
+      ]) {
         await db.query(
           `insert into public.reactions (review_id, group_id, user_id, kind) values ($1, $2, $3, $4)`,
           [reviewId, groupId, memberA, kind],
@@ -457,7 +470,9 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       // memberA CAN delete own remaining comment and own reaction
       await resetRole(db);
       await impersonateAuthenticated(db, memberA);
-      const ownDel = await db.query(`delete from public.comments where id = $1 returning id`, [c2Id]);
+      const ownDel = await db.query(`delete from public.comments where id = $1 returning id`, [
+        c2Id,
+      ]);
       expect(ownDel.rows).toHaveLength(1);
       const ownDelRx = await db.query(
         `delete from public.reactions where review_id = $1 and group_id = $2 and user_id = $3 and kind = 'fogo' returning kind`,
@@ -490,7 +505,11 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       ]);
 
       await resetRole(db);
-      const followNotifs = await db.query<{ user_id: string; kind: string; payload: Record<string, unknown> }>(
+      const followNotifs = await db.query<{
+        user_id: string;
+        kind: string;
+        payload: Record<string, unknown>;
+      }>(
         `select user_id, kind, payload from public.notifications where user_id = $1 and kind = 'new_follower'`,
         [alice],
       );
@@ -716,10 +735,9 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       // Bob cannot see or update Alice's notification
       await resetRole(db);
       await impersonateAuthenticated(db, bob);
-      const bobSeesAlice = await db.query(
-        `select id from public.notifications where id = $1`,
-        [sampleNotifId],
-      );
+      const bobSeesAlice = await db.query(`select id from public.notifications where id = $1`, [
+        sampleNotifId,
+      ]);
       expect(bobSeesAlice.rows).toHaveLength(0);
       const bobMarksAlice = await db.query(
         `update public.notifications set read_at = now() where id = $1 returning id`,
@@ -782,9 +800,7 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
       // Outsider sees NOTHING from group_polemica or round_polemica
       await impersonateAuthenticated(db, outsider);
-      const outsiderPolemica = await db.query(`select * from public.group_polemica($1)`, [
-        groupId,
-      ]);
+      const outsiderPolemica = await db.query(`select * from public.group_polemica($1)`, [groupId]);
       expect(outsiderPolemica.rows).toHaveLength(0);
       const outsiderRoundPol = await db.query(`select * from public.round_polemica($1)`, [
         openRoundId,

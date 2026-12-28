@@ -33,7 +33,7 @@ import { shouldAutoOpenRatingSheet } from '@/lib/domain/rating-sheet';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { formatAverageScore } from '@/lib/domain/score';
-import { REACTION_KINDS } from '@/lib/domain/social';
+import { emptyReactionSummaries } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { matchTrackForHint, parseTrackHintParams } from '@/lib/domain/track-match';
 import { deriveViewerFavoriteTrack, formatTrackDisplayTitle } from '@/lib/domain/track-rating';
@@ -708,11 +708,7 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
                               albumId={album.id}
                               initialSocial={
                                 groupSocialByReviewId[review.reviewId] ?? {
-                                  reactions: REACTION_KINDS.map((kind) => ({
-                                    kind,
-                                    count: 0,
-                                    reactedByViewer: false,
-                                  })),
+                                  reactions: emptyReactionSummaries(),
                                   comments: [],
                                 }
                               }
