@@ -1,6 +1,18 @@
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from './score';
+import {
+  classifyScoreSpread,
+  POLEMICA_MIN_RATINGS,
+  POLEMICA_STDDEV_THRESHOLD,
+  type ScoreSpread,
+} from './score-spread';
+
+const MATCH_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | 'stdDevDivided'> = {
+  similar: 'stdDevSimilar',
+  mixed: 'stdDevMixed',
+  divided: 'stdDevDivided',
+};
 
 export type RoundState = 'awaiting_pick' | 'open' | 'closed';
 
@@ -16,8 +28,6 @@ export const REVEAL_INITIAL_DELAY_MS = 450;
 export const REVEAL_CARD_DURATION_MS = 800;
 export const REVEAL_CARD_STEP_MS = 1050;
 export const REVEAL_LAST_CARD_EXTRA_PAUSE_MS = 700;
-export const POLEMICA_MIN_RATINGS = 3;
-export const POLEMICA_STDDEV_THRESHOLD = 1.8;
 export const ROUND_TRACKLIST_PREVIEW_COUNT = 3;
 export const ROUND_TRACKLIST_FULL_THRESHOLD = 6;
 
@@ -285,15 +295,6 @@ export function computeRevealTotalDurationMs(timings: readonly RevealTimingItem[
     }
   }
   return maxEndMs;
-}
-
-export function isRoundControversial(ratingCount: number, stdDev: number | null): boolean {
-  return (
-    ratingCount >= POLEMICA_MIN_RATINGS &&
-    stdDev !== null &&
-    Number.isFinite(stdDev) &&
-    stdDev >= POLEMICA_STDDEV_THRESHOLD
-  );
 }
 
 /**
@@ -749,14 +750,9 @@ export function computeFaceRulerLayout(
   if (mean !== null && Number.isFinite(mean)) {
     headerParts.push(tMatch('dotPlotSummaryMean', { mean: formatDecimal(mean) }));
   }
-  if (stdDev !== null && Number.isFinite(stdDev) && stdDev >= 0 && points.length >= 2) {
-    const stdText =
-      stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
-        ? tMatch('stdDevDivided')
-        : stdDev < 1.0
-          ? tMatch('stdDevSimilar')
-          : tMatch('stdDevMixed');
-    headerParts.push(stdText);
+  const spread = classifyScoreSpread(stdDev, points.length);
+  if (spread) {
+    headerParts.push(tMatch(MATCH_SPREAD_KEYS[spread]));
   }
 
   const prefix = headerParts.length > 0 ? `${headerParts.join(', ')}. ` : '';

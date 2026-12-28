@@ -24,9 +24,9 @@ import {
   formatRoundPickerLabel,
   formatRoundProgressLabel,
   formatRoundStatusChip,
-  isRoundControversial,
   resolveNextRoundNotice,
 } from '@/lib/domain/round';
+import { isRoundControversial } from '@/lib/domain/score-spread';
 import { emptyReactionSummaries, type ReviewSocialData } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';

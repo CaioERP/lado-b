@@ -31,7 +31,7 @@ import {
 } from '@/lib/domain/group-score';
 import { shouldAutoOpenRatingSheet } from '@/lib/domain/rating-sheet';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
-import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
+import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { formatAverageScore } from '@/lib/domain/score';
 import { emptyReactionSummaries } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
@@ -223,25 +223,15 @@ export default async function AlbumPage({ params, searchParams }: AlbumPageProps
       ? [viewerReview, ...otherReviews]
       : otherReviews;
 
-  const groupStdDevText = (() => {
-    const stdDev = groupComparison?.stdDev ?? null;
-    if (
-      !groupComparison ||
-      groupComparison.ratingCount < 2 ||
-      stdDev === null ||
-      !Number.isFinite(stdDev) ||
-      stdDev < 0
-    ) {
-      return null;
-    }
-    if (stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD) {
-      return t('stdDevSplit');
-    }
-    if (stdDev < 1.0) {
-      return t('stdDevClose');
-    }
-    return t('stdDevVaried');
-  })();
+  const albumSpreadKeys: Record<ScoreSpread, 'stdDevClose' | 'stdDevVaried' | 'stdDevSplit'> = {
+    similar: 'stdDevClose',
+    mixed: 'stdDevVaried',
+    divided: 'stdDevSplit',
+  };
+  const spread = groupComparison
+    ? classifyScoreSpread(groupComparison.stdDev, groupComparison.ratingCount)
+    : null;
+  const groupStdDevText = spread ? t(albumSpreadKeys[spread]) : null;
 
   const groupScore =
     selectedGroup && groupComparison

@@ -1,5 +1,5 @@
-import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
+import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 
@@ -278,28 +278,30 @@ export function formatMeanAbsDiff(
     : t('meanAbsDiffPlural', { diff: formatted });
 }
 
+const MATCH_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | 'stdDevDivided'> = {
+  similar: 'stdDevSimilar',
+  mixed: 'stdDevMixed',
+  divided: 'stdDevDivided',
+};
+
 /**
  * Formats the group score standard deviation in human prose:
  * - < 1.0: "notas parecidas" / "similar scores"
- * - 1.0 .. < POLEMICA_STDDEV_THRESHOLD (1.8): "notas variadas" / "mixed scores"
- * - >= POLEMICA_STDDEV_THRESHOLD (1.8): "grupo dividido" / "divided group"
+ * - 1.0 .. < 1.8: "notas variadas" / "mixed scores"
+ * - >= 1.8: "grupo dividido" / "divided group"
  */
-export function formatStdDev(value: number | null, locale: Locale = DEFAULT_LOCALE): string | null {
-  if (value === null || !Number.isFinite(value) || value < 0) {
+export function formatStdDev(
+  value: number | null,
+  ratingCount: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
+  const spread = classifyScoreSpread(value, ratingCount);
+  if (!spread) {
     return null;
   }
 
   const t = getTranslator(locale, 'match');
-
-  if (value + 1e-9 >= POLEMICA_STDDEV_THRESHOLD) {
-    return t('stdDevDivided');
-  }
-
-  if (value < 1.0) {
-    return t('stdDevSimilar');
-  }
-
-  return t('stdDevMixed');
+  return t(MATCH_SPREAD_KEYS[spread]);
 }
 
 export interface DotPlotInputPoint {
@@ -417,11 +419,9 @@ export function computeDotPlotLayout(
     if (mean !== null && Number.isFinite(mean)) {
       headerParts.push(t('dotPlotSummaryMean', { mean: formatDecimal(mean) }));
     }
-    if (stdDev !== null && Number.isFinite(stdDev) && points.length >= 2) {
-      const stdText = formatStdDev(stdDev, locale);
-      if (stdText) {
-        headerParts.push(stdText);
-      }
+    const stdText = formatStdDev(stdDev, points.length, locale);
+    if (stdText) {
+      headerParts.push(stdText);
     }
 
     const prefix = headerParts.length > 0 ? `${headerParts.join(', ')}. ` : '';
