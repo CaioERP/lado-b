@@ -571,5 +571,97 @@ describe('buildAccountExportPayload', () => {
     expect(payload.mentions).toEqual({ made: [], received: [] });
     expect(payload.notifications).toEqual([]);
     expect(payload.push).toEqual({ preferences: null, devices: [] });
+    expect(payload.discovery_snapshot).toBeNull();
+    expect(payload.group_invites_created).toEqual([]);
+  });
+
+  it('exports the discovery snapshot or null', () => {
+    const baseInput = {
+      exportedAt: new Date('2026-12-13T15:00:00.000Z'),
+      email: 'nina@ladob.dev',
+      profile: null,
+      reviews: [],
+      topAlbums: [],
+      following: [],
+      followers: [],
+      groupMemberships: [],
+      listenQueue: [],
+      comments: [],
+      reactions: [],
+      roundPicks: [],
+    };
+
+    const withSnapshot = buildAccountExportPayload({
+      ...baseInput,
+      discoverySnapshot: {
+        computed_at: '2026-12-12T18:00:00.000Z',
+        review_count: 14,
+        candidates: [{ deezer_album_id: 123, score: 0.92 }],
+      },
+    });
+
+    expect(withSnapshot.discovery_snapshot).toEqual({
+      computed_at: '2026-12-12T18:00:00.000Z',
+      review_count: 14,
+      candidates: [{ deezer_album_id: 123, score: 0.92 }],
+    });
+
+    const withoutSnapshot = buildAccountExportPayload({
+      ...baseInput,
+      discoverySnapshot: null,
+    });
+
+    expect(withoutSnapshot.discovery_snapshot).toBeNull();
+  });
+
+  it('exports created invites without the token', () => {
+    const payload = buildAccountExportPayload({
+      exportedAt: new Date('2026-12-13T15:00:00.000Z'),
+      email: 'nina@ladob.dev',
+      profile: null,
+      reviews: [],
+      topAlbums: [],
+      following: [],
+      followers: [],
+      groupMemberships: [],
+      listenQueue: [],
+      comments: [],
+      reactions: [],
+      roundPicks: [],
+      groupInvitesCreated: [
+        {
+          id: 'inv-secret-id',
+          token: 'segredo',
+          group: { id: 'grp-1', name: 'Domingo de Disco' },
+          created_at: '2026-12-01T10:00:00.000Z',
+          expires_at: '2026-12-08T10:00:00.000Z',
+          max_uses: 5,
+          uses: 2,
+          revoked_at: null,
+        } as unknown as {
+          group: { id: string; name: string } | null;
+          created_at: string;
+          expires_at: string | null;
+          max_uses: number | null;
+          uses: number;
+          revoked_at: string | null;
+        },
+      ],
+    });
+
+    expect(payload.group_invites_created).toEqual([
+      {
+        group: { id: 'grp-1', name: 'Domingo de Disco' },
+        created_at: '2026-12-01T10:00:00.000Z',
+        expires_at: '2026-12-08T10:00:00.000Z',
+        max_uses: 5,
+        uses: 2,
+        revoked_at: null,
+      },
+    ]);
+    expect('token' in payload.group_invites_created[0]!).toBe(false);
+    expect('id' in payload.group_invites_created[0]!).toBe(false);
+    expect(JSON.stringify(payload)).not.toContain('segredo');
+    expect(JSON.stringify(payload)).not.toContain('"token"');
   });
 });

@@ -56,6 +56,8 @@ export async function GET() {
     notificationsRes,
     pushPreferencesRes,
     pushDevicesRes,
+    discoverySnapshotRes,
+    groupInvitesCreatedRes,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -276,6 +278,22 @@ export async function GET() {
         .order('id', { ascending: true })
         .range(from, to),
     ),
+    supabase
+      .from('discovery_snapshots')
+      .select('computed_at, review_count, candidates')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    fetchAllPages((from, to) =>
+      supabase
+        .from('group_invites')
+        .select(
+          'created_at, expires_at, max_uses, uses, revoked_at, group:groups!group_invites_group_id_fkey(id, name)',
+        )
+        .eq('created_by', user.id)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   const queryErrors = [
@@ -300,6 +318,8 @@ export async function GET() {
     notificationsRes.error,
     pushPreferencesRes.error,
     pushDevicesRes.error,
+    discoverySnapshotRes.error,
+    groupInvitesCreatedRes.error,
   ].filter(Boolean);
 
   if (queryErrors.length > 0) {
@@ -365,6 +385,15 @@ export async function GET() {
     notifications: notificationsRes.data ?? [],
     pushPreferences: pushPreferencesRes.data ?? null,
     pushDevices: pushDevicesRes.data ?? [],
+    discoverySnapshot: discoverySnapshotRes.data ?? null,
+    groupInvitesCreated: (groupInvitesCreatedRes.data ?? []).map((row) => ({
+      group: firstRelation(row.group),
+      created_at: row.created_at,
+      expires_at: row.expires_at,
+      max_uses: row.max_uses,
+      uses: row.uses,
+      revoked_at: row.revoked_at,
+    })),
   });
 
   const filename = buildExportFilename(profileRes.data?.username, now);

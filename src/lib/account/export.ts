@@ -226,6 +226,24 @@ export interface ExportPushDeviceRowInput {
   last_success_at: string | null;
 }
 
+export interface ExportDiscoverySnapshotInput {
+  computed_at: string;
+  review_count: number;
+  candidates: unknown;
+}
+
+export interface ExportGroupInviteCreatedRowInput {
+  group: {
+    id: string;
+    name: string;
+  } | null;
+  created_at: string;
+  expires_at: string | null;
+  max_uses: number | null;
+  uses: number;
+  revoked_at: string | null;
+}
+
 export interface AccountExportInput {
   exportedAt: Date;
   email: string | null;
@@ -250,6 +268,8 @@ export interface AccountExportInput {
   notifications?: readonly ExportNotificationRowInput[];
   pushPreferences?: ExportPushPreferencesInput | null;
   pushDevices?: readonly ExportPushDeviceRowInput[];
+  discoverySnapshot?: ExportDiscoverySnapshotInput | null;
+  groupInvitesCreated?: readonly ExportGroupInviteCreatedRowInput[];
 }
 
 export interface AccountExportPayload {
@@ -433,6 +453,22 @@ export interface AccountExportPayload {
       last_success_at: string | null;
     }>;
   };
+  discovery_snapshot: {
+    computed_at: string;
+    review_count: number;
+    candidates: unknown;
+  } | null;
+  group_invites_created: Array<{
+    group: {
+      id: string;
+      name: string;
+    } | null;
+    created_at: string;
+    expires_at: string | null;
+    max_uses: number | null;
+    uses: number;
+    revoked_at: string | null;
+  }>;
 }
 
 const DEFAULT_EXPORT_TIMEZONE = 'America/Sao_Paulo';
@@ -711,5 +747,25 @@ export function buildAccountExportPayload(input: AccountExportInput): AccountExp
         last_success_at: row.last_success_at ?? null,
       })),
     },
+    discovery_snapshot: input.discoverySnapshot
+      ? {
+          computed_at: input.discoverySnapshot.computed_at,
+          review_count: Number(input.discoverySnapshot.review_count),
+          candidates: input.discoverySnapshot.candidates,
+        }
+      : null,
+    group_invites_created: (input.groupInvitesCreated ?? []).map((row) => ({
+      group: row.group
+        ? {
+            id: row.group.id,
+            name: row.group.name,
+          }
+        : null,
+      created_at: row.created_at,
+      expires_at: row.expires_at ?? null,
+      max_uses: row.max_uses ?? null,
+      uses: Number(row.uses),
+      revoked_at: row.revoked_at ?? null,
+    })),
   };
 }
