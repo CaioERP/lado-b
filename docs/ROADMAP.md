@@ -326,6 +326,8 @@ A revisão de arquitetura de 28/12 virou os planos A a J em `docs/superpowers/pl
 - **Tabela de rotas da coluna direita:** falta um teste que confira se cada rota tem uma pasta `@rail/*` correspondente.
 - **Seletor de faixa:** não há teste com respostas de rede chegando fora de ordem. A lógica já trata esse caso, mas só foi conferida à mão.
 - **Exportação de convites:** a exportação usa o cliente da pessoa sob RLS, e `group_invites` só libera leitura para admins. Por isso convites criados num grupo onde ela deixou de ser admin ficam de fora. Abrir a política para `created_by` exporia o `token` de convites ainda válidos. A saída é uma função `security definer` (por exemplo `export_my_group_invites()`) que filtra por `created_by = auth.uid()` e não devolve o token, com migração e teste em `tests/db/`.
+- **Coluna da Rodada:** desde o plano E, a coluna direita espera também as cargas extras da página (social, polêmica, menções, faixas da folha). Se uma delas falhar, a coluna some. Antes, ela só dependia dos dados da Rodada. Se incomodar, a coluna pode ganhar um carregador próprio que use só `getRoundPageData`.
+- **Cobertura das views da Rodada e do disco:** a montagem pura da Rodada não testa `nextRoundNotice`, `allRatedNotice`, `closedEarlyLabel`, `statusChip`, `streamingLinks` nem o resumo da média na revelação. A linha de resenha do disco (`AlbumReviewRow`) só é coberta pelo e2e.
 - **`withRollback`:** uma consulta travada num teste que estourou o tempo bloqueia a fila daquele arquivo, e os testes seguintes falham por timeout sem apontar a causa. Um `set local statement_timeout` logo depois do `begin` abortaria a consulta antes. O teste do helper também não cobre o caso em que o corpo passa e o `rollback` falha.
 
 **Decidido não fazer:**

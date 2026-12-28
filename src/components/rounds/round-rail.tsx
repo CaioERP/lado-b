@@ -9,7 +9,7 @@ import { formatAverageScore } from '@/lib/domain/score';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
-import { getLocale, getTranslations } from '@/lib/i18n/server';
+import { getTranslations } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
 
 interface RoundRailProps {
@@ -17,7 +17,7 @@ interface RoundRailProps {
   groupId: string;
   roundNumber: number;
   viewerId: string;
-  locale?: Locale;
+  locale: Locale;
 }
 
 const RAIL_ROW_CLASS =
@@ -36,21 +36,15 @@ export async function RoundRail({
   viewerId,
   locale,
 }: RoundRailProps) {
-  const resolvedLocale = locale ?? (await getLocale());
-  const view = await getRoundView(
-    supabase,
-    groupId,
-    roundNumber,
-    viewerId,
-    resolvedLocale,
-    false,
-  ).catch((): RoundView | null => null);
+  const view = await getRoundView(supabase, groupId, roundNumber, viewerId, locale, false).catch(
+    (): RoundView | null => null,
+  );
 
   if (!view) {
     return null;
   }
 
-  const t = getTranslator(resolvedLocale, 'rounds');
+  const t = getTranslator(locale, 'rounds');
   const {
     showPendingSection,
     showTracksSection,

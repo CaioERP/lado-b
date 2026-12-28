@@ -10,7 +10,33 @@ const getRoundPolemica = vi.fn();
 const resolveReviewMentionsForBodies = vi.fn();
 const getRoundSheetTracks = vi.fn();
 
+// React `cache()` only memoizes inside a server render; this stand-in memoizes by argument
+// identity so the tests can pin which arguments form the cache key.
+const { cacheStores } = vi.hoisted(() => ({ cacheStores: [] as Map<string, unknown>[] }));
+
 vi.mock('server-only', () => ({}));
+vi.mock('react', async (orig) => {
+  const actual = await orig<typeof import('react')>();
+  const ids = new WeakMap<object, number>();
+  let nextId = 0;
+  const keyOf = (arg: unknown) => {
+    if (typeof arg !== 'object' || arg === null) return JSON.stringify(arg);
+    if (!ids.has(arg)) ids.set(arg, ++nextId);
+    return `#${ids.get(arg)}`;
+  };
+  return {
+    ...actual,
+    cache: <A extends unknown[], R>(fn: (...args: A) => R) => {
+      const store = new Map<string, R>();
+      cacheStores.push(store as Map<string, unknown>);
+      return (...args: A): R => {
+        const key = args.map(keyOf).join('|');
+        if (!store.has(key)) store.set(key, fn(...args));
+        return store.get(key)!;
+      };
+    },
+  };
+});
 vi.mock('@/lib/data/rounds', () => ({
   getRoundPageData: (...args: unknown[]) => getRoundPageData(...args),
 }));
@@ -166,6 +192,7 @@ function makePageData(overrides: Partial<RoundPageData> = {}): RoundPageData {
 
 describe('getRoundView', () => {
   beforeEach(() => {
+    for (const store of cacheStores) store.clear();
     getRoundPageData.mockReset();
     getGroupReviewsSocial.mockReset();
     getRoundPolemica.mockReset();
@@ -216,6 +243,36 @@ describe('getRoundView', () => {
     expect(getGroupReviewsSocial).not.toHaveBeenCalled();
     expect(getRoundPolemica).not.toHaveBeenCalled();
     expect(resolveReviewMentionsForBodies).not.toHaveBeenCalled();
+  });
+
+  it('blind round never loads social, polemica or mentions even with a comparison', async () => {
+    getRoundSheetTracks.mockResolvedValue({ tracks: [], trackRatings: {} });
+    const base = makePageData();
+    getRoundPageData.mockResolvedValue(
+      makePageData({ status: { ...base.status, canSeeScores: false, action: 'rate' } }),
+    );
+
+    const view = await getRoundView(fakeSupabase, GROUP_ID, 2, VIEWER_ID, 'pt-BR', false);
+
+    expect(view?.reveal).toBeNull();
+    expect(getGroupReviewsSocial).not.toHaveBeenCalled();
+    expect(getRoundPolemica).not.toHaveBeenCalled();
+    expect(resolveReviewMentionsForBodies).not.toHaveBeenCalled();
+    expect(getRoundSheetTracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('page and rail share one load regardless of locale and rating sheet flag', async () => {
+    getGroupReviewsSocial.mockResolvedValue({});
+    resolveReviewMentionsForBodies.mockResolvedValue({ users: {}, albums: {}, deezerAlbums: {} });
+    getRoundPageData.mockResolvedValue(makePageData());
+
+    await getRoundView(fakeSupabase, GROUP_ID, 2, VIEWER_ID, 'pt-BR', true);
+    await getRoundView(fakeSupabase, GROUP_ID, 2, VIEWER_ID, 'en', false);
+    expect(getRoundPageData).toHaveBeenCalledTimes(1);
+    expect(getGroupReviewsSocial).toHaveBeenCalledTimes(1);
+
+    await getRoundView(fakeSupabase, GROUP_ID, 2, ANA_ID, 'pt-BR', false);
+    expect(getRoundPageData).toHaveBeenCalledTimes(2);
   });
 
   it('revealed open round skips polemica', async () => {
