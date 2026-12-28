@@ -1,4 +1,4 @@
-import type { RoundState } from './round';
+import { findNextPickerInRotation, type RoundState } from './round';
 
 /** Tabs of the group page (`/grupos/[id]?aba=`). `rodadas` is the default and has no param. */
 export type GroupTab = 'rodadas' | 'indicacoes' | 'ranking' | 'membros';
@@ -124,4 +124,60 @@ export function isGroupDetailRailPath(pathname: string | null | undefined): bool
     return false;
   }
   return GROUP_DETAIL_RAIL_PATH_RE.test(pathname);
+}
+
+export type PickerOrderStatus = 'picking' | 'picked' | 'next' | null;
+
+export interface PickerOrderEntry<
+  T extends { userId: string; displayName: string; rotationOrder: number },
+> {
+  member: T;
+  position: number;
+  status: PickerOrderStatus;
+}
+
+/**
+ * Builds the group's round-picking rotation order with each member's position and role in the
+ * current cycle (`picking`, `picked`, `next`, or `null`).
+ */
+export function buildPickerOrder<
+  T extends { userId: string; displayName: string; rotationOrder: number },
+>(
+  members: readonly T[],
+  current: {
+    state: RoundState;
+    pickerId: string | null;
+    pickerRotationOrder: number | null;
+  } | null,
+): Array<PickerOrderEntry<T>> {
+  if (members.length === 0) {
+    return [];
+  }
+
+  const sorted = [...members].sort((a, b) => a.rotationOrder - b.rotationOrder);
+  const nextMember =
+    sorted.length >= 2
+      ? current
+        ? findNextPickerInRotation(sorted, current.pickerId, current.pickerRotationOrder)
+        : sorted[0]!
+      : null;
+
+  return sorted.map((member, index) => {
+    let status: PickerOrderStatus = null;
+    if (
+      current &&
+      (current.state === 'awaiting_pick' || current.state === 'open') &&
+      current.pickerId === member.userId
+    ) {
+      status = current.state === 'awaiting_pick' ? 'picking' : 'picked';
+    } else if (nextMember && member.userId === nextMember.userId) {
+      status = 'next';
+    }
+
+    return {
+      member,
+      position: index + 1,
+      status,
+    };
+  });
 }
