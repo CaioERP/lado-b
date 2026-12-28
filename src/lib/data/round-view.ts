@@ -7,8 +7,10 @@ import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getRoundPageData, type RoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
 import {
+  buildRoundRailView,
   buildRoundView,
   EMPTY_ROUND_VIEW_EXTRAS,
+  type RoundRailView,
   type RoundView,
   type RoundViewExtras,
 } from '@/lib/domain/round-view';
@@ -105,4 +107,23 @@ export async function getRoundView(
     extras: parts.extras,
     ratingSheetRequested,
   });
+}
+
+/**
+ * Loads and assembles only the right rail for the round page using `getRoundPageData` alone,
+ * so rail rendering never depends on social, polemica, mention, or sheet-track queries.
+ */
+export async function getRoundRailView(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  roundNumber: number,
+  viewerId: string,
+  locale: Locale,
+): Promise<RoundRailView | null> {
+  const data = await getRoundPageData(supabase, groupId, roundNumber, viewerId);
+  if (!data) {
+    return null;
+  }
+
+  return buildRoundRailView({ data, viewerId, locale });
 }

@@ -51,7 +51,7 @@ vi.mock('@/lib/data/albums', () => ({
   getRoundSheetTracks: (...args: unknown[]) => getRoundSheetTracks(...args),
 }));
 
-import { getRoundView } from './round-view';
+import { getRoundRailView, getRoundView } from './round-view';
 
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 const ROUND_ID = '22222222-2222-4222-8222-222222222222';
@@ -359,6 +359,63 @@ describe('getRoundView', () => {
 
     expect(view).not.toBeNull();
     expect(view?.reveal).toBeNull();
+    expect(getGroupReviewsSocial).not.toHaveBeenCalled();
+    expect(getRoundPolemica).not.toHaveBeenCalled();
+    expect(resolveReviewMentionsForBodies).not.toHaveBeenCalled();
+    expect(getRoundSheetTracks).not.toHaveBeenCalled();
+  });
+});
+
+describe('getRoundRailView', () => {
+  beforeEach(() => {
+    for (const store of cacheStores) store.clear();
+    getRoundPageData.mockReset();
+    getGroupReviewsSocial.mockReset();
+    getRoundPolemica.mockReset();
+    resolveReviewMentionsForBodies.mockReset();
+    getRoundSheetTracks.mockReset();
+  });
+
+  it('loads the rail from round data only, even when the page extras fail', async () => {
+    getRoundPageData.mockResolvedValue(
+      makePageData({
+        tracks: [
+          {
+            id: 'track-1',
+            album_id: ALBUM_ID,
+            deezer_id: 1001,
+            disc_number: 1,
+            position: 1,
+            title: 'Tudo o Que Você Podia Ser',
+            duration_s: 180,
+          },
+        ],
+      }),
+    );
+    getGroupReviewsSocial.mockRejectedValue(new Error('social failed'));
+    getRoundPolemica.mockRejectedValue(new Error('polemica failed'));
+    resolveReviewMentionsForBodies.mockRejectedValue(new Error('mentions failed'));
+    getRoundSheetTracks.mockRejectedValue(new Error('sheet tracks failed'));
+
+    const rail = await getRoundRailView(fakeSupabase, GROUP_ID, 2, VIEWER_ID, 'pt-BR');
+
+    expect(rail).not.toBeNull();
+    expect(rail?.showPendingSection).toBe(true);
+    expect(rail?.showTracksSection).toBe(true);
+    expect(rail?.trackCount).toBe(1);
+    expect(getRoundPageData).toHaveBeenCalledTimes(1);
+    expect(getGroupReviewsSocial).not.toHaveBeenCalled();
+    expect(getRoundPolemica).not.toHaveBeenCalled();
+    expect(resolveReviewMentionsForBodies).not.toHaveBeenCalled();
+    expect(getRoundSheetTracks).not.toHaveBeenCalled();
+  });
+
+  it('returns null when the round does not exist', async () => {
+    getRoundPageData.mockResolvedValue(null);
+
+    const rail = await getRoundRailView(fakeSupabase, GROUP_ID, 2, VIEWER_ID, 'pt-BR');
+
+    expect(rail).toBeNull();
     expect(getGroupReviewsSocial).not.toHaveBeenCalled();
     expect(getRoundPolemica).not.toHaveBeenCalled();
     expect(resolveReviewMentionsForBodies).not.toHaveBeenCalled();

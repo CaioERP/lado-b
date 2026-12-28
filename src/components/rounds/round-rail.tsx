@@ -2,9 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { Avatar } from '@/components/ui/avatar';
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
-import { getRoundView } from '@/lib/data/round-view';
+import { getRoundRailView } from '@/lib/data/round-view';
 import { formatTrackDuration } from '@/lib/domain/review';
-import type { RoundView } from '@/lib/domain/round-view';
+import type { RoundRailView } from '@/lib/domain/round-view';
 import { formatAverageScore } from '@/lib/domain/score';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import type { Locale } from '@/lib/i18n/config';
@@ -36,11 +36,11 @@ export async function RoundRail({
   viewerId,
   locale,
 }: RoundRailProps) {
-  const view = await getRoundView(supabase, groupId, roundNumber, viewerId, locale, false).catch(
-    (): RoundView | null => null,
+  const rail = await getRoundRailView(supabase, groupId, roundNumber, viewerId, locale).catch(
+    (): RoundRailView | null => null,
   );
 
-  if (!view) {
+  if (!rail) {
     return null;
   }
 
@@ -53,7 +53,7 @@ export async function RoundRail({
     trackCount,
     showDiscHeadings,
     discs,
-  } = view.rail;
+  } = rail;
 
   if (!showPendingSection && !showTracksSection) {
     return null;
