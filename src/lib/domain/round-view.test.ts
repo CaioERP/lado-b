@@ -147,7 +147,7 @@ function makePageData(overrides: Partial<RoundPageData> = {}): RoundPageData {
           score: 9.5,
           body: 'Obra prima',
           favoriteTrackTitle: 'Cais',
-          tags: ['obra_prima'],
+          tags: ['Clássico'],
           createdAt: '2026-12-25T10:00:00Z',
         },
         {

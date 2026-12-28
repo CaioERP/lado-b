@@ -2,11 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { Avatar } from '@/components/ui/avatar';
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
-import { getRoundPageData, type RoundPageData } from '@/lib/data/rounds';
+import { getRoundView } from '@/lib/data/round-view';
 import { formatTrackDuration } from '@/lib/domain/review';
-import { formatRoundClosesLabel } from '@/lib/domain/round';
+import type { RoundView } from '@/lib/domain/round-view';
 import { formatAverageScore } from '@/lib/domain/score';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
+import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
@@ -16,6 +17,7 @@ interface RoundRailProps {
   groupId: string;
   roundNumber: number;
   viewerId: string;
+  locale?: Locale;
 }
 
 const RAIL_ROW_CLASS =
@@ -27,37 +29,41 @@ const RAIL_ROW_CLASS =
  * 2. "Faixas" (full album tracklist — metadata ONLY before reveal; group average per track
  *    and group favorite track highlighted after reveal).
  */
-export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: RoundRailProps) {
-  const [data, locale] = await Promise.all([
-    getRoundPageData(supabase, groupId, roundNumber, viewerId).catch(
-      (): RoundPageData | null => null,
-    ),
-    getLocale(),
-  ]);
+export async function RoundRail({
+  supabase,
+  groupId,
+  roundNumber,
+  viewerId,
+  locale,
+}: RoundRailProps) {
+  const resolvedLocale = locale ?? (await getLocale());
+  const view = await getRoundView(
+    supabase,
+    groupId,
+    roundNumber,
+    viewerId,
+    resolvedLocale,
+    false,
+  ).catch((): RoundView | null => null);
 
-  if (!data) {
+  if (!view) {
     return null;
   }
 
-  const t = getTranslator(locale, 'rounds');
-  const { round, progress, status, tracks, trackGroupAverages, favoriteTrack } = data;
-  const pendingMembers = progress.filter((member) => !member.hasReviewed);
-  const showPendingSection = round.state === 'open';
-  const showTracksSection = round.album !== null && tracks.length > 0;
+  const t = getTranslator(resolvedLocale, 'rounds');
+  const {
+    showPendingSection,
+    showTracksSection,
+    pendingMembers,
+    closesLabel,
+    trackCount,
+    showDiscHeadings,
+    discs,
+  } = view.rail;
 
   if (!showPendingSection && !showTracksSection) {
     return null;
   }
-
-  const closesLabel =
-    round.state === 'open' && round.closesAt
-      ? formatRoundClosesLabel(round.closesAt, undefined, locale)
-      : null;
-
-  const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
-    (a, b) => a - b,
-  );
-  const showDiscHeadings = discNumbers.length > 1;
 
   return (
     <div data-testid="round-rail" aria-label={t('railAria')} className="space-y-4">
@@ -117,12 +123,11 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
             <h2 id="round-rail-tracks-heading" className="text-sub font-semibold text-papel">
               {t('railTracksHeading')}
             </h2>
-            <span className="text-[0.75rem] tabular-nums text-encarte">{tracks.length}</span>
+            <span className="text-[0.75rem] tabular-nums text-encarte">{trackCount}</span>
           </div>
 
           <div className="space-y-3">
-            {discNumbers.map((discNumber) => {
-              const discTracks = tracks.filter((track) => track.disc_number === discNumber);
+            {discs.map(({ discNumber, tracks: discTracks }) => {
               return (
                 <div key={discNumber} className="space-y-1">
                   {showDiscHeadings ? (
@@ -132,17 +137,11 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
                   ) : null}
 
                   <ol aria-label={t('railTracksListAria')} className="divide-y divide-linha">
-                    {discTracks.map((track) => {
-                      // Defense-in-depth: strictly suppress track averages and favorite badges while blind.
-                      const avg = status.canSeeScores
-                        ? (trackGroupAverages[track.id] ?? null)
-                        : null;
-                      const isFavorite =
-                        status.canSeeScores &&
-                        favoriteTrack !== null &&
-                        favoriteTrack.trackId === track.id;
+                    {discTracks.map(({ track, groupAverage, isFavorite }) => {
                       const formattedAvg =
-                        avg !== null ? formatAverageScore(avg.averageScore) : null;
+                        groupAverage !== null
+                          ? formatAverageScore(groupAverage.averageScore)
+                          : null;
 
                       return (
                         <li
@@ -176,7 +175,7 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
                             </div>
                           </div>
 
-                          {formattedAvg !== null && avg !== null ? (
+                          {formattedAvg !== null && groupAverage !== null ? (
                             <span
                               data-testid={`round-rail-track-avg-${track.id}`}
                               className="display-condensed shrink-0 text-body font-bold text-contraponto"
@@ -184,7 +183,7 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
                               <span className="sr-only">
                                 {t('railTrackAvgSr', {
                                   avg: formattedAvg,
-                                  count: avg.ratingCount,
+                                  count: groupAverage.ratingCount,
                                 })}
                               </span>
                               <span aria-hidden="true">{formattedAvg}</span>

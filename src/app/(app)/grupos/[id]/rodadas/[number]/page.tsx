@@ -1,34 +1,19 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { RoundFavoriteTrack } from '@/components/rounds/round-favorite-track';
 import { RoundNextNotice } from '@/components/rounds/round-next-notice';
 import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
-import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
-import { getRoundSheetTracks, isUuid } from '@/lib/data/albums';
+import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
-import { resolveReviewMentionsForBodies, type ResolvedReviewMentions } from '@/lib/data/mentions';
-import { getRoundPageData } from '@/lib/data/rounds';
-import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
-import { canManageGroup } from '@/lib/domain/group';
-import { formatMissingForGroupScore, toGroupScoreSummary } from '@/lib/domain/group-score';
+import { getRoundView } from '@/lib/data/round-view';
 import {
-  findNextPickerInRotation,
-  formatAllRatedCountdownLabel,
-  formatClosedEarlyByLabel,
-  formatCloseRoundEarlyConfirmation,
-  formatMissingMembersLabel,
   formatPickerTurnHeadline,
   formatRoundPickerLabel,
   formatRoundProgressLabel,
-  formatRoundStatusChip,
-  resolveNextRoundNotice,
 } from '@/lib/domain/round';
-import { isRoundControversial } from '@/lib/domain/score-spread';
-import { emptyReactionSummaries, type ReviewSocialData } from '@/lib/domain/social';
-import { buildStreamingLinks } from '@/lib/domain/streaming';
-import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale, getTranslations } from '@/lib/i18n/server';
@@ -106,8 +91,15 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     notFound();
   }
 
-  const data = await getRoundPageData(session.supabase, id, roundNumber, session.user.id);
-  if (!data) {
+  const view = await getRoundView(
+    session.supabase,
+    id,
+    roundNumber,
+    session.user.id,
+    locale,
+    firstParam(query.avaliar) === '1',
+  );
+  if (!view) {
     notFound();
   }
 
@@ -115,129 +107,27 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   const tHome = getTranslator(locale, 'home');
 
   const {
-    group,
-    viewerRole,
-    round,
-    progress,
-    status,
-    comparison,
-    groupScore,
+    data: { group, round, progress, status, tracks },
+    shouldOpenRatingSheet,
+    ratedMembers,
+    nextRoundNotice,
+    closeConfirmationText,
+    allRatedNotice,
+    closedEarlyLabel,
+    blindMissingLabel,
+    statusChip,
+    streamingLinks,
+    sheetTracks,
     favoriteTrack,
-    tracks,
-    nextRound,
-  } = data;
+    reveal,
+  } = view;
 
-  const shouldOpenRatingSheet =
-    firstParam(query.avaliar) === '1' && status.canRate && round.album !== null;
-
-  const canModerate = canManageGroup(viewerRole);
-  const ratedMembers = progress.filter((member) => member.hasReviewed);
-  const pendingMembers = progress.filter((member) => !member.hasReviewed);
   /** True only when progress loaded and shows the viewer did not review (never on failed load). */
   const viewerMissedDeadline = status.missedDeadline;
   const isViewerPicker = status.isViewerPicker;
   const canCloseEarly = status.canCloseEarly;
-  const nextPicker = group.roundsEnabled
-    ? findNextPickerInRotation(progress, round.picker?.id ?? null, round.pickerRotationOrder)
-    : null;
-  const nextRoundNotice = resolveNextRoundNotice({
-    state: round.state,
-    viewerId: session.user.id,
-    roundsEnabled: group.roundsEnabled,
-    nextRound,
-    predictedPicker: nextPicker
-      ? { userId: nextPicker.userId, displayName: nextPicker.displayName }
-      : null,
-  });
-  const closeConfirmationText = canCloseEarly
-    ? formatCloseRoundEarlyConfirmation({
-        // The viewer reads "você"/"you" (listed first) instead of their own display name.
-        pendingMemberNames: [
-          ...pendingMembers
-            .filter((member) => member.userId === session.user.id)
-            .map(() => t('youWord')),
-          ...pendingMembers
-            .filter((member) => member.userId !== session.user.id)
-            .map((member) => member.displayName),
-        ],
-        nextPickerName: nextPicker?.displayName ?? null,
-        isViewerNextPicker: nextPicker?.userId === session.user.id,
-        roundsEnabled: group.roundsEnabled,
-        locale,
-      })
-    : null;
-  const allRatedNotice =
-    round.state === 'open' && round.allRatedAt && round.closesAt
-      ? formatAllRatedCountdownLabel(round.closesAt, canCloseEarly, undefined, locale)
-      : null;
-  const closedEarlyLabel =
-    round.state === 'closed' && round.closedEarlyById !== null
-      ? formatClosedEarlyByLabel(
-          round.closedEarlyBy?.displayName ?? null,
-          round.closedEarlyById === session.user.id,
-          locale,
-        )
-      : null;
-  const groupScoreSummary = groupScore ? toGroupScoreSummary(groupScore) : null;
-  const missingGroupScoreHint =
-    groupScore && !groupScore.isComplete
-      ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount, locale)
-      : null;
-  const blindMissingLabel = !status.canSeeScores
-    ? formatMissingMembersLabel(pendingMembers, session.user.id, locale)
-    : null;
-
-  const statusChipLabel = formatRoundStatusChip({
-    state: round.state,
-    closesAt: round.closesAt,
-    locale,
-  });
-  const isOpenStatusChip = round.state === 'open';
-
-  // Defense-in-depth: only load social threads, polêmica, and mentions when the viewer can see scores.
-  const [socialByReviewId, roundPolemica, resolvedMentions] =
-    status.canSeeScores && comparison && comparison.ratings.length > 0
-      ? await Promise.all([
-          getGroupReviewsSocial(
-            session.supabase,
-            group.id,
-            comparison.ratings.map((item) => item.reviewId),
-            session.user.id,
-          ),
-          round.state === 'closed'
-            ? getRoundPolemica(session.supabase, round.id)
-            : Promise.resolve(null),
-          resolveReviewMentionsForBodies(
-            session.supabase,
-            comparison.ratings.map((item) => item.body),
-          ),
-        ])
-      : [
-          {} as Record<string, ReviewSocialData>,
-          null,
-          { users: {}, albums: {}, deezerAlbums: {} } as ResolvedReviewMentions,
-        ];
-
-  const visibleRoundPolemica =
-    round.state === 'closed' &&
-    roundPolemica !== null &&
-    isRoundControversial(roundPolemica.ratingCount, roundPolemica.stdDev)
-      ? roundPolemica
-      : null;
-
-  // Blind state: the rating sheet also lists the tracks, with only the viewer's own track scores.
-  const sheetTracks =
-    !status.canSeeScores && round.album
-      ? await getRoundSheetTracks(session.supabase, round.album.id, session.user.id)
-      : null;
-
-  const streamingLinks = round.album
-    ? buildStreamingLinks({
-        title: round.album.title,
-        artist: round.album.artist,
-        deezerUrl: round.album.deezerUrl,
-      })
-    : null;
+  const statusChipLabel = statusChip.label;
+  const isOpenStatusChip = statusChip.isOpen;
 
   const clientNamespaces = status.canSeeScores
     ? (['rounds', 'reveal', 'social', 'review', 'cards'] as const)
@@ -535,75 +425,18 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
               </Surface>
             ) : null}
 
-            {comparison && comparison.ratings.length > 0 ? (
-              <RoundReveal
-                roundId={round.id}
-                roundNumber={round.number}
-                roundState={round.state}
-                groupId={group.id}
-                groupName={group.name}
-                albumId={round.album.id}
-                albumTitle={round.album.title}
-                viewerId={session.user.id}
-                canModerate={canModerate}
-                mean={comparison.mean}
-                stdDev={comparison.stdDev}
-                ratingCount={comparison.ratingCount}
-                totalMembers={groupScore?.memberCount ?? progress.length}
-                groupScoreSummary={groupScoreSummary}
-                missingGroupScoreHint={missingGroupScoreHint}
-                roundPolemica={visibleRoundPolemica}
-                favoriteTrack={favoriteTrack}
-                resolvedMentions={resolvedMentions}
-                pendingMembers={pendingMembers.map((member) => ({
-                  userId: member.userId,
-                  displayName: member.displayName,
-                }))}
-                entries={comparison.ratings.map((item) => ({
-                  reviewId: item.reviewId,
-                  userId: item.userId,
-                  username: item.username,
-                  displayName: item.displayName,
-                  avatarUrl: item.avatarUrl,
-                  avatarColor: item.avatarColor,
-                  score: item.score,
-                  body: item.body,
-                  favoriteTrackTitle: item.favoriteTrackTitle,
-                  tags: item.tags,
-                  createdAt: item.createdAt,
-                  social: socialByReviewId[item.reviewId] ?? {
-                    reactions: emptyReactionSummaries(),
-                    comments: [],
-                  },
-                }))}
-              />
+            {reveal ? (
+              <RoundReveal view={reveal} />
             ) : (
               <section className="space-y-4 border-t border-linha pt-6">
                 <p className="max-w-[56ch] text-body text-encarte">{t('noReviewsEmpty')}</p>
                 {favoriteTrack ? (
-                  <div
-                    data-testid="round-favorite-track"
-                    className="flex flex-wrap items-center justify-between gap-3 border-t border-linha pt-4"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-caption font-semibold text-encarte">
-                        {t('groupFavoriteTrackHeading')}
-                      </p>
-                      <p className="break-words text-body font-semibold text-papel">
-                        {formatTrackDisplayTitle(favoriteTrack.title)}
-                      </p>
-                      <p className="text-caption tabular-nums text-encarte">
-                        {t('trackRatingsCount', { count: favoriteTrack.ratingCount })}
-                      </p>
-                    </div>
-
-                    <Score
-                      value={Math.round(favoriteTrack.averageScore * 10) / 10}
-                      size="md"
-                      tone="contraponto"
-                      className="shrink-0"
-                    />
-                  </div>
+                  <RoundFavoriteTrack
+                    favoriteTrack={favoriteTrack}
+                    heading={t('groupFavoriteTrackHeading')}
+                    countLabel={t('trackRatingsCount', { count: favoriteTrack.ratingCount })}
+                    layout="stacked"
+                  />
                 ) : null}
               </section>
             )}
