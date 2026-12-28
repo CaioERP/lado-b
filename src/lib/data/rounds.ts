@@ -62,6 +62,8 @@ export interface GroupRoundListItem {
   state: RoundState;
   album: RoundAlbumSummary | null;
   picker: RoundPickerSummary | null;
+  /** The picker's place in the rotation, kept even after they leave the group. */
+  pickerRotationOrder: number | null;
   pickerDeadline: string;
   opensAt: string | null;
   closesAt: string | null;
@@ -239,7 +241,7 @@ export async function getGroupRoundsOverview(
   const { data: rows, error } = await supabase
     .from('rounds')
     .select(
-      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      'id, group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at, closed_early_by, created_at, album:albums!rounds_album_id_fkey(id, title, artist, year, original_year, cover_url), picker:profiles!rounds_picker_id_fkey(id, username, display_name, avatar_url, avatar_color)',
     )
     .eq('group_id', groupId)
     .order('number', { ascending: false });
@@ -291,6 +293,7 @@ export async function getGroupRoundsOverview(
             avatarColor: row.picker.avatar_color,
           }
         : null,
+      pickerRotationOrder: row.picker_rotation_order,
       pickerDeadline: row.picker_deadline,
       opensAt: row.opens_at,
       closesAt: row.closes_at,

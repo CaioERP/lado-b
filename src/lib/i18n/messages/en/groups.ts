@@ -110,6 +110,11 @@ const groups = {
   polemicaPill: 'Controversy',
 
   // Indications tab (albums recommended outside rounds)
+  albumPoolHeading: 'Album pool',
+  nextPickerAria: 'Who picks next',
+  nextPickerOther: 'After {current}, {next} picks',
+  nextPickerYou: 'After {current}, it’s your turn to pick',
+  nextPickerAfterYou: 'After you, {next} picks',
   albumsEmpty:
     'No picks yet. Recommend an album for the group to hear outside the rounds and compare scores.',
   albumsSectionAria: 'Group picks',

@@ -109,6 +109,11 @@ const groups = {
   polemicaPill: 'Polêmica',
 
   // Indications tab (albums recommended outside rounds)
+  albumPoolHeading: 'Discos indicados',
+  nextPickerAria: 'Quem escolhe depois',
+  nextPickerOther: 'Depois de {current}, quem escolhe é {next}',
+  nextPickerYou: 'Depois de {current}, é a sua vez de escolher',
+  nextPickerAfterYou: 'Depois de você, quem escolhe é {next}',
   albumsEmpty:
     'Nenhuma indicação ainda. Indique um disco para o grupo ouvir fora das rodadas e comparar notas.',
   albumsSectionAria: 'Indicações do grupo',

@@ -5,6 +5,7 @@ import {
   isGroupDetailRailPath,
   resolveFeaturedRoundView,
   resolveGroupTab,
+  resolveUpcomingPicker,
   topViewerMatches,
 } from './group-page';
 
@@ -173,6 +174,64 @@ describe('topViewerMatches', () => {
 
   it('returns nothing when the viewer has no pairs', () => {
     expect(topViewerMatches([pair('a', 'b', 80)], 'me')).toEqual([]);
+  });
+});
+
+describe('resolveUpcomingPicker', () => {
+  const member = (userId: string, rotationOrder: number, joinedAt = '2026-12-01T00:00:00Z') => ({
+    userId,
+    displayName: userId,
+    rotationOrder,
+    joinedAt,
+  });
+  const nina = member('nina', 1);
+  const rafa = member('rafa', 2);
+  const bia = member('bia', 3);
+  const members = [nina, rafa, bia];
+  const resolve = (
+    pickerId: string | null,
+    pickerRotationOrder: number | null,
+    overrides: Partial<Parameters<typeof resolveUpcomingPicker<typeof nina>>[0]> = {},
+  ) =>
+    resolveUpcomingPicker({
+      roundsEnabled: true,
+      round: { pickerId, pickerRotationOrder },
+      members,
+      ...overrides,
+    });
+
+  it('returns the member after the current picker and wraps to the first', () => {
+    expect(resolve('nina', 1)).toBe(rafa);
+    expect(resolve('rafa', 2)).toBe(bia);
+    expect(resolve('bia', 3)).toBe(nina);
+  });
+
+  it('follows the rotation when members arrive in another order, without reordering them', () => {
+    const byRole = [bia, nina, rafa];
+    expect(resolve('nina', 1, { members: byRole })).toBe(rafa);
+    expect(byRole).toEqual([bia, nina, rafa]);
+  });
+
+  it('breaks rotation ties by join date', () => {
+    const early = member('zeca', 2, '2026-12-01T00:00:00Z');
+    const late = member('ana', 2, '2026-12-05T00:00:00Z');
+    expect(resolve('nina', 1, { members: [late, early, nina] })).toBe(early);
+  });
+
+  it('uses the saved place in the rotation when the picker left the group', () => {
+    expect(resolve('rafa', 2, { members: [nina, bia] })).toBe(bia);
+    expect(resolve(null, 2, { members: [nina, bia] })).toBe(bia);
+  });
+
+  it('returns null when rounds are disabled or there is no round', () => {
+    expect(resolve('nina', 1, { roundsEnabled: false })).toBeNull();
+    expect(resolve('nina', 1, { round: null })).toBeNull();
+  });
+
+  it('returns null when nobody else would pick next', () => {
+    expect(resolve('nina', 1, { members: [nina] })).toBeNull();
+    // Rafa left and rejoined at the end of the rotation while their round was open.
+    expect(resolve('rafa', 2, { members: [nina, member('rafa', 3)] })).toBeNull();
   });
 });
 

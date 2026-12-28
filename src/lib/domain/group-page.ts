@@ -1,4 +1,4 @@
-import type { RoundState } from './round';
+import { findNextPickerInRotation, type RoundState } from './round';
 
 /** Tabs of the group page (`/grupos/[id]?aba=`). `rodadas` is the default and has no param. */
 export type GroupTab = 'rodadas' | 'indicacoes' | 'ranking' | 'membros';
@@ -104,6 +104,34 @@ export function resolveFeaturedRoundView(input: {
     case 'closed':
       return { status: 'closed', cta: 'view_reveal', ctaIsPrimary: false };
   }
+}
+
+/**
+ * Member who picks after the round's current picker, or null when nobody else would.
+ * Sorts by rotation itself (same tie-breaks as `_advance_group_rounds_locked`) because the
+ * group page lists members by role.
+ */
+export function resolveUpcomingPicker<
+  T extends { userId: string; displayName: string; rotationOrder: number; joinedAt: string },
+>(input: {
+  roundsEnabled: boolean;
+  round: { pickerId: string | null; pickerRotationOrder: number | null } | null;
+  members: readonly T[];
+}): T | null {
+  const { roundsEnabled, round, members } = input;
+  if (!roundsEnabled || !round || members.length < 2) {
+    return null;
+  }
+
+  const inRotationOrder = [...members].sort(
+    (a, b) =>
+      a.rotationOrder - b.rotationOrder ||
+      a.joinedAt.localeCompare(b.joinedAt) ||
+      a.userId.localeCompare(b.userId),
+  );
+  const next = findNextPickerInRotation(inRotationOrder, round.pickerId, round.pickerRotationOrder);
+
+  return next && next.userId !== round.pickerId ? next : null;
 }
 
 /** The viewer's best matches in the group, highest first. */

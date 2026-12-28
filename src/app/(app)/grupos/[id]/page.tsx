@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { FeaturedRoundCard } from '@/components/groups/featured-round-card';
 import { GroupMatchRanking } from '@/components/groups/group-match-ranking';
 import { GroupTabsNav } from '@/components/groups/group-tabs-nav';
+import { NextPickerSection } from '@/components/groups/next-picker-section';
 import { GroupAwardsSection } from '@/components/retention/group-awards-section';
 import { GroupScoreBadge } from '@/components/social/group-score-badge';
 import { Avatar } from '@/components/ui/avatar';
@@ -15,7 +16,12 @@ import { getGroupMatchRanking } from '@/lib/data/match';
 import { getGroupSeasonAwards } from '@/lib/data/retention';
 import { advanceGroupRounds, getGroupRoundsOverview } from '@/lib/data/rounds';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
-import { buildGroupTabHref, filterIndications, resolveGroupTab } from '@/lib/domain/group-page';
+import {
+  buildGroupTabHref,
+  filterIndications,
+  resolveGroupTab,
+  resolveUpcomingPicker,
+} from '@/lib/domain/group-page';
 import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
 import { formatRoundClosesLabel } from '@/lib/domain/round';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -132,6 +138,16 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
     detail.albums,
     roundsOverview.rounds.map((round) => round.album?.id),
   );
+  const upcomingPicker = resolveUpcomingPicker({
+    roundsEnabled: detail.group.roundsEnabled,
+    round: featuredRound
+      ? {
+          pickerId: featuredRound.picker?.id ?? null,
+          pickerRotationOrder: featuredRound.pickerRotationOrder,
+        }
+      : null,
+    members: detail.members,
+  });
 
   return (
     <TranslationsProvider namespaces={['groups', 'social']}>
@@ -205,12 +221,23 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
         <GroupTabsNav groupId={detail.group.id} active={activeTab} locale={locale} />
 
         {activeTab === 'indicacoes' ? (
-          <GroupAlbumsList
-            groupId={detail.group.id}
-            viewerId={session.user.id}
-            viewerRole={detail.viewerRole}
-            initialAlbums={indications}
-          />
+          <div className="space-y-5">
+            {upcomingPicker ? (
+              <NextPickerSection
+                currentPicker={featuredRound?.picker ?? null}
+                nextPicker={upcomingPicker}
+                viewerId={session.user.id}
+                locale={locale}
+              />
+            ) : null}
+            <h2 className="display-condensed text-title text-papel">{t('albumPoolHeading')}</h2>
+            <GroupAlbumsList
+              groupId={detail.group.id}
+              viewerId={session.user.id}
+              viewerRole={detail.viewerRole}
+              initialAlbums={indications}
+            />
+          </div>
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
             {roundsOverview.rounds.length === 0 ? (
