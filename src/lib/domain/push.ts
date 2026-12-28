@@ -1,11 +1,12 @@
 import {
   isValidNotificationKind,
+  NOTIFICATION_KINDS,
   renderNotification,
   type NotificationKind,
   type NotificationPayloadRecord,
 } from '@/lib/domain/social';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
-import { getTranslator } from '@/lib/i18n/messages';
+import { getTranslator, type Messages } from '@/lib/i18n/messages';
 
 export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10;
 export const PUSH_TTL_SECONDS = 86_400; // 24 hours
@@ -43,76 +44,82 @@ export interface PushKindGroup {
   options: readonly PushKindOption[];
 }
 
+type PushStringKey = {
+  [K in keyof Messages<'push'>]: Messages<'push'>[K] extends string ? K : never;
+}[keyof Messages<'push'>];
+
+const PUSH_KIND_META = {
+  round_opened: {
+    group: 'rodadas',
+    label: 'optRoundOpenedLabel',
+    description: 'optRoundOpenedDesc',
+  },
+  your_turn_to_pick: {
+    group: 'rodadas',
+    label: 'optYourTurnLabel',
+    description: 'optYourTurnDesc',
+  },
+  pick_deadline_soon: {
+    group: 'rodadas',
+    label: 'optPickDeadlineLabel',
+    description: 'optPickDeadlineDesc',
+  },
+  round_closing_soon: {
+    group: 'rodadas',
+    label: 'optRoundClosingLabel',
+    description: 'optRoundClosingDesc',
+  },
+  round_revealed: {
+    group: 'rodadas',
+    label: 'optRoundRevealedLabel',
+    description: 'optRoundRevealedDesc',
+  },
+  new_follower: {
+    group: 'social',
+    label: 'optNewFollowerLabel',
+    description: 'optNewFollowerDesc',
+  },
+  reaction: {
+    group: 'social',
+    label: 'optReactionLabel',
+    description: 'optReactionDesc',
+  },
+  comment: {
+    group: 'social',
+    label: 'optCommentLabel',
+    description: 'optCommentDesc',
+  },
+  group_album_tag: {
+    group: 'social',
+    label: 'optGroupAlbumTagLabel',
+    description: 'optGroupAlbumTagDesc',
+  },
+  review_mention: {
+    group: 'social',
+    label: 'optReviewMentionLabel',
+    description: 'optReviewMentionDesc',
+  },
+  weekly_retro: {
+    group: 'resumo',
+    label: 'optWeeklyRetroLabel',
+    description: 'optWeeklyRetroDesc',
+  },
+} as const satisfies Record<
+  NotificationKind,
+  { group: PushPreferenceGroupId; label: PushStringKey; description: PushStringKey }
+>;
+
 export function getPushKindOptions(locale: Locale = DEFAULT_LOCALE): readonly PushKindOption[] {
   const t = getTranslator(locale, 'push');
-  return [
-    {
-      kind: 'round_opened',
-      group: 'rodadas',
-      label: t('optRoundOpenedLabel'),
-      description: t('optRoundOpenedDesc'),
-    },
-    {
-      kind: 'your_turn_to_pick',
-      group: 'rodadas',
-      label: t('optYourTurnLabel'),
-      description: t('optYourTurnDesc'),
-    },
-    {
-      kind: 'pick_deadline_soon',
-      group: 'rodadas',
-      label: t('optPickDeadlineLabel'),
-      description: t('optPickDeadlineDesc'),
-    },
-    {
-      kind: 'round_closing_soon',
-      group: 'rodadas',
-      label: t('optRoundClosingLabel'),
-      description: t('optRoundClosingDesc'),
-    },
-    {
-      kind: 'round_revealed',
-      group: 'rodadas',
-      label: t('optRoundRevealedLabel'),
-      description: t('optRoundRevealedDesc'),
-    },
-    {
-      kind: 'new_follower',
-      group: 'social',
-      label: t('optNewFollowerLabel'),
-      description: t('optNewFollowerDesc'),
-    },
-    {
-      kind: 'reaction',
-      group: 'social',
-      label: t('optReactionLabel'),
-      description: t('optReactionDesc'),
-    },
-    {
-      kind: 'comment',
-      group: 'social',
-      label: t('optCommentLabel'),
-      description: t('optCommentDesc'),
-    },
-    {
-      kind: 'group_album_tag',
-      group: 'social',
-      label: t('optGroupAlbumTagLabel'),
-      description: t('optGroupAlbumTagDesc'),
-    },
-    {
-      kind: 'review_mention',
-      group: 'social',
-      label: t('optReviewMentionLabel'),
-      description: t('optReviewMentionDesc'),
-    },
-    {
-      kind: 'weekly_retro',
-      group: 'resumo',
-      label: t('optWeeklyRetroLabel'),
-      description: t('optWeeklyRetroDesc'),
-    },
-  ] as const;
+  return NOTIFICATION_KINDS.map((kind) => {
+    const meta = PUSH_KIND_META[kind];
+    return {
+      kind,
+      group: meta.group,
+      label: t(meta.label),
+      description: t(meta.description),
+    };
+  });
 }
 
 export function getPushKindGroups(locale: Locale = DEFAULT_LOCALE): readonly PushKindGroup[] {

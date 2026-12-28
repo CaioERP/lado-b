@@ -7,8 +7,10 @@ import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getRoundPageData, type RoundPageData } from '@/lib/data/rounds';
 import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
 import {
+  buildRoundRailView,
   buildRoundView,
   EMPTY_ROUND_VIEW_EXTRAS,
+  type RoundRailView,
   type RoundView,
   type RoundViewExtras,
 } from '@/lib/domain/round-view';
@@ -81,9 +83,10 @@ const loadRoundViewParts = cache(
 );
 
 /**
- * Loads and assembles the complete RoundView for the page and right rail.
+ * Loads and assembles the complete RoundView for the page.
  * Data loading (`loadRoundViewParts`) is request-memoized via React `cache()` independently of
- * `locale` and `ratingSheetRequested`, so `page.tsx` and `@rail` share a single fetch.
+ * `locale` and `ratingSheetRequested`. The right rail uses `getRoundRailView`, which shares only the
+ * memoized `getRoundPageData` call, so a failure in the page extras cannot take the rail down.
  */
 export async function getRoundView(
   supabase: SupabaseClient<Database>,
@@ -105,4 +108,23 @@ export async function getRoundView(
     extras: parts.extras,
     ratingSheetRequested,
   });
+}
+
+/**
+ * Loads and assembles only the right rail for the round page using `getRoundPageData` alone,
+ * so rail rendering never depends on social, polemica, mention, or sheet-track queries.
+ */
+export async function getRoundRailView(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  roundNumber: number,
+  viewerId: string,
+  locale: Locale,
+): Promise<RoundRailView | null> {
+  const data = await getRoundPageData(supabase, groupId, roundNumber, viewerId);
+  if (!data) {
+    return null;
+  }
+
+  return buildRoundRailView({ data, viewerId, locale });
 }

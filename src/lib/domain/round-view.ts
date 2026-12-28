@@ -164,8 +164,6 @@ export function buildRoundView(input: {
     comparison,
     groupScore,
     favoriteTrack,
-    tracks,
-    trackGroupAverages,
     nextRound,
   } = data;
 
@@ -305,10 +303,47 @@ export function buildRoundView(input: {
         }
       : null;
 
+  const rail = buildRoundRailView({ data, viewerId, locale });
+
+  return {
+    data,
+    canModerate,
+    shouldOpenRatingSheet,
+    ratedMembers,
+    pendingMembers,
+    nextRoundNotice,
+    closeConfirmationText,
+    allRatedNotice,
+    closedEarlyLabel,
+    blindMissingLabel,
+    statusChip,
+    streamingLinks,
+    sheetTracks,
+    favoriteTrack: visibleFavoriteTrack,
+    reveal,
+    rail,
+  };
+}
+
+/**
+ * Pure assembly of the right rail view model from `RoundPageData` alone.
+ * Enforces blind-round defense-in-depth: never exposes track averages or favorite track
+ * when `status.canSeeScores` is false.
+ */
+export function buildRoundRailView(input: {
+  data: RoundPageData;
+  viewerId: string;
+  locale: Locale;
+}): RoundRailView {
+  const { data, locale } = input;
+  const { round, progress, status, favoriteTrack, tracks, trackGroupAverages } = data;
+  const pendingMembers = progress.filter((member) => !member.hasReviewed);
+  const visibleFavoriteTrack = status.canSeeScores ? favoriteTrack : null;
   const discNumbers = Array.from(new Set(tracks.map((track) => track.disc_number))).sort(
     (a, b) => a - b,
   );
-  const rail: RoundRailView = {
+
+  return {
     showPendingSection: round.state === 'open',
     showTracksSection: round.album !== null && tracks.length > 0,
     pendingMembers,
@@ -332,25 +367,6 @@ export function buildRoundView(input: {
             visibleFavoriteTrack.trackId === track.id,
         })),
     })),
-  };
-
-  return {
-    data,
-    canModerate,
-    shouldOpenRatingSheet,
-    ratedMembers,
-    pendingMembers,
-    nextRoundNotice,
-    closeConfirmationText,
-    allRatedNotice,
-    closedEarlyLabel,
-    blindMissingLabel,
-    statusChip,
-    streamingLinks,
-    sheetTracks,
-    favoriteTrack: visibleFavoriteTrack,
-    reveal,
-    rail,
   };
 }
 

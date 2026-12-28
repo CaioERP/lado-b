@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPushMessage,
   buildTestPushMessage,
+  getPushKindGroups,
   getPushKindOptions,
   getPushUrgency,
   isPushKindEnabled,
@@ -511,6 +512,35 @@ describe('push urgency and preferences metadata', () => {
     expect(description('en')).toBe(
       'Reminders if your score is missing: halfway through the window, 2 days, 1 day and 3 hours before it closes.',
     );
+  });
+
+  it('offers one push option per notification kind, in NOTIFICATION_KINDS order', () => {
+    const options = getPushKindOptions('pt-BR');
+    expect(options).toHaveLength(NOTIFICATION_KINDS.length);
+    expect(new Set(options.map((o) => o.kind))).toEqual(new Set(NOTIFICATION_KINDS));
+    expect(options.map((o) => o.kind)).toEqual([...NOTIFICATION_KINDS]);
+
+    const groups = getPushKindGroups('pt-BR');
+    expect(groups.map((g) => ({ id: g.id, kinds: g.options.map((o) => o.kind) }))).toEqual([
+      {
+        id: 'rodadas',
+        kinds: [
+          'round_opened',
+          'your_turn_to_pick',
+          'pick_deadline_soon',
+          'round_closing_soon',
+          'round_revealed',
+        ],
+      },
+      {
+        id: 'social',
+        kinds: ['new_follower', 'reaction', 'comment', 'group_album_tag', 'review_mention'],
+      },
+      {
+        id: 'resumo',
+        kinds: ['weekly_retro'],
+      },
+    ]);
   });
 
   it('covers all 11 notification kinds in PUSH_KIND_OPTIONS and groups without technical jargon', () => {

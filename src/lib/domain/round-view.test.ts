@@ -4,7 +4,12 @@ import type { RoundPageData, RoundProgressMember } from '@/lib/data/rounds';
 import { formatCloseRoundEarlyConfirmation, formatMissingMembersLabel } from '@/lib/domain/round';
 import { emptyReactionSummaries, type PolemicaData } from '@/lib/domain/social';
 import type { GroupFavoriteTrack } from '@/lib/domain/track-rating';
-import { buildRoundCardData, buildRoundView, EMPTY_ROUND_VIEW_EXTRAS } from './round-view';
+import {
+  buildRoundCardData,
+  buildRoundRailView,
+  buildRoundView,
+  EMPTY_ROUND_VIEW_EXTRAS,
+} from './round-view';
 
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 const ROUND_ID = '22222222-2222-4222-8222-222222222222';
@@ -695,5 +700,93 @@ describe('buildRoundCardData', () => {
       groupScore: null,
     });
     expect(card?.mean).toBeCloseTo((9 + 8 + 7.5) / 3, 6);
+  });
+});
+
+describe('buildRoundRailView', () => {
+  it('builds the same rail as buildRoundView', () => {
+    const base = makePageData();
+    const nonEmptyExtras = {
+      socialByReviewId: {
+        'rev-ana': { reactions: emptyReactionSummaries(), comments: [] },
+      },
+      roundPolemica: makePolemica(4, 2.2),
+      resolvedMentions: { users: {}, albums: {}, deezerAlbums: {} },
+      sheetTracks: {
+        tracks: [makeTrack('track-1', 1, 1, 'Tudo o Que Você Podia Ser')],
+        trackRatings: {},
+      },
+    };
+
+    const fixtures: Array<{ name: string; data: RoundPageData }> = [
+      { name: 'open revealed', data: base },
+      {
+        name: 'closed',
+        data: makePageData({
+          round: { ...base.round, state: 'closed' },
+          status: { ...base.status, state: 'closed', action: 'reveal' },
+        }),
+      },
+      {
+        name: 'blind',
+        data: makePageData({
+          status: {
+            state: 'open',
+            isViewerPicker: false,
+            pickWindowOpen: false,
+            canRate: true,
+            canSeeScores: false,
+            canCloseEarly: false,
+            missedDeadline: false,
+            action: 'rate',
+          },
+          comparison: null,
+          groupScore: null,
+          favoriteTrack: null,
+          trackGroupAverages: {},
+        }),
+      },
+    ];
+
+    for (const { data } of fixtures) {
+      for (const locale of ['pt-BR', 'en'] as const) {
+        const rail = buildRoundRailView({ data, viewerId: VIEWER_ID, locale });
+        const fullView = buildRoundView({
+          data,
+          viewerId: VIEWER_ID,
+          locale,
+          extras: nonEmptyExtras,
+          ratingSheetRequested: true,
+        });
+        expect(rail).toEqual(fullView.rail);
+      }
+    }
+  });
+
+  it('never exposes track averages or favorite while blind', () => {
+    const base = makePageData();
+    const data = makePageData({
+      status: {
+        ...base.status,
+        canRate: true,
+        canSeeScores: false,
+        action: 'rate',
+      },
+      favoriteTrack: makeFavoriteTrack(),
+      trackGroupAverages: {
+        'track-1': { averageScore: 9.5, ratingCount: 3 },
+        'track-2': { averageScore: 8.0, ratingCount: 2 },
+      },
+    });
+
+    const rail = buildRoundRailView({ data, viewerId: VIEWER_ID, locale: 'pt-BR' });
+    expect(rail.showTracksSection).toBe(true);
+    expect(rail.discs.length).toBeGreaterThan(0);
+    for (const disc of rail.discs) {
+      for (const row of disc.tracks) {
+        expect(row.groupAverage).toBeNull();
+        expect(row.isFavorite).toBe(false);
+      }
+    }
   });
 });
