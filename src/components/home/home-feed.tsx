@@ -5,7 +5,7 @@ import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
 import type { HomeFeedReviewItem, HomeFeedTracksItem } from '@/lib/data/match';
-import type { HomeFeedEntry } from '@/lib/domain/match';
+import { buildGroupDetailRows, summarizeTrackItems, type HomeFeedEntry } from '@/lib/domain/match';
 import type { ResolvedReviewMentions } from '@/lib/domain/mentions';
 import { formatReviewDatePtBr, formatReviewTag } from '@/lib/domain/review';
 import { formatScore } from '@/lib/domain/score';
@@ -24,19 +24,6 @@ interface HomeFeedProps {
 const GROUP_LINK_CLASS =
   'inline-flex min-h-11 items-center text-caption font-semibold text-contraponto hover:text-contraponto/80';
 
-interface GroupDetailRow {
-  key: string;
-  author: HomeFeedReviewItem['author'];
-  review: HomeFeedReviewItem | null;
-  tracks: HomeFeedTracksItem[];
-  latestMs: number;
-}
-
-function parseTimeMs(iso: string): number {
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : 0;
-}
-
 function resolveSharedGroup(
   items: readonly HomeFeedReviewItem[],
   tracks: readonly HomeFeedTracksItem[],
@@ -53,62 +40,6 @@ function resolveSharedGroup(
     }
   }
   return shared;
-}
-
-function buildGroupDetailRows(
-  items: readonly HomeFeedReviewItem[],
-  tracks: readonly HomeFeedTracksItem[],
-): GroupDetailRow[] {
-  const tracksByAuthor = new Map<string, HomeFeedTracksItem[]>();
-  for (const trackItem of tracks) {
-    const list = tracksByAuthor.get(trackItem.author.id);
-    if (list) {
-      list.push(trackItem);
-    } else {
-      tracksByAuthor.set(trackItem.author.id, [trackItem]);
-    }
-  }
-
-  const rows: GroupDetailRow[] = [];
-  const handledAuthors = new Set<string>();
-
-  for (const review of items) {
-    const matchingTracks = tracksByAuthor.get(review.author.id) ?? [];
-    handledAuthors.add(review.author.id);
-    let latestMs = parseTimeMs(review.createdAt);
-    for (const trackItem of matchingTracks) {
-      latestMs = Math.max(latestMs, parseTimeMs(trackItem.createdAt));
-    }
-    rows.push({
-      key: review.reviewId,
-      author: review.author,
-      review,
-      tracks: matchingTracks,
-      latestMs,
-    });
-  }
-
-  for (const trackItem of tracks) {
-    if (handledAuthors.has(trackItem.author.id)) {
-      continue;
-    }
-    handledAuthors.add(trackItem.author.id);
-    const authorTracks = tracksByAuthor.get(trackItem.author.id) ?? [trackItem];
-    let latestMs = 0;
-    for (const item of authorTracks) {
-      latestMs = Math.max(latestMs, parseTimeMs(item.createdAt));
-    }
-    rows.push({
-      key: `tracks-${trackItem.id}`,
-      author: trackItem.author,
-      review: null,
-      tracks: authorTracks,
-      latestMs,
-    });
-  }
-
-  rows.sort((a, b) => b.latestMs - a.latestMs);
-  return rows;
 }
 
 /**
@@ -386,9 +317,11 @@ export function HomeFeed({
 
                 <ul
                   aria-label={
-                    hasReviews
-                      ? t('groupedScoresAria', { title: album.title })
-                      : t('groupedTracksSummaryAria', { title: album.title })
+                    !hasReviews
+                      ? t('groupedTracksSummaryAria', { title: album.title })
+                      : trackOnlyRows.length > 0
+                        ? t('groupedMixedAria', { title: album.title })
+                        : t('groupedScoresAria', { title: album.title })
                   }
                   className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1"
                 >
@@ -409,7 +342,7 @@ export function HomeFeed({
                     );
                   })}
                   {trackOnlyRows.map((row) => {
-                    const trackItem = row.tracks[0]!;
+                    const summary = summarizeTrackItems(row.tracks);
                     const isOwn = row.author.id === viewerId;
                     return (
                       <li key={row.key} className="inline-flex items-center gap-1.5">
@@ -422,13 +355,9 @@ export function HomeFeed({
                         />
                         <span className="sr-only">{row.author.displayName}: </span>
                         <span className="text-caption tabular-nums text-encarte">
-                          {t('groupedTrackChipCount', { count: trackItem.trackCount })}
+                          {t('groupedTrackChipCount', { count: summary.trackCount })}
                         </span>
-                        <Score
-                          value={trackItem.topTrack.score}
-                          size="sm"
-                          tone={isOwn ? 'mine' : 'other'}
-                        />
+                        <Score value={summary.topScore} size="sm" tone={isOwn ? 'mine' : 'other'} />
                       </li>
                     );
                   })}
@@ -440,7 +369,7 @@ export function HomeFeed({
               <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption font-semibold text-encarte transition-colors hover:text-papel [&::-webkit-details-marker]:hidden">
                 <span className="group-open:hidden">
                   {hasReviews
-                    ? t('showGroupedReviews', { count: entry.items.length })
+                    ? t('showGroupedReviews', { count: detailRows.length })
                     : t('showGroupedTracks')}
                 </span>
                 <span className="hidden group-open:inline">{t('hideGroupedReviews')}</span>

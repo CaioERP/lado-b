@@ -52,6 +52,7 @@ const home = {
     other: '{count} tracks',
   },
   groupedScoresAria: 'Scores on {title}',
+  groupedMixedAria: 'Scores and rated tracks on {title}',
   groupedTracksSummaryAria: 'Rated tracks on {title}',
   showGroupedReviews: {
     one: 'See 1 review',

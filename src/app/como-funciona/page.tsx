@@ -65,7 +65,11 @@ export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPag
           </header>
 
           <TourSteps nextPath={nextPath} />
-          <AppFooter isAdmin={isAdminUser(session.user.id)} showHowItWorks={false} />
+          <AppFooter
+            isAdmin={isAdminUser(session.user.id)}
+            showHowItWorks={false}
+            hasSidebar={false}
+          />
         </div>
       </main>
     </TranslationsProvider>

@@ -604,3 +604,79 @@ export function groupHomeFeedItems<T extends GroupableHomeFeedItem>(
 
   return entries;
 }
+
+interface WithAuthor {
+  author: { id: string };
+}
+
+export interface GroupDetailRow<TReview extends WithAuthor, TTracks extends WithAuthor> {
+  key: string;
+  author: TReview['author'] | TTracks['author'];
+  review: TReview | null;
+  tracks: TTracks[];
+  latestMs: number;
+}
+
+function parseTimeMs(iso: string): number {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * One row per person inside a grouped album entry, most recent first: someone who scored the album
+ * and rated tracks appears once, with the tracks attached to the review.
+ */
+export function buildGroupDetailRows<
+  TReview extends GroupableHomeFeedReviewItem & WithAuthor,
+  TTracks extends GroupableHomeFeedTracksItem & WithAuthor,
+>(items: readonly TReview[], tracks: readonly TTracks[]): GroupDetailRow<TReview, TTracks>[] {
+  const tracksByAuthor = new Map<string, TTracks[]>();
+  for (const trackItem of tracks) {
+    const list = tracksByAuthor.get(trackItem.author.id);
+    if (list) {
+      list.push(trackItem);
+    } else {
+      tracksByAuthor.set(trackItem.author.id, [trackItem]);
+    }
+  }
+
+  const rows: GroupDetailRow<TReview, TTracks>[] = [];
+  for (const review of items) {
+    const authorTracks = tracksByAuthor.get(review.author.id) ?? [];
+    // Each person's tracks belong to a single row.
+    tracksByAuthor.delete(review.author.id);
+    rows.push({
+      key: review.reviewId,
+      author: review.author,
+      review,
+      tracks: authorTracks,
+      latestMs: Math.max(
+        parseTimeMs(review.createdAt),
+        ...authorTracks.map((item) => parseTimeMs(item.createdAt)),
+      ),
+    });
+  }
+
+  for (const authorTracks of tracksByAuthor.values()) {
+    const first = authorTracks[0]!;
+    rows.push({
+      key: `tracks-${first.id}`,
+      author: first.author,
+      review: null,
+      tracks: authorTracks,
+      latestMs: Math.max(...authorTracks.map((item) => parseTimeMs(item.createdAt))),
+    });
+  }
+
+  return rows.sort((a, b) => b.latestMs - a.latestMs);
+}
+
+/** Totals for one person's track items, which come split by day. */
+export function summarizeTrackItems(
+  tracks: readonly Pick<GroupableHomeFeedTracksItem, 'trackCount' | 'topTrack'>[],
+): { trackCount: number; topScore: number } {
+  return {
+    trackCount: tracks.reduce((total, item) => total + item.trackCount, 0),
+    topScore: Math.max(...tracks.map((item) => item.topTrack.score)),
+  };
+}

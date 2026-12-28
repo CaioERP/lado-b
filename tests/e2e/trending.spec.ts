@@ -239,14 +239,14 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       await expect(ninaMobileRow).toBeVisible();
       await expect(ninaMobileRow.getByRole('button', { name: /^Seguir Nina$/ })).toBeVisible();
 
-      // Desktop (1280px): Início shows home rail, /grupos has no trending-rail, and /em-alta is reached from Início → Descobrir.
+      // Desktop (1280px): Início shows home rail, /grupos shows who to follow, and /em-alta is reached from Início → Descobrir.
       await leoPage.setViewportSize({ width: 1280, height: 800 });
       await leoPage.goto('/');
       await expect(leoPage.getByTestId('home-rail')).toBeVisible();
-      await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
+      await expect(leoPage.getByTestId('people-rail')).toHaveCount(0);
 
       await leoPage.goto('/grupos');
-      await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
+      await expect(leoPage.getByTestId('people-rail')).toBeVisible();
 
       await leoPage.goto('/');
       await leoPage
@@ -263,7 +263,7 @@ test.describe.serial('Em alta — weekly trending albums & reviewers', () => {
       await expect(
         leoPage.getByRole('heading', { level: 1, name: 'Em alta na semana' }),
       ).toBeVisible();
-      await expect(leoPage.getByTestId('trending-rail')).toHaveCount(0);
+      await expect(leoPage.getByTestId('people-rail')).toHaveCount(0);
     } finally {
       await leoContext.close().catch(() => undefined);
       if (followStateAdjusted && leoId && ninaId) {

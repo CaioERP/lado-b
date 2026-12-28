@@ -51,6 +51,7 @@ const home = {
     other: '{count} faixas',
   },
   groupedScoresAria: 'Notas em {title}',
+  groupedMixedAria: 'Notas e faixas avaliadas em {title}',
   groupedTracksSummaryAria: 'Faixas avaliadas em {title}',
   showGroupedReviews: {
     one: 'Ver 1 avaliação',

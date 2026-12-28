@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { ArtistFriendsList } from '@/components/artist/artist-friends-list';
-import { PeopleRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
+import { PeopleRail } from '@/components/trending/trending-rail';
 import { getArtistPageData } from '@/lib/data/artists';
 import { parseDeezerArtistIdParam } from '@/lib/domain/artist';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -34,7 +34,7 @@ export default async function ArtistRailPage({ params }: ArtistRailPageProps) {
   const pageData = await getArtistPageData(session.supabase, artistId, session.user.id);
   if (!pageData || pageData.friendAlbums.length === 0) {
     return (
-      <Suspense fallback={<TrendingRailSkeleton />}>
+      <Suspense fallback={null}>
         <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
       </Suspense>
     );

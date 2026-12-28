@@ -24,7 +24,7 @@ test.describe('Rating flow & album rework (read-only)', () => {
     await expect(page).toHaveURL(/\/album\/[0-9a-f-]+$/);
 
     // Desktop right rail shows the full tracklist instead of Em alta
-    await expect(page.getByTestId('trending-rail')).toHaveCount(0);
+    await expect(page.getByTestId('people-rail')).toHaveCount(0);
     const tracksRail = page.getByTestId('album-tracks-rail-section');
     await expect(tracksRail).toBeVisible();
     const tracksText = await tracksRail.innerText();

@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { RecentSearches } from '@/components/search/recent-searches';
-import { PeopleRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
+import { PeopleRail } from '@/components/trending/trending-rail';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { normalizeUnifiedSearchQuery } from '@/lib/domain/search';
@@ -37,7 +37,7 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
 
   if (groupRow) {
     return (
-      <Suspense fallback={<TrendingRailSkeleton />}>
+      <Suspense fallback={null}>
         <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
       </Suspense>
     );
@@ -48,7 +48,7 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
     return (
       <TranslationsProvider namespaces={['search']}>
         <RecentSearches userId={session.user.id} variant="rail" />
-        <Suspense fallback={<TrendingRailSkeleton />}>
+        <Suspense fallback={null}>
           <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
         </Suspense>
       </TranslationsProvider>
@@ -56,7 +56,7 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
   }
 
   return (
-    <Suspense fallback={<TrendingRailSkeleton />}>
+    <Suspense fallback={null}>
       <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
     </Suspense>
   );

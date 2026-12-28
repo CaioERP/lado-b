@@ -223,7 +223,7 @@ export default async function AppShellLayout({
           isPhone ? null : (
             <AlbumRightRailHost>
               <RouteRail slot={rail}>
-                <Suspense fallback={<TrendingRailSkeleton />}>
+                <Suspense fallback={null}>
                   <PeopleRail supabase={identity.supabase} viewerId={identity.user.id} />
                 </Suspense>
               </RouteRail>

@@ -48,7 +48,7 @@ test.describe('Groups list (/grupos) rework', () => {
 
     // Desktop right rail no longer renders "Em alta" outside /em-alta
     await page.setViewportSize({ width: 1360, height: 900 });
-    await expect(page.getByTestId('trending-rail')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /^Em alta/ })).toHaveCount(0);
 
     // Mobile viewport has zero horizontal overflow
     await page.setViewportSize({ width: 375, height: 812 });

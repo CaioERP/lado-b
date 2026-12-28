@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildGroupDetailRows,
   computeDotPlotLayout,
   decodeFeedCursor,
   encodeFeedCursor,
@@ -17,6 +18,7 @@ import {
   pickMatchHighlight,
   scoreToAxisPercent,
   splitMatchGenres,
+  summarizeTrackItems,
   type DotPlotInputPoint,
 } from './match';
 
@@ -443,5 +445,56 @@ describe('match domain helpers', () => {
     expect(getSuggestionTone([9.5, 8.5])).toBe('liked');
     expect(getSuggestionTone([8.0])).toBe('liked');
     expect(getSuggestionTone([])).toBe('liked');
+  });
+});
+
+describe('buildGroupDetailRows', () => {
+  const base = { album: { id: 'alb-1' }, group: null };
+  const review = (reviewId: string, author: string, createdAt: string) => ({
+    ...base,
+    reviewId,
+    score: 8,
+    createdAt,
+    author: { id: author },
+  });
+  const tracks = (id: string, author: string, createdAt: string, trackCount = 1, score = 9) => ({
+    ...base,
+    kind: 'tracks' as const,
+    id,
+    createdAt,
+    trackCount,
+    topTrack: { title: 'Faixa', score },
+    author: { id: author },
+  });
+
+  it('shows someone with a score and rated tracks once, and keeps tracks-only people', () => {
+    const rows = buildGroupDetailRows(
+      [
+        review('r-ana', 'ana', '2026-12-10T10:00:00Z'),
+        review('r-bia', 'bia', '2026-12-12T10:00:00Z'),
+      ],
+      [
+        tracks('t-ana', 'ana', '2026-12-13T10:00:00Z'),
+        tracks('t-caio', 'caio', '2026-12-11T10:00:00Z'),
+      ],
+    );
+    expect(rows.map((row) => row.key)).toEqual(['r-ana', 'r-bia', 'tracks-t-caio']);
+    expect(rows[0]?.tracks.map((item) => item.id)).toEqual(['t-ana']);
+    expect(rows[1]?.tracks).toEqual([]);
+    expect(rows[2]?.review).toBeNull();
+    expect(rows[2]?.author.id).toBe('caio');
+  });
+
+  it('merges tracks rated on different days into one row and sums them', () => {
+    const rows = buildGroupDetailRows(
+      [],
+      [
+        tracks('t-2', 'caio', '2026-12-12T10:00:00Z', 2, 7.5),
+        tracks('t-1', 'caio', '2026-12-11T10:00:00Z', 3, 9.5),
+      ],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.latestMs).toBe(Date.parse('2026-12-12T10:00:00Z'));
+    expect(summarizeTrackItems(rows[0]!.tracks)).toEqual({ trackCount: 5, topScore: 9.5 });
   });
 });

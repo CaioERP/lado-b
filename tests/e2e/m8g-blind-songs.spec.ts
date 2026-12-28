@@ -103,6 +103,12 @@ test.describe.serial('M8g blind rule for song ratings on open rounds', () => {
         await expect(
           vocePage.locator('[data-testid="feed-tracks-item"]', { hasText: /Léo.*Acabou Chorare/i }),
         ).toHaveCount(0);
+        await expect(
+          vocePage
+            .getByTestId('feed-group-item')
+            .filter({ hasText: /Acabou Chorare/i })
+            .filter({ hasText: /Léo/ }),
+        ).toHaveCount(0);
       }
 
       // Logged-out visitor on /u/leo must also see ZERO trace of that song in raw HTML.
