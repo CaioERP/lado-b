@@ -6,6 +6,7 @@ import { resolveAlbumYear } from '@/lib/domain/album';
 import { isQueueItemVisible } from '@/lib/domain/listen-queue';
 import type { ReviewQuickTag } from '@/lib/domain/review';
 import { summarizeAlbumTrackRatings, type TrackRatingSummary } from '@/lib/domain/track-rating';
+import { isUuid } from '@/lib/domain/uuid';
 import { createCatalogAdminClient } from '@/lib/supabase/admin';
 import type { Database, Tables } from '@/lib/supabase/database.types';
 
@@ -66,11 +67,7 @@ export interface ViewerSearchMatch {
   reviewCreatedAt: string | null;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: string): boolean {
-  return UUID_REGEX.test(value);
-}
+export { isUuid };
 
 /**
  * Batched lookup for album search results: returns local album IDs and the viewer's score (if any)

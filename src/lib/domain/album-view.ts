@@ -25,8 +25,7 @@ import { matchTrackForHint, parseTrackHintParams } from '@/lib/domain/track-matc
 import { deriveViewerFavoriteTrack } from '@/lib/domain/track-rating';
 import { intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuid } from './uuid';
 
 export interface GateRaterAvatar {
   id: string;
@@ -92,7 +91,7 @@ export function resolveAlbumComparison(input: {
   // Shared blind-round rule from round-status.ts (`canSeeRoundScores`): an open round for
   // this album stays blind until the viewer has reviewed, regardless of any ratings visible elsewhere.
   const isSelectedGroupBlind =
-    selectedOpenRound !== null && !canSeeRoundScores('open', pageData.viewerReview !== null);
+    selectedOpenRound !== null && !canSeeRoundScores('open', Boolean(pageData.viewerReview));
 
   const showGroupSection = Boolean(selectedGroup && groupComparison && !isSelectedGroupBlind);
 
@@ -120,11 +119,7 @@ export function resolveTrackHighlight(
   query: { faixa: string; t: string; d: string },
 ): TrackHighlight {
   const rawFaixaParam = query.faixa.trim();
-  if (
-    rawFaixaParam &&
-    UUID_REGEX.test(rawFaixaParam) &&
-    tracks.some((tr) => tr.id === rawFaixaParam)
-  ) {
+  if (rawFaixaParam && isUuid(rawFaixaParam) && tracks.some((tr) => tr.id === rawFaixaParam)) {
     return { highlightTrackId: rawFaixaParam, deezerIdBackfill: null };
   }
 

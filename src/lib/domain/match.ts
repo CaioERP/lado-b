@@ -4,6 +4,7 @@ import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '
 import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
+import { isUuid } from './uuid';
 
 export type MatchConfidence = 'preliminar' | 'confiavel' | 'solido';
 export type HomeFeedTab = 'tudo' | 'grupos' | 'seguindo';
@@ -198,8 +199,6 @@ export function getSuggestionTone(scores: readonly number[]): SuggestionTone {
   }
   return 'liked';
 }
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseMatchConfidence(raw: string | null | undefined): MatchConfidence | null {
   if (raw === 'preliminar' || raw === 'confiavel' || raw === 'solido') {
@@ -469,7 +468,7 @@ export function decodeFeedCursor(raw: string | string[] | undefined): FeedCursor
   const createdAt = value.slice(0, separatorIndex);
   const id = value.slice(separatorIndex + 1);
 
-  if (!UUID_REGEX.test(id)) {
+  if (!isUuid(id)) {
     return null;
   }
 
