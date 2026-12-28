@@ -304,6 +304,32 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 - App nativo: descartado (o PWA basta)
 - Importar notas de outros apps (Rate Your Music etc.): descartado em 14/12 (o RYM não tem API e o export é incerto)
 
+### Dívida técnica e arquitetura (revisão de 28/12/2026)
+
+A revisão de arquitetura de 28/12 virou os planos A a J em `docs/superpowers/plans/2026-12-28-arq-*.md`. O que ficou de fora vai aqui, sem data. Nenhum item muda o que a pessoa vê.
+
+**Achados sem plano** (da investigação paralela com o Gemini):
+- **Tipos de notificação:** a lista existe em dois `CHECK` do banco e em quatro listas no TypeScript. Um tipo novo exige mexer em seis lugares. O certo é ter uma fonte só, com um teste que compare o banco e o código.
+- **RPCs devolvem JSON sem tipo:** cerca de 490 linhas convertem o retorno à mão. A saída seria gerar os tipos a partir do `db:types` ou validar o JSON num só lugar.
+- **Desempate na ordem de quem escolhe:** o critério no TypeScript é diferente do usado no SQL. Hoje os resultados coincidem por acaso; o SQL deveria ser a única fonte.
+- **Acesso com a chave service role:** há três cópias do jeito de criar o cliente. Elas deveriam virar um módulo server-only só.
+- **Deezer e MusicBrainz:** são chamados diretamente, sem uma camada que permita trocar ou simular o serviço nos testes.
+- **Pôr na fila:** a mesma lógica (estado otimista, desfazer, aviso) está repetida em cinco componentes. Deveria virar um hook.
+- **Providers de tradução:** são 29, cada um montado à mão com sua lista de namespaces. Dá para derivar a lista da rota.
+- **Assinatura dos headers do proxy:** usa a chave service role como segredo. Precisa de um segredo próprio, para que vazar um não comprometa o outro.
+- **Colunas "início" e "pessoas":** rodam no servidor em toda navegação no desktop. Vale avaliar cache, ou carregar só quando a coluna aparece.
+- **Preparação dos testes de banco:** está copiada em cerca de 21 arquivos. O plano J resolveu a transação compartilhada; as fábricas de usuário, grupo e rodada continuam copiadas.
+
+**Itens menores das revisões dos planos:**
+- **`is_first` em `save_review`:** existe uma corrida teórica entre duas resenhas simultâneas do mesmo disco. Hoje o impacto é nulo (só muda um selo).
+- **Chamadas da RPC `save_review`:** os parâmetros nulos são passados com `as string`. Os tipos gerados não aceitam `null`, e a melhor saída é corrigir a assinatura da função.
+- **Tabela de rotas da coluna direita:** falta um teste que confira se cada rota tem uma pasta `@rail/*` correspondente.
+- **Seletor de faixa:** não há teste com respostas de rede chegando fora de ordem. A lógica já trata esse caso, mas só foi conferida à mão.
+
+**Decidido não fazer:**
+- **Uma função SQL única para a regra às cegas** (plano H): descartada por desempenho. Extrair o predicado de rodada aberta para uma função chamada linha a linha deixou a leitura de resenhas de 4 a 13 vezes mais lenta no dev, porque o Postgres não consegue fazer inlining dessa função. A migração `20270104` só recria as definições atuais (o nome `single_rule` engana). O ganho real ficou na tabela-verdade em `tests/db/blind-visibility.test.ts`.
+- **Push de reações:** continua agregado, como está hoje (decidido em 28/12).
+
 ---
 
 ## 11. Próximos passos
