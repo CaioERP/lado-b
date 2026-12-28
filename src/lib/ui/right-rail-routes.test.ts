@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  listRightRailSlotPages,
   resolveRightRailRoute,
   type RightRailContent,
   type RightRailKind,
@@ -61,5 +64,52 @@ describe('resolveRightRailRoute', () => {
     expect(resolveRightRailRoute(null)).toEqual({ kind: 'home', content: 'home' });
     expect(resolveRightRailRoute(undefined)).toEqual({ kind: 'home', content: 'home' });
     expect(resolveRightRailRoute('')).toEqual({ kind: 'home', content: 'home' });
+  });
+});
+
+function collectRailPages(rootDir: string, currentDir = rootDir): string[] {
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+  const pages: string[] = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      pages.push(...collectRailPages(rootDir, fullPath));
+    } else if (entry.isFile() && entry.name === 'page.tsx') {
+      const relativeFolder = path.relative(rootDir, currentDir).split(path.sep).join('/');
+      if (relativeFolder.length > 0) {
+        pages.push(relativeFolder);
+      }
+    }
+  }
+
+  return pages.sort();
+}
+
+describe('listRightRailSlotPages', () => {
+  it('has a @rail page for every slot route and a slot route for every @rail page', () => {
+    const railDir = path.resolve(process.cwd(), 'src/app/(app)/@rail');
+    const diskPages = new Set(collectRailPages(railDir));
+    const tablePages = new Set(listRightRailSlotPages());
+
+    const onlyOnDisk = [...diskPages].filter((page) => !tablePages.has(page)).sort();
+    const onlyInTable = [...tablePages].filter((page) => !diskPages.has(page)).sort();
+
+    if (onlyOnDisk.length > 0 || onlyInTable.length > 0) {
+      expect.fail(
+        `@rail e RIGHT_RAIL_ROUTES divergiram — só em @rail: [${onlyOnDisk.join(', ')}]; só na tabela: [${onlyInTable.join(', ')}]`,
+      );
+    }
+  });
+
+  it('resolves a sample path of every slot page to the slot content', () => {
+    for (const page of listRightRailSlotPages()) {
+      const sample =
+        '/' +
+        page.replaceAll('[id]', '123').replaceAll('[number]', '1').replaceAll('[username]', 'nina');
+      expect(resolveRightRailRoute(sample).content, `Expected ${sample} to resolve to slot`).toBe(
+        'slot',
+      );
+    }
   });
 });
