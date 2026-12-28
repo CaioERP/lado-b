@@ -19,7 +19,9 @@ export function ErrorScreen({ error, retry, variant }: ErrorScreenProps) {
   }, [error]);
 
   const content = (
-    <div className={variant === 'page' ? 'mx-auto w-full max-w-[440px] space-y-6' : 'space-y-6 py-8'}>
+    <div
+      className={variant === 'page' ? 'mx-auto w-full max-w-[440px] space-y-6' : 'space-y-6 py-8'}
+    >
       {variant === 'page' ? <Wordmark size="sm" /> : null}
 
       <div className="space-y-2">

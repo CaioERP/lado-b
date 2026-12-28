@@ -14,12 +14,10 @@ interface HomeRailProps {
 export async function HomeRail({ supabase, viewerId }: HomeRailProps) {
   const [activeRounds, data] = await Promise.all([
     getViewerActiveRounds(supabase, viewerId).catch((): ViewerActiveRoundCard[] => []),
-    getTrendingRailData(supabase, viewerId).catch(
-      (): TrendingRailData => ({
-        albums: [],
-        people: [],
-      }),
-    ),
+    getTrendingRailData(supabase, viewerId).catch((): TrendingRailData => ({
+      albums: [],
+      people: [],
+    })),
   ]);
 
   if (activeRounds.length === 0 && data.people.length === 0) {

@@ -132,7 +132,10 @@ export default async function ConhecaPage() {
               <Wordmark size="lg" />
             </Link>
 
-            <nav aria-label={t('quickNavAria')} className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <nav
+              aria-label={t('quickNavAria')}
+              className="flex shrink-0 items-center gap-1 sm:gap-2"
+            >
               <LanguageSwitchLink className="inline-flex min-h-11 items-center whitespace-nowrap px-2 text-caption text-encarte transition-colors hover:text-papel" />
               {isLoggedIn ? (
                 <Link

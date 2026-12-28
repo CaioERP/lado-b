@@ -53,7 +53,5 @@ export function coverSrcSet(url: string): string | undefined {
   }
 
   const suffixWithQuery = `${suffix}${parsed.search}${parsed.hash}`;
-  return widths
-    .map((w) => `${parsed.origin}${prefix}${w}x${w}${suffixWithQuery} ${w}w`)
-    .join(', ');
+  return widths.map((w) => `${parsed.origin}${prefix}${w}x${w}${suffixWithQuery} ${w}w`).join(', ');
 }

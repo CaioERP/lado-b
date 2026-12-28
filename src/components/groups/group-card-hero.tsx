@@ -89,10 +89,7 @@ export function GroupCardHero({
             url={resolved.url}
             sizes={fullSizes}
             onImageError={handleImageError}
-            className={[
-              'block h-full w-full object-cover',
-              resolved.dimmed ? 'opacity-50' : '',
-            ]
+            className={['block h-full w-full object-cover', resolved.dimmed ? 'opacity-50' : '']
               .filter(Boolean)
               .join(' ')}
           />
