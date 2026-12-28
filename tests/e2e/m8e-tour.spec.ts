@@ -74,6 +74,8 @@ test('reopening tour from footer supports Próximo, Voltar, keyboard arrows, and
   await page.getByRole('button', { name: /Nina/i }).click();
   await expect(page).toHaveURL(/\/$/);
 
+  await page.goto('/u/nina');
+
   const footerLink = page.locator('footer').getByRole('link', { name: 'Como funciona' });
   await expect(footerLink).toBeVisible();
   await footerLink.click();

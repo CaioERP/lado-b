@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AppFooter } from '@/components/app/app-footer';
 import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { FollowButton } from '@/components/profile/follow-button';
 import { GenreProfile } from '@/components/profile/genre-profile';
@@ -18,6 +19,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { Score } from '@/components/ui/score';
+import { isAdminUser } from '@/lib/admin/access';
 import { buildLoginHref } from '@/lib/auth/public-routes';
 import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
 import { getCachedProfileByUsername, getProfilePageCore } from '@/lib/data/profile-page';
@@ -157,6 +159,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
   }
 
   const { profile, isOwnProfile, isVisitor } = core;
+  const isAdmin = isOwnProfile && isAdminUser(ctx.user?.id);
   const t = getTranslator(locale, 'profile');
   const tShell = getTranslator(locale, 'shell');
   const now = new Date();
@@ -555,6 +558,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
           </section>
         ) : null}
       </div>
+      {isOwnProfile ? <AppFooter isAdmin={isAdmin} /> : null}
     </TranslationsProvider>
   );
 }

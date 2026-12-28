@@ -29,10 +29,11 @@ const footerLinkClass =
 
 export interface AppFooterProps {
   isAdmin?: boolean;
+  showHowItWorks?: boolean;
 }
 
 /** Footer at the end of the signed-in content column (above the mobile bottom nav). */
-export async function AppFooter({ isAdmin = false }: AppFooterProps) {
+export async function AppFooter({ isAdmin = false, showHowItWorks = true }: AppFooterProps) {
   const t = await getTranslations('shell');
 
   return (
@@ -48,9 +49,11 @@ export async function AppFooter({ isAdmin = false }: AppFooterProps) {
         <ExternalLink href={GITHUB_REPO_URL} className={footerLinkClass}>
           {t('footerOpenSource')}
         </ExternalLink>
-        <Link href="/como-funciona" className={footerLinkClass}>
-          {t('footerHowItWorks')}
-        </Link>
+        {showHowItWorks ? (
+          <Link href="/como-funciona" className={footerLinkClass}>
+            {t('footerHowItWorks')}
+          </Link>
+        ) : null}
         {/* Desktop already shows these links in the sidebar. */}
         <Link href="/privacidade" className={`${footerLinkClass} lg:hidden`}>
           {t('privacyAndTerms')}

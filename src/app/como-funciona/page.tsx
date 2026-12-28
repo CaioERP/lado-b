@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { AppFooter } from '@/components/app/app-footer';
 import { Wordmark } from '@/components/ui/wordmark';
+import { isAdminUser } from '@/lib/admin/access';
 import { getCurrentSession } from '@/lib/data/profiles';
 import { sanitizeTourNextPath, TOUR_PATH } from '@/lib/domain/tour';
 import { getTranslations } from '@/lib/i18n/server';
@@ -63,6 +65,7 @@ export default async function ComoFuncionaPage({ searchParams }: ComoFuncionaPag
           </header>
 
           <TourSteps nextPath={nextPath} />
+          <AppFooter isAdmin={isAdminUser(session.user.id)} showHowItWorks={false} />
         </div>
       </main>
     </TranslationsProvider>
