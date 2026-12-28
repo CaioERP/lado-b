@@ -13,15 +13,19 @@ if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
 const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
 
 function extractConstraintKinds(constraintDef: string): string[] {
-  return Array.from(constraintDef.matchAll(/'([a-z_]+)'/g), (match) => match[1]!);
+  return Array.from(constraintDef.matchAll(/'([a-z0-9_]+)'/g), (match) => match[1]!);
 }
 
-async function readConstraintDef(client: Client, constraintName: string): Promise<string | null> {
+async function readConstraintDef(
+  client: Client,
+  tableName: string,
+  constraintName: string,
+): Promise<string | null> {
   const result = await client.query<{ def: string }>(
     `select pg_get_constraintdef(oid) as def
      from pg_constraint
-     where conname = $1`,
-    [constraintName],
+     where conname = $1 and conrelid = $2::regclass`,
+    [constraintName, tableName],
   );
   return result.rows[0]?.def ?? null;
 }
@@ -60,12 +64,16 @@ describe.skipIf(!DB_URL)('Notification kinds match DB CHECK constraints', () => 
   });
 
   it('notifications_kind_check accepts exactly NOTIFICATION_KINDS', async () => {
-    const def = await readConstraintDef(client, 'notifications_kind_check');
+    const def = await readConstraintDef(client, 'public.notifications', 'notifications_kind_check');
     assertConstraintMatchesNotificationKinds('notifications_kind_check', def);
   });
 
   it('push_preferences_disabled_kinds_check accepts exactly NOTIFICATION_KINDS', async () => {
-    const def = await readConstraintDef(client, 'push_preferences_disabled_kinds_check');
+    const def = await readConstraintDef(
+      client,
+      'public.push_preferences',
+      'push_preferences_disabled_kinds_check',
+    );
     assertConstraintMatchesNotificationKinds('push_preferences_disabled_kinds_check', def);
   });
 });

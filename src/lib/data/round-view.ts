@@ -83,9 +83,10 @@ const loadRoundViewParts = cache(
 );
 
 /**
- * Loads and assembles the complete RoundView for the page and right rail.
+ * Loads and assembles the complete RoundView for the page.
  * Data loading (`loadRoundViewParts`) is request-memoized via React `cache()` independently of
- * `locale` and `ratingSheetRequested`, so `page.tsx` and `@rail` share a single fetch.
+ * `locale` and `ratingSheetRequested`. The right rail uses `getRoundRailView`, which shares only the
+ * memoized `getRoundPageData` call, so a failure in the page extras cannot take the rail down.
  */
 export async function getRoundView(
   supabase: SupabaseClient<Database>,
