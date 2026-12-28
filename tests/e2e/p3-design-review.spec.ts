@@ -215,7 +215,7 @@ test.describe
 
     const picker = firstBar.getByTestId('reaction-picker');
     await expect(picker).toBeVisible();
-    await expect(picker.getByRole('button')).toHaveCount(5);
+    await expect(picker.getByRole('button')).toHaveCount(12);
 
     // Escape closes picker and returns focus to "Reagir"
     await page.keyboard.press('Escape');

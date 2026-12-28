@@ -178,6 +178,11 @@ function ReactionPill({ def, summary, viewerId, locale, pending, onToggle }: Rea
     setFocused(false);
   }
 
+  // A long press fires its emulated mouse events after touchend, past the touchstart window.
+  function handleTouchEnd() {
+    lastTouchTimeRef.current = Date.now();
+  }
+
   const active = summary.reactedByViewer;
 
   return (
@@ -193,6 +198,7 @@ function ReactionPill({ def, summary, viewerId, locale, pending, onToggle }: Rea
         onFocus={handleFocus}
         onBlur={handleBlur}
         onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         className={[
           'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-pill border px-2.5 text-caption transition-colors disabled:opacity-60',
           active
@@ -216,7 +222,7 @@ function ReactionPill({ def, summary, viewerId, locale, pending, onToggle }: Rea
           ref={tooltipRef}
           id={tooltipId}
           role="tooltip"
-          className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 rounded-control border border-borda-controle bg-capa px-3 py-2 text-left text-caption text-papel"
+          className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-control border border-borda-controle bg-capa px-3 py-2 text-left text-caption text-papel"
         >
           <span className="flex items-center gap-1.5 font-semibold text-papel">
             <span aria-hidden="true">{def.emoji}</span>
@@ -255,6 +261,7 @@ export function ReviewSocialBar({
 
   const pickerContainerRef = useRef<HTMLDivElement>(null);
   const pickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const peopleTriggerRef = useRef<HTMLButtonElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
   const conversationAnchor = buildReviewConversationAnchor(reviewId);
@@ -264,6 +271,18 @@ export function ReviewSocialBar({
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [peopleSheetOpen, setPeopleSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!peopleSheetOpen) {
+      return;
+    }
+    // The sheet unmounts on close, so its own focus restore never runs. The cleanup runs once
+    // the modal has left the DOM and the trigger is no longer inert.
+    const trigger = peopleTriggerRef.current;
+    return () => {
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [peopleSheetOpen]);
 
   useEffect(() => {
     const targetHash = `#${conversationAnchor}`;
@@ -361,12 +380,17 @@ export function ReviewSocialBar({
       roundNumber,
     }).then((result) => {
       setPendingKinds((current) => current.filter((item) => item !== kind));
-      if (!result.ok) {
+      // The action toggles the stored state. When it ends opposite to the optimistic one, this
+      // screen was stale (reacted elsewhere) and the stored state matches what it showed before.
+      const expected = !(previousSummary?.reactedByViewer ?? false);
+      if (!result.ok || result.data.reacted !== expected) {
         setReactions((current) =>
           previousSummary
             ? current.map((item) => (item.kind === kind ? previousSummary : item))
             : toggleReactionSummary(current, kind, resolvedViewer),
         );
+      }
+      if (!result.ok) {
         setError(result.error);
       }
     });
@@ -519,6 +543,7 @@ export function ReviewSocialBar({
 
         {visibleReactions.length > 0 ? (
           <button
+            ref={peopleTriggerRef}
             type="button"
             data-testid="reaction-people-button"
             onClick={() => setPeopleSheetOpen(true)}
@@ -573,7 +598,7 @@ export function ReviewSocialBar({
           role="group"
           aria-label={t('chooseReactionAria')}
           data-testid="reaction-picker"
-          className="grid w-full max-w-[19.5rem] grid-cols-6 gap-0.5 rounded-sheet border border-borda-controle bg-capa p-1 sm:gap-1"
+          className="grid w-full max-w-[19.5rem] grid-cols-6 rounded-sheet border border-borda-controle bg-capa sm:gap-1 sm:p-1"
         >
           {REACTIONS.map((def) => {
             const summary = reactionMap.get(def.kind) ?? {

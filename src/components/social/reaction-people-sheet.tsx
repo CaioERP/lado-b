@@ -60,6 +60,30 @@ export function ReactionPeopleSheet({
                 <List aria-label={label}>
                   {summary.people.map((person) => {
                     const isViewer = person.id === viewerId;
+                    const avatar = (
+                      <Avatar
+                        name={person.displayName}
+                        src={person.avatarUrl}
+                        color={person.avatarColor}
+                        size="sm"
+                        decorative
+                      />
+                    );
+
+                    // Fallback viewer without a loaded profile: named "you", with no page to open.
+                    if (!person.username) {
+                      return (
+                        <li key={person.id} className="py-1">
+                          <div className="flex min-h-11 items-center gap-3 py-1.5">
+                            {avatar}
+                            <span className="min-w-0 flex-1 truncate text-body font-medium text-papel">
+                              {person.displayName}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    }
+
                     return (
                       <li key={person.id} className="py-1">
                         <Link
@@ -67,13 +91,7 @@ export function ReactionPeopleSheet({
                           onClick={onClose}
                           className="group flex min-h-11 items-center gap-3 rounded-control py-1.5"
                         >
-                          <Avatar
-                            name={person.displayName}
-                            src={person.avatarUrl}
-                            color={person.avatarColor}
-                            size="sm"
-                            decorative
-                          />
+                          {avatar}
                           <span className="min-w-0 flex-1 truncate text-body font-medium text-papel group-hover:text-agulha">
                             {person.displayName}
                             {isViewer ? (
