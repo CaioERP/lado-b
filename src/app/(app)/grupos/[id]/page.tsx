@@ -15,7 +15,7 @@ import { isUuid } from '@/lib/data/albums';
 import { getGroupDetail, getGroupRow } from '@/lib/data/groups';
 import { getGroupMatchRanking } from '@/lib/data/match';
 import { getGroupSeasonAwards } from '@/lib/data/retention';
-import { advanceGroupRounds, getGroupRoundsOverview } from '@/lib/data/rounds';
+import { ensureGroupRoundsAdvanced, getGroupRoundsOverview } from '@/lib/data/rounds';
 import { canManageGroup, formatMemberCount } from '@/lib/domain/group';
 import { buildGroupTabHref, filterIndications, resolveGroupTab } from '@/lib/domain/group-page';
 import { listAvailableSeasons, parseSeasonKey } from '@/lib/domain/retention';
@@ -102,7 +102,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   // Wave 1: lazy round advancement (only creates/updates awaiting_pick rounds) runs alongside
   // group detail (without activity) and the Ranking tab's read queries.
   const [, detail, matchRanking, seasonAwards] = await Promise.all([
-    advanceGroupRounds(session.supabase, id),
+    ensureGroupRoundsAdvanced(session.supabase, id),
     getGroupDetail(session.supabase, id, session.user.id, { includeActivity: false }),
     activeTab === 'ranking' ? getGroupMatchRanking(session.supabase, id) : Promise.resolve([]),
     activeTab === 'ranking'
@@ -119,14 +119,13 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
   const visibleAvatars = detail.members.slice(0, 5);
   const overflowCount = Math.max(0, detail.members.length - visibleAvatars.length);
 
-  // Wave 2: rounds overview (already advanced in Wave 1).
+  // Wave 2: rounds overview (reuses the request-memoized advancement from Wave 1).
   const roundsOverview = await getGroupRoundsOverview(
     session.supabase,
     detail.group.id,
     session.user.id,
     detail.group.roundsEnabled,
     detail.allMemberIds,
-    { skipAdvance: true },
   );
 
   const featuredRound = roundsOverview.featuredRound;
@@ -204,13 +203,13 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           />
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
-            {featuredRound ? (
+            {featuredRound && roundsOverview.featuredStatus ? (
               <FeaturedRoundCard
                 groupId={detail.group.id}
                 round={featuredRound}
                 progress={roundsOverview.featuredProgress}
                 viewerId={session.user.id}
-                viewerHasReviewed={roundsOverview.viewerHasReviewedFeatured}
+                action={roundsOverview.featuredStatus.action}
                 locale={locale}
               />
             ) : null}

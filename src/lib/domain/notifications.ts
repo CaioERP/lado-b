@@ -1,6 +1,7 @@
 import type { ViewerActiveRoundCard } from '@/lib/data/rounds';
 import { parseReviewMentions } from '@/lib/domain/mentions';
-import { formatTimeLeftPtBr, isPickerDeadlineExpired } from '@/lib/domain/round';
+import { formatTimeLeftPtBr } from '@/lib/domain/round';
+import { isPickerDeadlineExpired } from '@/lib/domain/round-status';
 import {
   isValidReactionKind,
   type NotificationIconKind,

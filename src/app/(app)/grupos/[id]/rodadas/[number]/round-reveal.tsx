@@ -19,9 +19,9 @@ import {
   formatMissingMembersLabel,
   resolveRoundScoreTone,
   sortRoundReviewsDescending,
-  type RoundState,
 } from '@/lib/domain/round';
 import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
+import type { RoundState } from '@/lib/domain/round-status';
 import { canShareRoundCard } from '@/lib/domain/round-card';
 import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle, type GroupFavoriteTrack } from '@/lib/domain/track-rating';

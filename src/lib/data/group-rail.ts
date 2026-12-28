@@ -6,7 +6,7 @@ import { getGroupRow } from '@/lib/data/groups';
 import { getGroupMatchRanking, type GroupMatchRankingItem } from '@/lib/data/match';
 import { getRoundProgress, type RoundProgressMember } from '@/lib/data/rounds';
 import { topViewerMatches } from '@/lib/domain/group-page';
-import { deriveRoundState } from '@/lib/domain/round';
+import { deriveRoundState, toRoundRecord } from '@/lib/domain/round-status';
 import type { Database } from '@/lib/supabase/database.types';
 
 export interface GroupRailActiveRound {
@@ -43,7 +43,9 @@ export async function getGroupRailData(
   const [latestRoundRes, ranking] = await Promise.all([
     supabase
       .from('rounds')
-      .select('id, number, album_id, picker_deadline, opens_at, closes_at, closed_early_by')
+      .select(
+        'id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by',
+      )
       .eq('group_id', groupId)
       .order('number', { ascending: false })
       .limit(1)
@@ -54,13 +56,7 @@ export async function getGroupRailData(
   let activeRound: GroupRailActiveRound | null = null;
   const latestRound = latestRoundRes.data;
   if (latestRound) {
-    const state = deriveRoundState({
-      albumId: latestRound.album_id,
-      pickerDeadline: latestRound.picker_deadline,
-      opensAt: latestRound.opens_at,
-      closesAt: latestRound.closes_at,
-      closedEarlyBy: latestRound.closed_early_by,
-    });
+    const state = deriveRoundState(toRoundRecord(latestRound));
     if (state === 'open') {
       const progress = await getRoundProgress(supabase, latestRound.id);
       if (progress.length > 0) {

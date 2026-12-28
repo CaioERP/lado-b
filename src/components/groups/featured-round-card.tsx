@@ -11,6 +11,7 @@ import {
   formatRoundProgressLabel,
   formatTimeLeftPtBr,
 } from '@/lib/domain/round';
+import type { RoundViewerAction } from '@/lib/domain/round-status';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { RoundHelpButton } from './round-help-button';
@@ -21,7 +22,7 @@ interface FeaturedRoundCardProps {
   /** Per-member participation (booleans only) for the open round; empty otherwise. */
   progress: RoundProgressMember[];
   viewerId: string;
-  viewerHasReviewed: boolean;
+  action: RoundViewerAction;
   locale: Locale;
 }
 
@@ -42,7 +43,7 @@ export function FeaturedRoundCard({
   round,
   progress,
   viewerId,
-  viewerHasReviewed,
+  action,
   locale,
 }: FeaturedRoundCardProps) {
   const t = getTranslator(locale, 'groups');
@@ -50,11 +51,7 @@ export function FeaturedRoundCard({
   const tCommon = getTranslator(locale, 'common');
 
   const isViewerPicker = round.picker?.id === viewerId;
-  const view = resolveFeaturedRoundView({
-    state: round.state,
-    isViewerPicker,
-    viewerHasReviewed,
-  });
+  const view = resolveFeaturedRoundView({ action });
   const roundHref = `/grupos/${groupId}/rodadas/${round.number}`;
   const pickerName = round.picker?.displayName ?? t('fallbackPicker');
   const headingId = `featured-round-${round.id}`;

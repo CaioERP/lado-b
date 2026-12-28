@@ -1,4 +1,4 @@
-import type { RoundState } from './round';
+import type { RoundState } from './round-status';
 
 export const ROUND_CARD_MIN_RATINGS = 2;
 export const ROUND_OUTLIER_MIN_RATINGS = 3;

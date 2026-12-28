@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
+import type { RoundState } from './round-status';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from './score';
 import {
   classifyScoreSpread,
@@ -14,53 +15,12 @@ const MATCH_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | '
   divided: 'stdDevDivided',
 };
 
-export type RoundState = 'awaiting_pick' | 'open' | 'closed';
-
-export interface RoundTimestamps {
-  albumId: string | null;
-  pickerDeadline: string;
-  opensAt: string | null;
-  closesAt: string | null;
-  closedEarlyBy?: string | null;
-}
-
 export const REVEAL_INITIAL_DELAY_MS = 450;
 export const REVEAL_CARD_DURATION_MS = 800;
 export const REVEAL_CARD_STEP_MS = 1050;
 export const REVEAL_LAST_CARD_EXTRA_PAUSE_MS = 700;
 export const ROUND_TRACKLIST_PREVIEW_COUNT = 3;
 export const ROUND_TRACKLIST_FULL_THRESHOLD = 6;
-
-/**
- * Derives the current state of a round from its timestamps and album pick.
- * - awaiting_pick: albumId is null (whether or not pickerDeadline has elapsed before advance)
- * - open: albumId is set, not closed early, and now < closesAt
- * - closed: albumId is set and (closedEarlyBy is set OR now >= closesAt)
- */
-export function deriveRoundState(round: RoundTimestamps, nowMs: number = Date.now()): RoundState {
-  if (!round.albumId || !round.opensAt || !round.closesAt) {
-    return 'awaiting_pick';
-  }
-
-  if (round.closedEarlyBy) {
-    return 'closed';
-  }
-
-  const closesMs = Date.parse(round.closesAt);
-  if (Number.isFinite(closesMs) && nowMs >= closesMs) {
-    return 'closed';
-  }
-
-  return 'open';
-}
-
-export function isPickerDeadlineExpired(
-  pickerDeadlineIso: string,
-  nowMs: number = Date.now(),
-): boolean {
-  const deadlineMs = Date.parse(pickerDeadlineIso);
-  return !Number.isFinite(deadlineMs) || nowMs >= deadlineMs;
-}
 
 /**
  * Formats remaining duration until `targetIso` in concise localized phrasing.
@@ -329,17 +289,6 @@ export function resolveRoundScoreTone(options: {
     return 'conflict';
   }
   return options.isViewer ? 'mine' : 'other';
-}
-
-/**
- * Only the round picker or a group owner/admin can manually close an open round early.
- */
-export function canCloseRoundEarly(options: {
-  state: RoundState;
-  isViewerPicker: boolean;
-  canManageGroup: boolean;
-}): boolean {
-  return options.state === 'open' && (options.isViewerPicker || options.canManageGroup);
 }
 
 /**
