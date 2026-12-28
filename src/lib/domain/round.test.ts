@@ -20,7 +20,6 @@ import {
   formatTimeLeftPtBr,
   getRoundPreviewTracks,
   isPickerDeadlineExpired,
-  isRoundDetailRailPath,
   isScoreStrongDisagreement,
   resolveNextRoundNotice,
   resolveRoundScoreTone,
@@ -457,21 +456,7 @@ describe('round domain helpers', () => {
     });
   });
 
-  describe('round rework helpers (rail path, status chip, missing members, preview tracks, face ruler, track averages)', () => {
-    it('matches only round detail paths for the desktop right rail', () => {
-      expect(isRoundDetailRailPath('/grupos/550e8400-e29b-41d4-a716-446655440000/rodadas/1')).toBe(
-        true,
-      );
-      expect(isRoundDetailRailPath('/grupos/abc/rodadas/13/')).toBe(true);
-      expect(isRoundDetailRailPath('/grupos/abc/rodadas/0')).toBe(false);
-      expect(isRoundDetailRailPath('/grupos/abc/rodadas/foo')).toBe(false);
-      expect(isRoundDetailRailPath('/grupos/abc/rodadas/1/extra')).toBe(false);
-      expect(isRoundDetailRailPath('/grupos/abc')).toBe(false);
-      expect(isRoundDetailRailPath('/grupos/abc/configuracoes')).toBe(false);
-      expect(isRoundDetailRailPath(null)).toBe(false);
-      expect(isRoundDetailRailPath(undefined)).toBe(false);
-    });
-
+  describe('round rework helpers (status chip, missing members, preview tracks, face ruler, track averages)', () => {
     it('formats round status chips across states in pt-BR and en', () => {
       expect(
         formatRoundStatusChip({

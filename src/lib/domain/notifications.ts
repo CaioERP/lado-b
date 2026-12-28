@@ -29,15 +29,6 @@ export function isTaskNotificationKind(kind: NotificationKind): kind is TaskNoti
   return TASK_NOTIFICATION_KIND_SET.has(kind);
 }
 
-const NOTIFICATIONS_RAIL_PATH_RE = /^\/notificacoes\/?$/i;
-
-export function isNotificationsRailPath(pathname: string | null | undefined): boolean {
-  if (!pathname) {
-    return false;
-  }
-  return NOTIFICATIONS_RAIL_PATH_RE.test(pathname);
-}
-
 export interface NotificationActorProfile {
   id: string;
   username: string | null;

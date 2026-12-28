@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ALBUM_RIGHT_RAIL_SLOT_ID } from '@/components/app/album-right-rail-host';
+import { ALBUM_RIGHT_RAIL_SLOT_ID } from '@/components/app/right-rail';
 import type { TrackRow } from '@/lib/data/albums';
 import type { TrackRatingSummary } from '@/lib/domain/track-rating';
 import { useAlbumRating } from './album-rating-context';

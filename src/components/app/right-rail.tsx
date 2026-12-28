@@ -2,65 +2,54 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { resolveRightRail } from '@/lib/ui/app-nav';
+import { resolveRightRailRoute, type RightRailKind } from '@/lib/ui/right-rail-routes';
+
+export const ALBUM_RIGHT_RAIL_SLOT_ID = 'album-right-rail-slot';
 
 interface RightRailProps {
+  labels: Record<RightRailKind, string>;
   home: ReactNode;
-  trending: ReactNode;
-  homeLabel: string;
-  /** Label for the default rail, which renders who to follow ("Quem seguir"). */
-  whoToFollowLabel: string;
-  /** Label for `/em-alta`, which renders active reviewers not yet followed ("Quem mais avaliou"). */
-  peopleLabel: string;
-  /** Label for `/notificacoes`, which renders its own rail (Para fazer + Avisos no celular). */
-  notificationsLabel: string;
-  /** Label for `/u/<username>`, which renders its own rail (index, numbers, match, genres). */
-  profileLabel: string;
-  /** Generic label for album, group and round pages, which render their own rail content. */
-  contextLabel: string;
+  /** Route-specific `@rail` parallel slot content. */
+  slot: ReactNode;
+  /** Default global desktop right rail ("Quem seguir"). */
+  people: ReactNode;
 }
 
 /**
- * Desktop right rail (xl+): open rounds + who to follow on Início, active reviewers on /em-alta,
- * the page's own rail on album, artist, profile, group, round and notifications pages (through
- * `trending`, which hosts those slots), and who to follow elsewhere. When a slot renders nothing
- * (e.g. /em-alta with no unfollowed reviewers or default rail with nobody to follow), `:has(*)`
- * keeps `<aside>` hidden and unfocusable.
+ * Desktop right rail (xl+): resolves both the accessible label and the slot content from the
+ * route table (`resolveRightRailRoute`). The `@rail` slot is rendered only when the table selects
+ * `slot` so soft navigation away from a `@rail` route falls back to `people` even though Next.js
+ * retains the previous `@rail` segment. When the active content renders nothing, `:has(*)` keeps
+ * `<aside>` hidden and unfocusable.
  */
-export function RightRail({
-  home,
-  trending,
-  homeLabel,
-  whoToFollowLabel,
-  peopleLabel,
-  notificationsLabel,
-  profileLabel,
-  contextLabel,
-}: RightRailProps) {
-  const kind = resolveRightRail(usePathname() ?? '/');
+export function RightRail({ labels, home, slot, people }: RightRailProps) {
+  const route = resolveRightRailRoute(usePathname());
 
-  const label =
-    kind === 'home'
-      ? homeLabel
-      : kind === 'trending-people'
-        ? peopleLabel
-        : kind === 'notifications'
-          ? notificationsLabel
-          : kind === 'profile'
-            ? profileLabel
-            : kind === 'context'
-              ? contextLabel
-              : whoToFollowLabel;
+  let body: ReactNode;
+  switch (route.content) {
+    case 'home':
+      body = home;
+      break;
+    case 'album':
+      body = <div id={ALBUM_RIGHT_RAIL_SLOT_ID} data-testid="album-tracks-rail" />;
+      break;
+    case 'slot':
+      body = slot;
+      break;
+    case 'people':
+      body = people;
+      break;
+  }
 
   return (
     // The rail scrolls on its own and may hold no links (e.g. a closed round's track list), so it
     // must be focusable for keyboard scrolling (WCAG scrollable-region-focusable).
     <aside
-      aria-label={label}
+      aria-label={labels[route.kind]}
       tabIndex={0}
       className="hidden rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-agulha xl:sticky xl:top-0 xl:[&:has(*)]:block xl:h-dvh xl:overflow-y-auto xl:py-10"
     >
-      {kind === 'home' ? home : trending}
+      {body}
     </aside>
   );
 }

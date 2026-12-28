@@ -6,7 +6,6 @@ import {
   extractNotificationPayloadMeta,
   formatRoundOpenedSubtext,
   groupActivityNotifications,
-  isNotificationsRailPath,
   isTaskNotificationKind,
   TASK_NOTIFICATION_KINDS,
   type EnrichedNotificationItem,
@@ -57,7 +56,7 @@ function makeEnriched(
   };
 }
 
-describe('task notification kinds and route helper', () => {
+describe('task notification kinds', () => {
   it('identifies the three task kinds excluded from Atividade', () => {
     expect(TASK_NOTIFICATION_KINDS).toEqual([
       'your_turn_to_pick',
@@ -70,15 +69,6 @@ describe('task notification kinds and route helper', () => {
     expect(isTaskNotificationKind('round_opened')).toBe(false);
     expect(isTaskNotificationKind('round_revealed')).toBe(false);
     expect(isTaskNotificationKind('comment')).toBe(false);
-  });
-
-  it('matches only /notificacoes paths for the notifications right rail', () => {
-    expect(isNotificationsRailPath('/notificacoes')).toBe(true);
-    expect(isNotificationsRailPath('/notificacoes/')).toBe(true);
-    expect(isNotificationsRailPath('/Notificacoes')).toBe(true);
-    expect(isNotificationsRailPath('/grupos')).toBe(false);
-    expect(isNotificationsRailPath('/notificacoes/extra')).toBe(false);
-    expect(isNotificationsRailPath(null)).toBe(false);
   });
 });
 

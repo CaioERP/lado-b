@@ -116,16 +116,6 @@ export function topViewerMatches<
     .slice(0, limit);
 }
 
-const GROUP_DETAIL_RAIL_PATH_RE = /^\/grupos\/[^/]+\/?$/;
-
-/** True only on `/grupos/[id]` (not `/grupos` or nested routes like `/rodadas/[n]`). */
-export function isGroupDetailRailPath(pathname: string | null | undefined): boolean {
-  if (!pathname) {
-    return false;
-  }
-  return GROUP_DETAIL_RAIL_PATH_RE.test(pathname);
-}
-
 export type PickerOrderStatus = 'picking' | 'picked' | 'next' | null;
 
 export interface PickerOrderEntry<

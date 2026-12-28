@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BOTTOM_NAV_KEYS,
-  isMatchRailPath,
-  isNavItemActive,
-  isRetroRailPath,
-  isSearchRailPath,
-  resolveRightRail,
-  SIDEBAR_NAV_KEYS,
-} from './app-nav';
+import { BOTTOM_NAV_KEYS, isNavItemActive, SIDEBAR_NAV_KEYS } from './app-nav';
 
 describe('nav items', () => {
   it('lists 6 sidebar items: Início, Grupos, Buscar, Fila, Notificações, Perfil', () => {
@@ -55,70 +47,5 @@ describe('isNavItemActive', () => {
     expect(isNavItemActive('/perfil/editar', 'profile', 'nina')).toBe(true);
     expect(isNavItemActive('/retrospectiva', 'profile', 'nina')).toBe(true);
     expect(isNavItemActive('/u/rafa', 'profile', 'nina')).toBe(false);
-  });
-});
-
-describe('resolveRightRail', () => {
-  it('shows the home rail (open rounds + who to follow) on Início', () => {
-    expect(resolveRightRail('/')).toBe('home');
-  });
-
-  it('routes /em-alta to the active reviewers rail ("Quem mais avaliou")', () => {
-    expect(resolveRightRail('/em-alta')).toBe('trending-people');
-    expect(resolveRightRail('/em-alta/')).toBe('trending-people');
-  });
-
-  it('marks album, artist, match, search, group and round pages as a contextual rail (their own content, generic label)', () => {
-    expect(resolveRightRail('/album/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
-    expect(resolveRightRail('/artista/232')).toBe('context');
-    expect(resolveRightRail('/artista/232/')).toBe('context');
-    expect(resolveRightRail('/match/rafa')).toBe('context');
-    expect(resolveRightRail('/match/Rafa/')).toBe('context');
-    expect(isMatchRailPath('/match/rafa')).toBe(true);
-    expect(isMatchRailPath('/match')).toBe(false);
-    expect(isMatchRailPath('/match/rafa/extra')).toBe(false);
-    expect(resolveRightRail('/buscar')).toBe('context');
-    expect(resolveRightRail('/buscar/')).toBe('context');
-    expect(isSearchRailPath('/buscar')).toBe(true);
-    expect(isSearchRailPath('/buscarx')).toBe(false);
-    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7')).toBe('context');
-    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/rodadas/3')).toBe(
-      'context',
-    );
-    expect(resolveRightRail('/retrospectiva')).toBe('context');
-    expect(resolveRightRail('/retrospectiva/')).toBe('context');
-    expect(resolveRightRail('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/retrospectiva')).toBe(
-      'context',
-    );
-    expect(isRetroRailPath('/retrospectiva')).toBe(true);
-    expect(isRetroRailPath('/grupos/7c9e6679-7425-40de-944b-e07fc1f90ae7/retrospectiva')).toBe(
-      true,
-    );
-    expect(isRetroRailPath('/retrospectiva/extra')).toBe(false);
-    expect(isRetroRailPath('/retrospectivax')).toBe(false);
-  });
-
-  it('marks /notificacoes as its own notifications rail (Para fazer + Avisos no celular)', () => {
-    expect(resolveRightRail('/notificacoes')).toBe('notifications');
-    expect(resolveRightRail('/notificacoes/')).toBe('notifications');
-    expect(resolveRightRail('/Notificacoes')).toBe('notifications');
-  });
-
-  it('marks a profile as its own rail, but not its followers/following lists', () => {
-    expect(resolveRightRail('/u/nina')).toBe('profile');
-    expect(resolveRightRail('/u/nina/')).toBe('profile');
-    expect(resolveRightRail('/u/Nina')).toBe('profile');
-    expect(resolveRightRail('/u/nina/seguidores')).toBe('people');
-    expect(resolveRightRail('/u/nina/seguindo')).toBe('people');
-    expect(resolveRightRail('/u')).toBe('people');
-    expect(resolveRightRail('/u/')).toBe('people');
-  });
-
-  it('keeps the who-to-follow rail on the other pages', () => {
-    expect(resolveRightRail('/descobrir')).toBe('people');
-    expect(resolveRightRail('/grupos')).toBe('people');
-    expect(resolveRightRail('/album/deezer/12345')).toBe('people');
-    expect(resolveRightRail('/em-altaX')).toBe('people');
-    expect(resolveRightRail('/notificacoesX')).toBe('people');
   });
 });

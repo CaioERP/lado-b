@@ -2,12 +2,10 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
 import { AppNav } from '@/components/app/app-nav';
 import { AppNavWithRounds } from '@/components/app/app-nav-with-rounds';
 import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { RightRail } from '@/components/app/right-rail';
-import { RouteRail } from '@/components/app/route-rail';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
@@ -206,12 +204,14 @@ export default async function AppShellLayout({
 
       {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, who to follow elsewhere */}
       <RightRail
-        homeLabel={t('homeRailAria')}
-        whoToFollowLabel={tTrending('railAria')}
-        peopleLabel={tTrending('peopleRailAria')}
-        notificationsLabel={t('notificationsRailAria')}
-        profileLabel={t('profileRailAria')}
-        contextLabel={t('sideRailAria')}
+        labels={{
+          home: t('homeRailAria'),
+          'trending-people': tTrending('peopleRailAria'),
+          notifications: t('notificationsRailAria'),
+          profile: t('profileRailAria'),
+          context: t('sideRailAria'),
+          people: tTrending('railAria'),
+        }}
         home={
           isPhone ? null : (
             <Suspense fallback={<TrendingRailSkeleton />}>
@@ -219,15 +219,12 @@ export default async function AppShellLayout({
             </Suspense>
           )
         }
-        trending={
+        slot={isPhone ? null : rail}
+        people={
           isPhone ? null : (
-            <AlbumRightRailHost>
-              <RouteRail slot={rail}>
-                <Suspense fallback={null}>
-                  <PeopleRail supabase={identity.supabase} viewerId={identity.user.id} />
-                </Suspense>
-              </RouteRail>
-            </AlbumRightRailHost>
+            <Suspense fallback={null}>
+              <PeopleRail supabase={identity.supabase} viewerId={identity.user.id} />
+            </Suspense>
           )
         }
       />
