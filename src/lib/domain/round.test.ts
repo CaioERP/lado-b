@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canCloseRoundEarly,
   computeFaceRulerLayout,
   computeRevealStagger,
   computeRevealTotalDurationMs,
-  deriveRoundState,
   findNextPickerInRotation,
   formatAllRatedCountdownLabel,
   formatBlindMemberStatus,
@@ -19,7 +17,6 @@ import {
   formatRoundStatusChip,
   formatTimeLeftPtBr,
   getRoundPreviewTracks,
-  isPickerDeadlineExpired,
   isRoundControversial,
   isRoundDetailRailPath,
   isScoreStrongDisagreement,
@@ -36,61 +33,6 @@ import {
 
 describe('round domain helpers', () => {
   const BASE_MS = Date.parse('2026-12-13T12:00:00.000Z');
-
-  describe('deriveRoundState', () => {
-    it('returns awaiting_pick when albumId is null', () => {
-      expect(
-        deriveRoundState(
-          {
-            albumId: null,
-            pickerDeadline: '2026-12-15T12:00:00.000Z',
-            opensAt: null,
-            closesAt: null,
-          },
-          BASE_MS,
-        ),
-      ).toBe('awaiting_pick');
-    });
-
-    it('returns open when albumId is set and now < closesAt', () => {
-      expect(
-        deriveRoundState(
-          {
-            albumId: '00000000-0000-0000-0000-000000000001',
-            pickerDeadline: '2026-12-13T18:00:00.000Z',
-            opensAt: '2026-12-11T12:00:00.000Z',
-            closesAt: '2026-12-18T12:00:00.000Z',
-          },
-          BASE_MS,
-        ),
-      ).toBe('open');
-    });
-
-    it('returns closed at and after closesAt boundary', () => {
-      const round = {
-        albumId: '00000000-0000-0000-0000-000000000001',
-        pickerDeadline: '2026-12-10T12:00:00.000Z',
-        opensAt: '2026-12-06T12:00:00.000Z',
-        closesAt: '2026-12-13T12:00:00.000Z',
-      };
-
-      expect(deriveRoundState(round, BASE_MS)).toBe('closed');
-      expect(deriveRoundState(round, BASE_MS + 1000)).toBe('closed');
-      expect(deriveRoundState(round, BASE_MS - 1000)).toBe('open');
-      expect(
-        deriveRoundState(
-          { ...round, closedEarlyBy: '00000000-0000-0000-0000-000000000099' },
-          BASE_MS - 1000,
-        ),
-      ).toBe('closed');
-    });
-
-    it('detects expired picker deadlines cleanly', () => {
-      expect(isPickerDeadlineExpired('2026-12-13T12:00:00.000Z', BASE_MS)).toBe(true);
-      expect(isPickerDeadlineExpired('2026-12-13T11:59:59.000Z', BASE_MS)).toBe(true);
-      expect(isPickerDeadlineExpired('2026-12-13T12:00:01.000Z', BASE_MS)).toBe(false);
-    });
-  });
 
   describe('pt-BR time-left and label formatting', () => {
     it('formats remaining durations in pt-BR across seconds, minutes, hours, and days', () => {
@@ -302,24 +244,6 @@ describe('round domain helpers', () => {
   });
 
   describe('round close early helpers', () => {
-    it('allows only picker or group managers to close an open round early', () => {
-      expect(
-        canCloseRoundEarly({ state: 'open', isViewerPicker: true, canManageGroup: false }),
-      ).toBe(true);
-      expect(
-        canCloseRoundEarly({ state: 'open', isViewerPicker: false, canManageGroup: true }),
-      ).toBe(true);
-      expect(
-        canCloseRoundEarly({ state: 'open', isViewerPicker: false, canManageGroup: false }),
-      ).toBe(false);
-      expect(
-        canCloseRoundEarly({ state: 'closed', isViewerPicker: true, canManageGroup: true }),
-      ).toBe(false);
-      expect(
-        canCloseRoundEarly({ state: 'awaiting_pick', isViewerPicker: true, canManageGroup: true }),
-      ).toBe(false);
-    });
-
     it('finds the next picker in rotation order and wraps around to the first member', () => {
       const members = [
         { userId: 'u1', displayName: 'Nina', rotationOrder: 1 },

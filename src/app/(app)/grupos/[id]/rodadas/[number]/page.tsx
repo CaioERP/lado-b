@@ -14,7 +14,6 @@ import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
 import { canManageGroup } from '@/lib/domain/group';
 import { formatMissingForGroupScore, toGroupScoreSummary } from '@/lib/domain/group-score';
 import {
-  canCloseRoundEarly,
   findNextPickerInRotation,
   formatAllRatedCountdownLabel,
   formatClosedEarlyByLabel,
@@ -120,8 +119,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     viewerRole,
     round,
     progress,
-    viewerHasReviewed,
-    canSeeScores,
+    status,
     comparison,
     groupScore,
     favoriteTrack,
@@ -130,23 +128,15 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   } = data;
 
   const shouldOpenRatingSheet =
-    firstParam(query.avaliar) === '1' &&
-    round.state === 'open' &&
-    !viewerHasReviewed &&
-    round.album !== null;
+    firstParam(query.avaliar) === '1' && status.canRate && round.album !== null;
 
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
-  // Read from the pending list, so a failed progress load never tells someone they missed the round.
-  const viewerMissedDeadline =
-    round.state === 'closed' && pendingMembers.some((member) => member.userId === session.user.id);
-  const isViewerPicker = round.picker?.id === session.user.id;
-  const canCloseEarly = canCloseRoundEarly({
-    state: round.state,
-    isViewerPicker,
-    canManageGroup: canModerate,
-  });
+  /** True only when progress loaded and shows the viewer did not review (never on failed load). */
+  const viewerMissedDeadline = status.missedDeadline;
+  const isViewerPicker = status.isViewerPicker;
+  const canCloseEarly = status.canCloseEarly;
   const nextPicker = group.roundsEnabled
     ? findNextPickerInRotation(progress, round.picker?.id ?? null, round.pickerRotationOrder)
     : null;
@@ -193,7 +183,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     groupScore && !groupScore.isComplete
       ? formatMissingForGroupScore(groupScore.missingCount, groupScore.memberCount, locale)
       : null;
-  const blindMissingLabel = !canSeeScores
+  const blindMissingLabel = !status.canSeeScores
     ? formatMissingMembersLabel(pendingMembers, session.user.id, locale)
     : null;
 
@@ -206,7 +196,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
   // Defense-in-depth: only load social threads, polêmica, and mentions when the viewer can see scores.
   const [socialByReviewId, roundPolemica, resolvedMentions] =
-    canSeeScores && comparison && comparison.ratings.length > 0
+    status.canSeeScores && comparison && comparison.ratings.length > 0
       ? await Promise.all([
           getGroupReviewsSocial(
             session.supabase,
@@ -237,7 +227,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
   // Blind state: the rating sheet also lists the tracks, with only the viewer's own track scores.
   const sheetTracks =
-    !canSeeScores && round.album
+    !status.canSeeScores && round.album
       ? await getRoundSheetTracks(session.supabase, round.album.id, session.user.id)
       : null;
 
@@ -249,7 +239,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
       })
     : null;
 
-  const clientNamespaces = canSeeScores
+  const clientNamespaces = status.canSeeScores
     ? (['rounds', 'reveal', 'social', 'review', 'cards'] as const)
     : (['rounds', 'review', 'album'] as const);
 
@@ -309,16 +299,16 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
             <div
               aria-label={t('roundAlbumAria')}
               data-testid="round-album-hero"
-              data-compact={canSeeScores ? 'true' : 'false'}
-              className={canSeeScores ? 'flex items-center gap-3.5' : 'flex items-start gap-4'}
+              data-compact={status.canSeeScores ? 'true' : 'false'}
+              className={status.canSeeScores ? 'flex items-center gap-3.5' : 'flex items-start gap-4'}
             >
               <Link href={`/album/${round.album.id}`} className="shrink-0">
                 <Cover
                   src={round.album.coverUrl}
                   alt={t('coverAlt', { title: round.album.title })}
-                  size={canSeeScores ? 'sm' : 'lg'}
+                  size={status.canSeeScores ? 'sm' : 'lg'}
                   seed={`${round.album.artist}-${round.album.title}`}
-                  className={canSeeScores ? 'h-12 w-12' : 'h-24 w-24 sm:h-28 sm:w-28'}
+                  className={status.canSeeScores ? 'h-12 w-12' : 'h-24 w-24 sm:h-28 sm:w-28'}
                 />
               </Link>
 
@@ -326,7 +316,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                 <h1
                   className={[
                     'display-condensed text-papel',
-                    canSeeScores ? 'text-sub sm:text-title' : 'text-title sm:text-headline',
+                    status.canSeeScores ? 'text-sub sm:text-title' : 'text-title sm:text-headline',
                   ].join(' ')}
                 >
                   <Link href={`/album/${round.album.id}`} className="hover:text-agulha">
@@ -336,7 +326,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
                 <p
                   className={
-                    canSeeScores ? 'truncate text-caption text-papel/90' : 'text-body text-papel/90'
+                    status.canSeeScores ? 'truncate text-caption text-papel/90' : 'text-body text-papel/90'
                   }
                 >
                   {round.album.artist}
@@ -432,7 +422,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
               </div>
             ) : null}
           </Surface>
-        ) : !canSeeScores ? (
+        ) : !status.canSeeScores ? (
           /* State 2: Open and viewer has NOT rated -> BLIND (zero hidden scores in HTML) */
           <div className="space-y-5">
             <Surface as="section" aria-label={t('blindSectionAria')} className="space-y-4">

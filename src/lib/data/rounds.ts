@@ -6,7 +6,7 @@ import { isUuid, type TrackRow } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { getAlbumGroupComparison, type AlbumGroupComparisonData } from '@/lib/data/match';
 import { resolveAlbumYear } from '@/lib/domain/album';
-import { parseGroupRole, type GroupRole } from '@/lib/domain/group';
+import { canManageGroup, parseGroupRole, type GroupRole } from '@/lib/domain/group';
 import {
   computeGroupScore,
   toGroupScoreSummary,
@@ -14,14 +14,15 @@ import {
   type GroupScoreReviewInput,
   type GroupScoreSummary,
 } from '@/lib/domain/group-score';
+import { summarizeGroupTrackAverages, type GroupTrackAverage } from '@/lib/domain/round';
+import { canShareRoundCard } from '@/lib/domain/round-card';
 import {
   deriveRoundState,
-  isPickerDeadlineExpired,
-  summarizeGroupTrackAverages,
-  type GroupTrackAverage,
+  resolveRoundStatus,
+  toRoundRecord,
   type RoundState,
-} from '@/lib/domain/round';
-import { canShareRoundCard } from '@/lib/domain/round-card';
+  type RoundStatus,
+} from '@/lib/domain/round-status';
 import {
   computeGroupFavoriteTrack,
   type GroupFavoriteTrack,
@@ -79,10 +80,10 @@ export interface GroupRoundsOverview {
   roundsEnabled: boolean;
   /** Latest round (awaiting_pick, open, or most recently closed) for the top Surface block. */
   featuredRound: GroupRoundListItem | null;
+  /** Resolved status of the featured round for the viewer, or null when there is no round. */
+  featuredStatus: RoundStatus | null;
   /** Per-member boolean participation for the featured round when it is open. */
   featuredProgress: RoundProgressMember[];
-  /** Whether the viewer has already rated the featured open round's album. */
-  viewerHasReviewedFeatured: boolean;
   /** All rounds for this group, newest first. */
   rounds: GroupRoundListItem[];
   /** Album ID of the currently open round, if any. */
@@ -118,10 +119,9 @@ export interface RoundPageData {
   };
   /** Boolean-only participation for every member (never contains scores). */
   progress: RoundProgressMember[];
-  viewerHasReviewed: boolean;
-  /** True only when closed OR open and viewer has already rated. */
-  canSeeScores: boolean;
-  /** Null whenever canSeeScores is false so hidden scores never reach the client. */
+  /** Resolved viewer permissions and state for this round. */
+  status: RoundStatus;
+  /** Null whenever status.canSeeScores is false so hidden scores never reach the client. */
   comparison: AlbumGroupComparisonData | null;
   /** Joint group score computation from visible current-member reviews; null whenever blind. */
   groupScore: GroupScoreResult | null;
@@ -261,8 +261,8 @@ export async function getGroupRoundsOverview(
     return {
       roundsEnabled,
       featuredRound: null,
+      featuredStatus: null,
       featuredProgress: [],
-      viewerHasReviewedFeatured: false,
       rounds: [],
       openRoundAlbumId: null,
     };
@@ -284,8 +284,8 @@ export async function getGroupRoundsOverview(
     return {
       roundsEnabled,
       featuredRound: null,
+      featuredStatus: null,
       featuredProgress: [],
-      viewerHasReviewedFeatured: false,
       rounds: [],
       openRoundAlbumId: null,
     };
@@ -293,16 +293,7 @@ export async function getGroupRoundsOverview(
 
   const nowMs = Date.now();
   const baseRounds: GroupRoundListItem[] = rows.map((row) => {
-    const state = deriveRoundState(
-      {
-        albumId: row.album_id,
-        pickerDeadline: row.picker_deadline,
-        opensAt: row.opens_at,
-        closesAt: row.closes_at,
-        closedEarlyBy: row.closed_early_by,
-      },
-      nowMs,
-    );
+    const state = deriveRoundState(toRoundRecord(row), nowMs);
 
     return {
       id: row.id,
@@ -393,18 +384,26 @@ export async function getGroupRoundsOverview(
     }
   }
 
-  const viewerHasReviewedFeatured =
-    featuredRound !== null &&
-    featuredRound.state === 'open' &&
-    featuredProgress.some((member) => member.userId === viewerId && member.hasReviewed);
+  const featuredRow = rows[0] ?? null;
+  const featuredHasReviewed =
+    featuredRound !== null && featuredRound.state === 'open'
+      ? (featuredProgress.find((member) => member.userId === viewerId)?.hasReviewed ?? null)
+      : null;
+  const featuredStatus = featuredRow
+    ? resolveRoundStatus(
+        toRoundRecord(featuredRow),
+        { userId: viewerId, hasReviewed: featuredHasReviewed },
+        nowMs,
+      )
+    : null;
 
   const openRound = baseRounds.find((r) => r.state === 'open' && r.album !== null) ?? null;
 
   return {
     roundsEnabled,
     featuredRound,
+    featuredStatus,
     featuredProgress,
-    viewerHasReviewedFeatured,
     rounds: baseRounds,
     openRoundAlbumId: openRound?.album?.id ?? null,
   };
@@ -458,19 +457,14 @@ export const getRoundPageData = cache(
     }
 
     const viewerRole = parseGroupRole(viewerMemberRow.role);
+    const viewerCanManage = canManageGroup(viewerRole);
 
     const row = roundRes.data;
-    const state = deriveRoundState({
-      albumId: row.album_id,
-      pickerDeadline: row.picker_deadline,
-      opensAt: row.opens_at,
-      closesAt: row.closes_at,
-      closedEarlyBy: row.closed_early_by,
-    });
+    const record = toRoundRecord(row);
+    const state = deriveRoundState(record);
 
     let progress: RoundProgressMember[];
-    let viewerHasReviewed: boolean;
-    let canSeeScores: boolean;
+    let status: RoundStatus;
     let comparison: AlbumGroupComparisonData | null;
     let groupScore: GroupScoreResult | null = null;
     let favoriteTrack: GroupFavoriteTrack | null = null;
@@ -556,10 +550,13 @@ export const getRoundPageData = cache(
             .maybeSingle(),
         ]);
       progress = loadedProgress;
-      viewerHasReviewed = progress.some(
-        (member) => member.userId === viewerId && member.hasReviewed,
-      );
-      canSeeScores = true;
+      const hasReviewed =
+        progress.find((member) => member.userId === viewerId)?.hasReviewed ?? null;
+      status = resolveRoundStatus(record, {
+        userId: viewerId,
+        canManageGroup: viewerCanManage,
+        hasReviewed,
+      });
       tracks = tracksRes.data ?? [];
       comparison =
         loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
@@ -579,13 +576,7 @@ export const getRoundPageData = cache(
         const nextRow = nextRoundRes.data;
         nextRound = {
           number: nextRow.number,
-          state: deriveRoundState({
-            albumId: nextRow.album_id,
-            pickerDeadline: nextRow.picker_deadline,
-            opensAt: nextRow.opens_at,
-            closesAt: nextRow.closes_at,
-            closedEarlyBy: nextRow.closed_early_by,
-          }),
+          state: deriveRoundState(toRoundRecord(nextRow)),
           pickerId: nextRow.picker_id,
           pickerName: nextRow.picker?.display_name ?? null,
         };
@@ -597,13 +588,16 @@ export const getRoundPageData = cache(
       ]);
       progress = loadedProgress;
       tracks = tracksRes.data ?? [];
-      viewerHasReviewed = progress.some(
-        (member) => member.userId === viewerId && member.hasReviewed,
-      );
+      const hasReviewed =
+        progress.find((member) => member.userId === viewerId)?.hasReviewed ?? null;
+      status = resolveRoundStatus(record, {
+        userId: viewerId,
+        canManageGroup: viewerCanManage,
+        hasReviewed,
+      });
 
       // Defense-in-depth: never even query scores or track ratings while an open round is blind for this viewer.
-      canSeeScores = row.album !== null && state === 'open' && viewerHasReviewed;
-      if (canSeeScores && row.album) {
+      if (status.canSeeScores && row.album) {
         const [loadedComparison, trackRatingsRes] = await Promise.all([
           getAlbumGroupComparison(supabase, row.album.id, groupId, currentMemberIds.length),
           loadVisibleAlbumTrackRatings(row.album.id),
@@ -671,8 +665,7 @@ export const getRoundPageData = cache(
         createdAt: row.created_at,
       },
       progress,
-      viewerHasReviewed,
-      canSeeScores,
+      status,
       comparison,
       groupScore,
       favoriteTrack,
@@ -813,7 +806,7 @@ export async function getRoundPickContext(
   const { data, error } = await supabase
     .from('rounds')
     .select(
-      'id, group_id, number, album_id, picker_id, picker_deadline, group:groups!rounds_group_id_fkey(id, name)',
+      'id, group_id, number, album_id, picker_id, picker_deadline, opens_at, closes_at, closed_early_by, group:groups!rounds_group_id_fkey(id, name)',
     )
     .eq('id', roundId)
     .eq('group_id', groupId)
@@ -823,11 +816,7 @@ export async function getRoundPickContext(
     return null;
   }
 
-  if (
-    data.album_id !== null ||
-    data.picker_id !== viewerId ||
-    isPickerDeadlineExpired(data.picker_deadline)
-  ) {
+  if (resolveRoundStatus(toRoundRecord(data), { userId: viewerId }).action !== 'pick') {
     return null;
   }
 
@@ -870,7 +859,8 @@ export const getViewerActiveRounds = cache(
 
     type Candidate = {
       row: (typeof rows)[number];
-      state: 'open' | 'awaiting_pick';
+      record: ReturnType<typeof toRoundRecord>;
+      initialStatus: RoundStatus;
     };
 
     const candidates: Candidate[] = [];
@@ -879,25 +869,11 @@ export const getViewerActiveRounds = cache(
         continue;
       }
 
-      const state = deriveRoundState(
-        {
-          albumId: row.album_id,
-          pickerDeadline: row.picker_deadline,
-          opensAt: row.opens_at,
-          closesAt: row.closes_at,
-          closedEarlyBy: row.closed_early_by,
-        },
-        nowMs,
-      );
+      const record = toRoundRecord(row);
+      const initialStatus = resolveRoundStatus(record, { userId: viewerId }, nowMs);
 
-      if (state === 'open' && row.album !== null) {
-        candidates.push({ row, state: 'open' });
-      } else if (
-        state === 'awaiting_pick' &&
-        row.picker_id === viewerId &&
-        !isPickerDeadlineExpired(row.picker_deadline, nowMs)
-      ) {
-        candidates.push({ row, state: 'awaiting_pick' });
+      if ((initialStatus.state === 'open' && row.album !== null) || initialStatus.action === 'pick') {
+        candidates.push({ row, record, initialStatus });
       }
     }
 
@@ -907,7 +883,7 @@ export const getViewerActiveRounds = cache(
 
     const progressLists = await Promise.all(
       candidates.map((candidate) =>
-        candidate.state === 'open'
+        candidate.initialStatus.state === 'open'
           ? getRoundProgress(supabase, candidate.row.id)
           : Promise.resolve<RoundProgressMember[]>([]),
       ),
@@ -915,11 +891,11 @@ export const getViewerActiveRounds = cache(
 
     const cards: ViewerActiveRoundCard[] = [];
     for (let i = 0; i < candidates.length; i += 1) {
-      const { row, state } = candidates[i]!;
+      const { row, record, initialStatus } = candidates[i]!;
       const progress = progressLists[i] ?? [];
       const group = row.group!;
 
-      if (state === 'awaiting_pick') {
+      if (initialStatus.action === 'pick') {
         cards.push({
           roundId: row.id,
           groupId: group.id,
@@ -935,8 +911,9 @@ export const getViewerActiveRounds = cache(
         continue;
       }
 
+      const hasReviewed = progress.find((m) => m.userId === viewerId)?.hasReviewed ?? null;
+      const status = resolveRoundStatus(record, { userId: viewerId, hasReviewed }, nowMs);
       const ratedCount = progress.filter((m) => m.hasReviewed).length;
-      const viewerHasReviewed = progress.some((m) => m.userId === viewerId && m.hasReviewed);
       const album = row.album!;
 
       cards.push({
@@ -944,7 +921,7 @@ export const getViewerActiveRounds = cache(
         groupId: group.id,
         groupName: group.name,
         roundNumber: row.number,
-        actionState: viewerHasReviewed ? 'already_rated' : 'needs_rating',
+        actionState: status.action === 'rated' ? 'already_rated' : 'needs_rating',
         album: {
           id: album.id,
           title: album.title,

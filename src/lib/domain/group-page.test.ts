@@ -106,41 +106,43 @@ describe('filterIndications', () => {
 
 describe('resolveFeaturedRoundView', () => {
   it('asks the picker to pick the album, as the primary action', () => {
-    expect(
-      resolveFeaturedRoundView({
-        state: 'awaiting_pick',
-        isViewerPicker: true,
-        viewerHasReviewed: false,
-      }),
-    ).toEqual({ status: 'your_pick', cta: 'pick', ctaIsPrimary: true });
+    expect(resolveFeaturedRoundView({ action: 'pick' })).toEqual({
+      status: 'your_pick',
+      cta: 'pick',
+      ctaIsPrimary: true,
+    });
   });
 
-  it('shows no button while another member picks', () => {
-    expect(
-      resolveFeaturedRoundView({
-        state: 'awaiting_pick',
-        isViewerPicker: false,
-        viewerHasReviewed: false,
-      }),
-    ).toEqual({ status: 'other_pick', cta: null, ctaIsPrimary: false });
+  it('shows no button while another member picks (or pick deadline expired)', () => {
+    expect(resolveFeaturedRoundView({ action: 'wait_pick' })).toEqual({
+      status: 'other_pick',
+      cta: null,
+      ctaIsPrimary: false,
+    });
   });
 
   it('asks to rate an open round the viewer has not rated', () => {
-    expect(
-      resolveFeaturedRoundView({ state: 'open', isViewerPicker: false, viewerHasReviewed: false }),
-    ).toEqual({ status: 'your_rating', cta: 'rate', ctaIsPrimary: true });
+    expect(resolveFeaturedRoundView({ action: 'rate' })).toEqual({
+      status: 'your_rating',
+      cta: 'rate',
+      ctaIsPrimary: true,
+    });
   });
 
   it('offers a neutral progress view once the viewer rated', () => {
-    expect(
-      resolveFeaturedRoundView({ state: 'open', isViewerPicker: true, viewerHasReviewed: true }),
-    ).toEqual({ status: 'rated', cta: 'view_progress', ctaIsPrimary: false });
+    expect(resolveFeaturedRoundView({ action: 'rated' })).toEqual({
+      status: 'rated',
+      cta: 'view_progress',
+      ctaIsPrimary: false,
+    });
   });
 
   it('offers the reveal for a closed round', () => {
-    expect(
-      resolveFeaturedRoundView({ state: 'closed', isViewerPicker: false, viewerHasReviewed: true }),
-    ).toEqual({ status: 'closed', cta: 'view_reveal', ctaIsPrimary: false });
+    expect(resolveFeaturedRoundView({ action: 'reveal' })).toEqual({
+      status: 'closed',
+      cta: 'view_reveal',
+      ctaIsPrimary: false,
+    });
   });
 });
 

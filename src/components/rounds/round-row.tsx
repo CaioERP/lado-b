@@ -1,11 +1,8 @@
 import Link from 'next/link';
 import { Cover } from '@/components/ui/cover';
 import type { ViewerActiveRoundCard } from '@/lib/data/rounds';
-import {
-  formatRoundClosesLabel,
-  formatTimeLeftPtBr,
-  isPickerDeadlineExpired,
-} from '@/lib/domain/round';
+import { formatRoundClosesLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
+import { isPickerDeadlineExpired } from '@/lib/domain/round-status';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 

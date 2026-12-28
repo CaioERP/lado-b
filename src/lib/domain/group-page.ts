@@ -1,4 +1,5 @@
-import { findNextPickerInRotation, type RoundState } from './round';
+import { findNextPickerInRotation } from './round';
+import type { RoundState, RoundViewerAction } from './round-status';
 
 /** Tabs of the group page (`/grupos/[id]?aba=`). `rodadas` is the default and has no param. */
 export type GroupTab = 'rodadas' | 'indicacoes' | 'ranking' | 'membros';
@@ -88,20 +89,18 @@ export interface FeaturedRoundView {
 
 /** Title status and the single button of the group page's round card. */
 export function resolveFeaturedRoundView(input: {
-  state: RoundState;
-  isViewerPicker: boolean;
-  viewerHasReviewed: boolean;
+  action: RoundViewerAction;
 }): FeaturedRoundView {
-  switch (input.state) {
-    case 'awaiting_pick':
-      return input.isViewerPicker
-        ? { status: 'your_pick', cta: 'pick', ctaIsPrimary: true }
-        : { status: 'other_pick', cta: null, ctaIsPrimary: false };
-    case 'open':
-      return input.viewerHasReviewed
-        ? { status: 'rated', cta: 'view_progress', ctaIsPrimary: false }
-        : { status: 'your_rating', cta: 'rate', ctaIsPrimary: true };
-    case 'closed':
+  switch (input.action) {
+    case 'pick':
+      return { status: 'your_pick', cta: 'pick', ctaIsPrimary: true };
+    case 'wait_pick':
+      return { status: 'other_pick', cta: null, ctaIsPrimary: false };
+    case 'rate':
+      return { status: 'your_rating', cta: 'rate', ctaIsPrimary: true };
+    case 'rated':
+      return { status: 'rated', cta: 'view_progress', ctaIsPrimary: false };
+    case 'reveal':
       return { status: 'closed', cta: 'view_reveal', ctaIsPrimary: false };
   }
 }

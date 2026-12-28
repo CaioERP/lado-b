@@ -40,7 +40,7 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
   }
 
   const t = getTranslator(locale, 'rounds');
-  const { round, progress, canSeeScores, tracks, trackGroupAverages, favoriteTrack } = data;
+  const { round, progress, status, tracks, trackGroupAverages, favoriteTrack } = data;
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
   const showPendingSection = round.state === 'open';
   const showTracksSection = round.album !== null && tracks.length > 0;
@@ -134,9 +134,9 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
                   <ol aria-label={t('railTracksListAria')} className="divide-y divide-linha">
                     {discTracks.map((track) => {
                       // Defense-in-depth: strictly suppress track averages and favorite badges while blind.
-                      const avg = canSeeScores ? (trackGroupAverages[track.id] ?? null) : null;
+                      const avg = status.canSeeScores ? (trackGroupAverages[track.id] ?? null) : null;
                       const isFavorite =
-                        canSeeScores &&
+                        status.canSeeScores &&
                         favoriteTrack !== null &&
                         favoriteTrack.trackId === track.id;
                       const formattedAvg =

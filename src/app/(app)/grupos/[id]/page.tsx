@@ -204,13 +204,13 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           />
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
-            {featuredRound ? (
+            {featuredRound && roundsOverview.featuredStatus ? (
               <FeaturedRoundCard
                 groupId={detail.group.id}
                 round={featuredRound}
                 progress={roundsOverview.featuredProgress}
                 viewerId={session.user.id}
-                viewerHasReviewed={roundsOverview.viewerHasReviewedFeatured}
+                action={roundsOverview.featuredStatus.action}
                 locale={locale}
               />
             ) : null}

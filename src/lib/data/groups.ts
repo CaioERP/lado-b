@@ -20,7 +20,7 @@ import {
 import type { GroupListExtraContextInput } from '@/lib/domain/groups-list';
 import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { ReviewQuickTag } from '@/lib/domain/review';
-import { deriveRoundState, isPickerDeadlineExpired } from '@/lib/domain/round';
+import { resolveRoundStatus, toRoundRecord } from '@/lib/domain/round-status';
 import type { Database } from '@/lib/supabase/database.types';
 
 export interface GroupRow {
@@ -341,22 +341,12 @@ export async function getViewerGroupsListContext(
   const lastRevealedByGroup = new Map<string, LastRevealedRaw>();
 
   for (const row of roundsRes.data ?? []) {
-    const state = deriveRoundState(
-      {
-        albumId: row.album_id,
-        pickerDeadline: row.picker_deadline,
-        opensAt: row.opens_at,
-        closesAt: row.closes_at,
-        closedEarlyBy: row.closed_early_by,
-      },
-      nowMs,
-    );
+    const status = resolveRoundStatus(toRoundRecord(row), { userId: viewerId }, nowMs);
 
     if (
       !awaitingOtherPickByGroup.has(row.group_id) &&
-      state === 'awaiting_pick' &&
-      row.picker_id !== viewerId &&
-      !isPickerDeadlineExpired(row.picker_deadline, nowMs)
+      status.pickWindowOpen &&
+      !status.isViewerPicker
     ) {
       awaitingOtherPickByGroup.set(row.group_id, {
         roundId: row.id,
@@ -367,7 +357,7 @@ export async function getViewerGroupsListContext(
       });
     }
 
-    if (!lastRevealedByGroup.has(row.group_id) && state === 'closed' && row.album !== null) {
+    if (!lastRevealedByGroup.has(row.group_id) && status.state === 'closed' && row.album !== null) {
       lastRevealedByGroup.set(row.group_id, {
         roundId: row.id,
         roundNumber: row.number,
