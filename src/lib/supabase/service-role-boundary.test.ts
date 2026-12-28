@@ -3,7 +3,9 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
+// scripts/ (dev-only CLIs such as seed and backfill) is out of scope on purpose.
 const SRC_DIR = join(ROOT, 'src');
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.cjs', '.js'];
 
 function collectSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -18,7 +20,7 @@ function collectSourceFiles(dir: string): string[] {
     if (!entry.isFile()) {
       continue;
     }
-    if (!entry.name.endsWith('.ts') && !entry.name.endsWith('.tsx')) {
+    if (!SOURCE_EXTENSIONS.some((extension) => entry.name.endsWith(extension))) {
       continue;
     }
     if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) {

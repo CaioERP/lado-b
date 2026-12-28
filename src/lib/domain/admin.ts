@@ -321,9 +321,10 @@ const minOneInt: Decoder<number> = (raw) => {
   return n === null ? null : Math.max(1, Math.trunc(n));
 };
 
+// Never invalidates the parent: a missing or malformed block becomes a fresh empty record.
 const decodeDiscovery: Decoder<Record<string, number>> = (raw) => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return null;
+    return {};
   }
   const discovery: Record<string, number> = {};
   for (const [key, val] of Object.entries(raw)) {
@@ -375,7 +376,7 @@ export const parseAdminUsageStats: Decoder<AdminUsageStats> = object({
     reactions: withDefault(nonNegInt, 0),
     listenQueueItems: field('listen_queue_items', withDefault(nonNegInt, 0)),
   }),
-  discovery: withDefault(decodeDiscovery, {}),
+  discovery: decodeDiscovery,
   weekly: arrayOf(
     object({
       weekStart: field('week_start', str),
