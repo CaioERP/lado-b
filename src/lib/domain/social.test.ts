@@ -18,9 +18,23 @@ import {
 } from '@/lib/domain/social';
 
 describe('reaction constants', () => {
-  it('defines 5 fixed pt-BR reactions mirrored by the DB check constraint', () => {
-    expect(REACTION_KINDS).toEqual(['fogo', 'coracao', 'risada', 'concordo', 'discordo']);
-    expect(REACTIONS).toHaveLength(5);
+  it('defines 12 fixed reactions mirrored by the DB check constraint', () => {
+    expect(REACTION_KINDS).toEqual([
+      'fogo',
+      'coracao',
+      'risada',
+      'concordo',
+      'discordo',
+      'aplauso',
+      'pirei',
+      'chorei',
+      'duvida',
+      'olhos',
+      'sono',
+      'joia',
+    ]);
+    expect(REACTIONS).toHaveLength(12);
+    expect(new Set(REACTIONS.map((item) => item.emoji)).size).toBe(12);
 
     for (const kind of REACTION_KINDS) {
       expect(isValidReactionKind(kind)).toBe(true);
@@ -28,6 +42,12 @@ describe('reaction constants', () => {
       expect(def.kind).toBe(kind);
       expect(def.emoji.length).toBeGreaterThan(0);
       expect(def.label.length).toBeGreaterThan(0);
+
+      const ptLabel = getReactionLabel(kind, 'pt-BR');
+      const enLabel = getReactionLabel(kind, 'en');
+      expect(ptLabel.trim().length).toBeGreaterThan(0);
+      expect(enLabel.trim().length).toBeGreaterThan(0);
+      expect(ptLabel).not.toBe(enLabel);
     }
 
     expect(isValidReactionKind('invalido')).toBe(false);

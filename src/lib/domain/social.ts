@@ -2,7 +2,20 @@ import { formatScore } from '@/lib/domain/score';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 
-export const REACTION_KINDS = ['fogo', 'coracao', 'risada', 'concordo', 'discordo'] as const;
+export const REACTION_KINDS = [
+  'fogo',
+  'coracao',
+  'risada',
+  'concordo',
+  'discordo',
+  'aplauso',
+  'pirei',
+  'chorei',
+  'duvida',
+  'olhos',
+  'sono',
+  'joia',
+] as const;
 export type ReactionKind = (typeof REACTION_KINDS)[number];
 
 export interface ReactionDefinition {
@@ -76,15 +89,33 @@ export const REACTIONS: readonly ReactionDefinition[] = [
   { kind: 'risada', emoji: '😂', label: 'Risada' },
   { kind: 'concordo', emoji: '🤝', label: 'Concordo' },
   { kind: 'discordo', emoji: '👎', label: 'Discordo' },
+  { kind: 'aplauso', emoji: '👏', label: 'Aplausos' },
+  { kind: 'pirei', emoji: '🤯', label: 'Pirei' },
+  { kind: 'chorei', emoji: '😭', label: 'Chorei' },
+  { kind: 'duvida', emoji: '🤔', label: 'Será?' },
+  { kind: 'olhos', emoji: '👀', label: 'De olho' },
+  { kind: 'sono', emoji: '😴', label: 'Deu sono' },
+  { kind: 'joia', emoji: '💎', label: 'Joia rara' },
 ] as const;
 
-const REACTION_BY_KIND: Record<ReactionKind, ReactionDefinition> = {
-  fogo: REACTIONS[0]!,
-  coracao: REACTIONS[1]!,
-  risada: REACTIONS[2]!,
-  concordo: REACTIONS[3]!,
-  discordo: REACTIONS[4]!,
-};
+const REACTION_BY_KIND = Object.fromEntries(
+  REACTIONS.map((definition) => [definition.kind, definition]),
+) as Record<ReactionKind, ReactionDefinition>;
+
+const REACTION_LABEL_KEY_BY_KIND = {
+  fogo: 'reactionFogo',
+  coracao: 'reactionCoracao',
+  risada: 'reactionRisada',
+  concordo: 'reactionConcordo',
+  discordo: 'reactionDiscordo',
+  aplauso: 'reactionAplauso',
+  pirei: 'reactionPirei',
+  chorei: 'reactionChorei',
+  duvida: 'reactionDuvida',
+  olhos: 'reactionOlhos',
+  sono: 'reactionSono',
+  joia: 'reactionJoia',
+} as const satisfies Record<ReactionKind, string>;
 
 export function isValidReactionKind(value: string): value is ReactionKind {
   return Object.prototype.hasOwnProperty.call(REACTION_BY_KIND, value);
@@ -96,18 +127,7 @@ export function getReactionDefinition(kind: ReactionKind): ReactionDefinition {
 
 export function getReactionLabel(kind: ReactionKind, locale: Locale = DEFAULT_LOCALE): string {
   const t = getTranslator(locale, 'social');
-  switch (kind) {
-    case 'fogo':
-      return t('reactionFogo');
-    case 'coracao':
-      return t('reactionCoracao');
-    case 'risada':
-      return t('reactionRisada');
-    case 'concordo':
-      return t('reactionConcordo');
-    case 'discordo':
-      return t('reactionDiscordo');
-  }
+  return t(REACTION_LABEL_KEY_BY_KIND[kind]);
 }
 
 export const COMMENT_BODY_MIN_LENGTH = 1;
