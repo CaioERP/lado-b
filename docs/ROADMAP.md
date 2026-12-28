@@ -259,7 +259,7 @@ Tour curto em `/como-funciona` para quem acabou de criar a conta, explicando o q
 ### M8f — Interface em inglês *(pedida em 14/12; idioma decidido em 13/12)*
 - **Idiomas:** português (padrão) e inglês. Os endereços não mudam (sem `/en`).
 - **Qual idioma aparece:** o escolhido pela pessoa (cookie `NEXT_LOCALE`); sem escolha, o do navegador (inglês só se o navegador preferir inglês a português).
-- **Trocar:** seletor "Idioma / Language" em Editar perfil e link no rodapé (app, visitante e landing). Para quem tem conta, fica salvo em `profiles.locale`, que também define o idioma das notificações no celular (definido no cadastro pelo idioma detectado).
+- **Trocar:** seletor "Idioma / Language" em Editar perfil e botão discreto no menu lateral (desktop), no topo do próprio perfil (celular) e no topo das telas de visitante, landing e login. Para quem tem conta, fica salvo em `profiles.locale`, que também define o idioma das notificações no celular (definido no cadastro pelo idioma detectado).
 - **Nota:** continua com ponto decimal nos dois idiomas.
 - **Etapas:** A = estrutura de tradução + menu, rodapé, login, cadastro, tour, convite, home, landing, privacidade, editar perfil e push. Depois, em paralelo: B = discos, avaliação, busca, fila, Descobrir; C = grupos, rodadas, revelação, notificações; D = perfil, match, retrospectiva, cards, admin.
 - **Status:** no ar em 14/12, etapas A a D. Ficam só em português a página interna `/dev/ui` e a descrição do app instalado (manifest do PWA). As tags das avaliações continuam salvas em português e são traduzidas na hora de mostrar.

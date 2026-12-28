@@ -11,7 +11,7 @@ export interface LanguageSwitchLinkProps {
 }
 
 /**
- * Footer button showing the *other* language ("English" when in pt-BR, "Português" when in en).
+ * Button showing the *other* language ("English" when in pt-BR, "Português" when in en).
  * Sets the `NEXT_LOCALE` cookie (and `profiles.locale` for signed-in users) via a server action
  * and refreshes the current route.
  */

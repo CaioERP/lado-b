@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from 'react';
 import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
+import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { RightRail } from '@/components/app/right-rail';
 import { RouteRail } from '@/components/app/route-rail';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
@@ -172,6 +173,7 @@ export default async function AppShellLayout({
             >
               {t('privacyAndTerms')}
             </Link>
+            <LanguageSwitchLink className="inline-flex min-h-11 items-center px-1.5 text-left text-caption text-encarte transition-colors hover:text-papel" />
             <form action="/auth/signout" method="post">
               <Button
                 type="submit"

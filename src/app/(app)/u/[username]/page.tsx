@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { LanguageSwitchLink } from '@/components/app/language-switch-link';
 import { FollowButton } from '@/components/profile/follow-button';
 import { GenreProfile } from '@/components/profile/genre-profile';
 import { BannerOverlayActions, ShareProfileButton } from '@/components/profile/banner-actions';
@@ -157,6 +158,7 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
 
   const { profile, isOwnProfile, isVisitor } = core;
   const t = getTranslator(locale, 'profile');
+  const tShell = getTranslator(locale, 'shell');
   const now = new Date();
   const reviewLimit = parseReviewLimit(queryParams.limite);
   const reviewStats = core.reviewStats;
@@ -364,6 +366,22 @@ export default async function UserProfilePage({ params, searchParams }: ProfileP
     <TranslationsProvider namespaces={['profile']}>
       <div className="space-y-8">
         <div>
+          {isOwnProfile ? (
+            <div
+              data-testid="profile-account-bar"
+              className="-mt-4 mb-1 flex items-center justify-end gap-4 lg:hidden"
+            >
+              <LanguageSwitchLink className="inline-flex min-h-11 items-center text-caption text-encarte transition-colors hover:text-papel" />
+              <form action="/auth/signout" method="post">
+                <button
+                  type="submit"
+                  className="inline-flex min-h-11 cursor-pointer items-center text-caption text-encarte transition-colors hover:text-papel"
+                >
+                  {tShell('signOut')}
+                </button>
+              </form>
+            </div>
+          ) : null}
           <ProfileBanner
             banner={core.banner}
             className="relative h-[170px] overflow-hidden lg:h-[220px] lg:rounded-[12px]"

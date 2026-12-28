@@ -123,27 +123,28 @@ export default async function ConhecaPage() {
         <SkipLink />
 
         <header className="border-b border-linha">
-          <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4 px-5 py-4">
+          <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-2 px-5 py-4 sm:gap-4">
             <Link
               href={isLoggedIn ? '/' : '/conheca'}
               aria-label="Lado B"
-              className="inline-flex min-h-11 items-center"
+              className="inline-flex min-h-11 shrink-0 items-center"
             >
               <Wordmark size="lg" />
             </Link>
 
-            <nav aria-label={t('quickNavAria')} className="flex items-center gap-2">
+            <nav aria-label={t('quickNavAria')} className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <LanguageSwitchLink className="inline-flex min-h-11 items-center whitespace-nowrap px-2 text-caption text-encarte transition-colors hover:text-papel" />
               {isLoggedIn ? (
                 <Link
                   href="/"
-                  className="inline-flex min-h-11 items-center rounded-control px-3 text-body font-semibold text-papel transition-colors hover:bg-capa"
+                  className="inline-flex min-h-11 items-center whitespace-nowrap rounded-control px-2 text-caption font-semibold text-papel transition-colors hover:bg-capa sm:px-3 sm:text-body"
                 >
                   {t('openApp')}
                 </Link>
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex min-h-11 items-center rounded-control px-3 text-body font-semibold text-encarte transition-colors hover:bg-capa hover:text-papel"
+                  className="inline-flex min-h-11 items-center whitespace-nowrap rounded-control px-2 text-caption font-semibold text-encarte transition-colors hover:bg-capa hover:text-papel sm:px-3 sm:text-body"
                 >
                   {t('signIn')}
                 </Link>
@@ -337,7 +338,6 @@ export default async function ConhecaPage() {
               >
                 {isLoggedIn ? t('openApp') : t('signIn')}
               </Link>
-              <LanguageSwitchLink className="inline-flex min-h-11 items-center px-2 text-caption text-encarte underline underline-offset-4 transition-colors hover:text-papel" />
             </div>
           </div>
         </footer>
