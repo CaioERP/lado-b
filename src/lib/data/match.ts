@@ -17,6 +17,7 @@ import {
   type HomeFeedTab,
   type MatchConfidence,
 } from '@/lib/domain/match';
+import type { ReviewQuickTag } from '@/lib/domain/review';
 import type { Database, Json } from '@/lib/supabase/database.types';
 
 export {
