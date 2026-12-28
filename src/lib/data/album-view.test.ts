@@ -14,6 +14,7 @@ const {
   getGroupReviewsSocialMock,
   resolveReviewMentionsForBodiesMock,
   fetchDeezerAlbumSummaryMock,
+  fetchDeezerAlbumWithTracksMock,
   createCatalogAdminClientMock,
 } = vi.hoisted(() => ({
   afterMock: vi.fn<(cb: () => unknown) => void>(),
@@ -24,6 +25,7 @@ const {
   getGroupReviewsSocialMock: vi.fn(),
   resolveReviewMentionsForBodiesMock: vi.fn(),
   fetchDeezerAlbumSummaryMock: vi.fn(),
+  fetchDeezerAlbumWithTracksMock: vi.fn(),
   createCatalogAdminClientMock: vi.fn(),
 }));
 
@@ -54,6 +56,7 @@ vi.mock('@/lib/data/mentions', () => ({
 }));
 vi.mock('@/lib/catalog/deezer', () => ({
   fetchDeezerAlbumSummary: fetchDeezerAlbumSummaryMock,
+  fetchDeezerAlbumWithTracks: fetchDeezerAlbumWithTracksMock,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   createCatalogAdminClient: createCatalogAdminClientMock,
@@ -244,7 +247,87 @@ describe('getAlbumView', () => {
     expect(afterMock).not.toHaveBeenCalled();
   });
 
+  function mockTrackUpdate() {
+    const isMock = vi.fn().mockResolvedValue({ error: null });
+    const eqMock = vi.fn().mockReturnValue({ is: isMock });
+    const updateMock = vi.fn().mockReturnValue({ eq: eqMock });
+    const fromMock = vi.fn().mockReturnValue({ update: updateMock });
+    createCatalogAdminClientMock.mockReturnValue({ from: fromMock });
+    return { fromMock, updateMock, eqMock, isMock };
+  }
+
+  function mockDeezerAlbumTracks(deezerIds: number[]) {
+    fetchDeezerAlbumWithTracksMock.mockResolvedValue({
+      ok: true,
+      data: {
+        deezerId: 12345,
+        tracks: deezerIds.map((deezerId, i) => ({
+          deezerId,
+          discNumber: 1,
+          position: i + 1,
+          title: 'Faixa',
+          durationS: 165,
+        })),
+      },
+    });
+  }
+
+  const TRACK_HINT_QUERY = { grupo: '', faixa: '777888', t: 'Cais', d: '165' };
+
+  it('track hint backfill skips the write when the Deezer album lacks that track', async () => {
+    const { updateMock } = mockTrackUpdate();
+    mockDeezerAlbumTracks([111, 222]);
+    getAlbumPageDataMock.mockResolvedValue(
+      makePageData({
+        tracks: [makeTrack({ id: TRACK_ID, deezer_id: null, title: 'Cais', duration_s: 165 })],
+      }),
+    );
+
+    await getAlbumView(SUPABASE_STUB, ALBUM_ID, VIEWER_ID, 'pt-BR', TRACK_HINT_QUERY);
+    await afterMock.mock.calls[0]![0]();
+
+    expect(fetchDeezerAlbumWithTracksMock).toHaveBeenCalledWith(12345);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('track hint backfill skips the write when Deezer fails', async () => {
+    const { updateMock } = mockTrackUpdate();
+    fetchDeezerAlbumWithTracksMock.mockResolvedValue({
+      ok: false,
+      reason: 'network',
+      message: 'x',
+    });
+    getAlbumPageDataMock.mockResolvedValue(
+      makePageData({
+        tracks: [makeTrack({ id: TRACK_ID, deezer_id: null, title: 'Cais', duration_s: 165 })],
+      }),
+    );
+
+    await getAlbumView(SUPABASE_STUB, ALBUM_ID, VIEWER_ID, 'pt-BR', TRACK_HINT_QUERY);
+    await afterMock.mock.calls[0]![0]();
+
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a detached task when after() throws, without breaking the render', async () => {
+    const { updateMock } = mockTrackUpdate();
+    mockDeezerAlbumTracks([777888]);
+    afterMock.mockImplementationOnce(() => {
+      throw new Error('after() outside request scope');
+    });
+    getAlbumPageDataMock.mockResolvedValue(
+      makePageData({
+        tracks: [makeTrack({ id: TRACK_ID, deezer_id: null, title: 'Cais', duration_s: 165 })],
+      }),
+    );
+
+    const view = await getAlbumView(SUPABASE_STUB, ALBUM_ID, VIEWER_ID, 'pt-BR', TRACK_HINT_QUERY);
+    expect(view?.highlightTrackId).toBe(TRACK_ID);
+    await vi.waitFor(() => expect(updateMock).toHaveBeenCalledWith({ deezer_id: 777888 }));
+  });
+
   it('track hint backfill is scheduled, not awaited', async () => {
+    mockDeezerAlbumTracks([777888]);
     const isMock = vi.fn().mockResolvedValue({ error: null });
     const eqMock = vi.fn().mockReturnValue({ is: isMock });
     const updateMock = vi.fn().mockReturnValue({ eq: eqMock });

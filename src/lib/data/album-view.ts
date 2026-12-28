@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { after } from 'next/server';
 import { cache } from 'react';
-import { fetchDeezerAlbumSummary } from '@/lib/catalog/deezer';
+import { fetchDeezerAlbumSummary, fetchDeezerAlbumWithTracks } from '@/lib/catalog/deezer';
 import { backfillAlbumDeezerArtistIds, getAlbumPageData, type AlbumRow } from '@/lib/data/albums';
 import { getViewerGroupsForAlbum } from '@/lib/data/groups';
 import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
@@ -61,12 +61,26 @@ export async function resolveAlbumArtistDeezerId(
 /**
  * Schedules a best-effort `tracks.deezer_id` backfill via `after()` using the catalog admin
  * client (only updates when `deezer_id` is still null).
+ *
+ * The Deezer track id comes from the URL (`?faixa=`), so anyone could forge it: the write
+ * only happens after Deezer confirms that track belongs to this album.
  */
 export function scheduleTrackDeezerIdBackfill(backfill: {
   trackId: string;
   deezerTrackId: number;
+  albumDeezerId: number;
 }): void {
   scheduleAfter(async () => {
+    if (backfill.albumDeezerId <= 0) {
+      return;
+    }
+    const deezerAlbum = await fetchDeezerAlbumWithTracks(backfill.albumDeezerId);
+    if (
+      !deezerAlbum.ok ||
+      !deezerAlbum.data.tracks.some((track) => track.deezerId === backfill.deezerTrackId)
+    ) {
+      return;
+    }
     const admin = createCatalogAdminClient();
     if (!admin) {
       return;
@@ -136,7 +150,10 @@ const loadAlbumView = cache(
 
     const highlight = resolveTrackHighlight(pageData.tracks, { faixa, t, d });
     if (highlight.deezerIdBackfill) {
-      scheduleTrackDeezerIdBackfill(highlight.deezerIdBackfill);
+      scheduleTrackDeezerIdBackfill({
+        ...highlight.deezerIdBackfill,
+        albumDeezerId: pageData.album.deezer_id,
+      });
     }
 
     return buildAlbumView({
