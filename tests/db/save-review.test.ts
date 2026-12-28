@@ -167,7 +167,10 @@ describe.skipIf(!DB_URL)('save_review RPC', () => {
     });
   });
 
-  it('rolls back review write when a tag violates review_tags_allowed_check (both new and existing reviews)', async () => {
+  // The atomicity itself comes from save_review running as a single PostgREST statement;
+  // here expectQueryError wraps the call in a savepoint, so this only proves the RPC raises
+  // on an invalid tag and leaves no partial write behind it.
+  it('raises on an invalid tag and leaves no partial write (new and existing reviews)', async () => {
     await withRollback(client, async (db) => {
       const userA = await createThrowawayUser(db, 'sr_rb');
       const albumNew = await createThrowawayAlbum(db, 'Disco Rollback Novo');
@@ -218,6 +221,60 @@ describe.skipIf(!DB_URL)('save_review RPC', () => {
         [existingId],
       );
       expect(tagsAfter.rows.map((r) => r.tag)).toEqual(['Clássico']);
+    });
+  });
+
+  it('clears old tags when edited with an empty tag list', async () => {
+    await withRollback(client, async (db) => {
+      const userA = await createThrowawayUser(db, 'sr_clr');
+      const albumId = await createThrowawayAlbum(db, 'Disco Limpar Tags');
+
+      await impersonateAuthenticated(db, userA);
+      const created = await db.query<{ review_id: string }>(
+        `select review_id from public.save_review($1, $2, $3, $4, $5::text[])`,
+        [albumId, 7.0, null, null, ['Viciante', 'Clássico']],
+      );
+      await db.query(`select review_id from public.save_review($1, $2, $3, $4, $5::text[])`, [
+        albumId,
+        7.5,
+        null,
+        null,
+        [],
+      ]);
+      await resetRole(db);
+
+      const tags = await db.query<{ tag: string }>(
+        `select tag from public.review_tags where review_id = $1`,
+        [created.rows[0]!.review_id],
+      );
+      expect(tags.rows).toHaveLength(0);
+    });
+  });
+
+  it("reports is_first from the caller's own review only", async () => {
+    await withRollback(client, async (db) => {
+      const userA = await createThrowawayUser(db, 'sr_own_a');
+      const userB = await createThrowawayUser(db, 'sr_own_b');
+      const albumId = await createThrowawayAlbum(db, 'Disco Primeira Própria');
+
+      await impersonateAuthenticated(db, userB);
+      await db.query(`select review_id from public.save_review($1, $2, $3, $4, $5::text[])`, [
+        albumId,
+        6.5,
+        null,
+        null,
+        [],
+      ]);
+      await resetRole(db);
+
+      await impersonateAuthenticated(db, userA);
+      const first = await db.query<{ is_first: boolean }>(
+        `select is_first from public.save_review($1, $2, $3, $4, $5::text[])`,
+        [albumId, 8.0, null, null, []],
+      );
+      await resetRole(db);
+
+      expect(first.rows).toEqual([{ is_first: true }]);
     });
   });
 

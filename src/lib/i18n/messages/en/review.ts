@@ -91,7 +91,6 @@ const review = {
   errAlbumNotFound: 'Album not found.',
   errSaveSession: 'Your session expired. Sign in again to publish your score.',
   errSaveGeneric: 'Couldn’t save your review right now. Please try again shortly.',
-  errTagsUpdateFailed: 'Your score was saved, but we couldn’t update the tags.',
   errDeleteSession: 'Your session expired. Sign in again to delete your review.',
   errDeleteGeneric: 'Couldn’t delete your review right now. Please try again.',
   distRange: '{min} to {max}',

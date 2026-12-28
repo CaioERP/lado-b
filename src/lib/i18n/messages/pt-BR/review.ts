@@ -91,7 +91,6 @@ const review = {
   errAlbumNotFound: 'Disco não encontrado.',
   errSaveSession: 'Sua sessão expirou. Entre novamente para publicar sua nota.',
   errSaveGeneric: 'Não foi possível salvar sua avaliação agora. Tente novamente em instantes.',
-  errTagsUpdateFailed: 'A nota foi salva, mas não foi possível atualizar as tags.',
   errDeleteSession: 'Sua sessão expirou. Entre novamente para excluir sua avaliação.',
   errDeleteGeneric: 'Não foi possível excluir sua avaliação agora. Tente novamente.',
   distRange: '{min} a {max}',
