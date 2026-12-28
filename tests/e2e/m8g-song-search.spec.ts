@@ -30,6 +30,10 @@ test.describe('M8g song search lands on the album with the song ready to rate', 
 
     const trackId = await highlighted.getAttribute('data-track-id');
     expect(trackId).toBeTruthy();
-    await expect(tracksSection.getByTestId(`track-picker-${trackId}`)).toBeVisible();
+    const picker = tracksSection.getByTestId(`track-picker-${trackId}`);
+    await expect(picker).toBeVisible();
+    // Focus lands on the roving cell (the current score, or 0 when unrated), never a
+    // stale first cell: from there an arrow key would overwrite the saved score.
+    await expect(picker.locator('[role="radio"][tabindex="0"]')).toBeFocused();
   });
 });

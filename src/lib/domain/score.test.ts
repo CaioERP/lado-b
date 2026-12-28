@@ -6,9 +6,11 @@ import {
   formatDecimal,
   formatScore,
   formatScoreAriaLabel,
+  integerScoreForKey,
   isValidScore,
   parseScoreInput,
   SCORE_STEPS,
+  scorePickerState,
   stepScore,
 } from './score';
 
@@ -210,5 +212,72 @@ describe('buildScoreDistribution', () => {
     );
 
     expect(buildScoreDistribution([], 'en').summaryText).toBe('No reviews recorded yet.');
+  });
+});
+
+describe('integerScoreForKey', () => {
+  it('maps arrow, Home, and End keys to clamped integer scores and ignores others', () => {
+    expect(integerScoreForKey('ArrowRight', 9)).toBe(10);
+    expect(integerScoreForKey('ArrowRight', 10)).toBe(10);
+    expect(integerScoreForKey('ArrowUp', 0)).toBe(1);
+    expect(integerScoreForKey('ArrowLeft', 0)).toBe(0);
+    expect(integerScoreForKey('ArrowDown', 5)).toBe(4);
+    expect(integerScoreForKey('Home', 7)).toBe(0);
+    expect(integerScoreForKey('End', 2)).toBe(10);
+    expect(integerScoreForKey('Enter', 3)).toBeNull();
+  });
+
+  it('stays inside 0–10 at both ends', () => {
+    expect(integerScoreForKey('ArrowLeft', 10)).toBe(9);
+    expect(integerScoreForKey('ArrowDown', 0)).toBe(0);
+    expect(integerScoreForKey('ArrowUp', 10)).toBe(10);
+    expect(integerScoreForKey('Home', 0)).toBe(0);
+    expect(integerScoreForKey('End', 10)).toBe(10);
+  });
+});
+
+describe('scorePickerState', () => {
+  it('derives active integer, half-step, tabbable cell, and step bounds', () => {
+    expect(scorePickerState(null)).toEqual({
+      activeInteger: null,
+      hasHalfStep: false,
+      tabbableInteger: 0,
+      canDecrease: false,
+      canIncrease: false,
+    });
+
+    expect(scorePickerState(9.5)).toEqual({
+      activeInteger: 9,
+      hasHalfStep: true,
+      tabbableInteger: 9,
+      canDecrease: true,
+      canIncrease: true,
+    });
+
+    expect(scorePickerState(0)).toEqual({
+      activeInteger: 0,
+      hasHalfStep: false,
+      tabbableInteger: 0,
+      canDecrease: false,
+      canIncrease: true,
+    });
+
+    expect(scorePickerState(10)).toEqual({
+      activeInteger: 10,
+      hasHalfStep: false,
+      tabbableInteger: 10,
+      canDecrease: true,
+      canIncrease: false,
+    });
+  });
+
+  it('marks the 0 cell with a half step for 0.5', () => {
+    expect(scorePickerState(0.5)).toEqual({
+      activeInteger: 0,
+      hasHalfStep: true,
+      tabbableInteger: 0,
+      canDecrease: true,
+      canIncrease: true,
+    });
   });
 });

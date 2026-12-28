@@ -70,7 +70,7 @@ test.describe.serial('M8g blind rule for song ratings on open rounds', () => {
       );
       await firstTrackRow
         .getByTestId(`track-picker-${ratedTrackId}`)
-        .getByRole('button', { name: /^Nota 10 para /i })
+        .getByRole('radio', { name: /^Nota 10 para /i })
         .click();
       await ratingSaved;
       await expect(firstTrackRow.getByTestId(`track-rate-trigger-${ratedTrackId}`)).toHaveText(

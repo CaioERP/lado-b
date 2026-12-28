@@ -49,6 +49,50 @@ export function stepScore(current: number, deltaSteps: number): number {
 }
 
 /**
+ * Maps radiogroup navigation keys (arrows, Home, End) to the next integer score in [0, 10],
+ * or returns `null` for unhandled keys.
+ */
+export function integerScoreForKey(key: string, focusedInteger: number): number | null {
+  if (key === 'ArrowRight' || key === 'ArrowUp') {
+    return Math.min(MAX_SCORE, focusedInteger + 1);
+  }
+  if (key === 'ArrowLeft' || key === 'ArrowDown') {
+    return Math.max(MIN_SCORE, focusedInteger - 1);
+  }
+  if (key === 'Home') {
+    return MIN_SCORE;
+  }
+  if (key === 'End') {
+    return MAX_SCORE;
+  }
+  return null;
+}
+
+export interface ScorePickerState {
+  activeInteger: number | null;
+  hasHalfStep: boolean;
+  tabbableInteger: number;
+  canDecrease: boolean;
+  canIncrease: boolean;
+}
+
+/**
+ * Derives integer cell selection, half-step indicator, roving tabindex target, and ±0.5 bounds.
+ */
+export function scorePickerState(value: number | null): ScorePickerState {
+  const activeInteger = value === null ? null : Math.floor(value);
+  const hasHalfStep = value !== null && value % 1 !== 0;
+
+  return {
+    activeInteger,
+    hasHalfStep,
+    tabbableInteger: activeInteger ?? MIN_SCORE,
+    canDecrease: value !== null && value > MIN_SCORE,
+    canIncrease: value !== null && value < MAX_SCORE,
+  };
+}
+
+/**
  * Parses a form/query score string (accepts both "." and "," decimal separators) into a valid 0.5-step score.
  */
 export function parseScoreInput(raw: string | number | null | undefined): number | null {
