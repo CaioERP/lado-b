@@ -13,7 +13,7 @@ nele, e a casca do app espera as rodadas ativas antes de mostrar qualquer coisa.
 
 - **Capas:** o CDN do Deezer entrega qualquer tamanho trocando `1000x1000` na URL (medido: 120 = 6,7 KB, 160 = 10,9, 250 = 22,2,
   400 = 49,3, 600 = 99,8, 1000 = 246,7). Usar `srcset` + `sizes`; o navegador escolhe conforme a tela, sem perda visível. A URL no
-  banco não muda, e o `src` original continua como reserva. URL que não seja do Deezer passa intacta.
+  banco não muda, e o `src` original fica para navegadores sem `srcset` (não é reserva se uma variante falhar). URL que não seja do Deezer passa intacta.
 - **Coluna da direita:** telefone não gera nenhuma. A detecção é no servidor, pelo pedido; na dúvida, gera (o CSS continua decidindo
   o que aparece).
 - **Em alta/Descobrir:** uma busca das avaliações da semana por requisição, compartilhada pela página e pela coluna.

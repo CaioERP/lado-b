@@ -200,7 +200,7 @@ export function QueueShelf({ items }: QueueShelfProps) {
                         src={item.album.coverUrl}
                         alt=""
                         size="full"
-                        sizes="(min-width: 768px) 160px, calc(50vw - 28px)"
+                        sizes="(min-width: 1024px) 160px, (min-width: 768px) 204px, calc(50vw - 28px)"
                         seed={`${item.album.artist}-${item.album.title}`}
                         className="transition-opacity group-hover:opacity-90"
                       />

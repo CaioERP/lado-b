@@ -253,6 +253,8 @@ test.describe
 
       // Mobile Nina (already rated Round 5 -> no pending dot) + Sair works from Editar perfil
       await devLoginAs(mobileNinaPage, 'Nina');
+      // The dot streams in after the shell: wait for the full page before asserting its absence.
+      await mobileNinaPage.goto('/', { waitUntil: 'networkidle' });
       await expect(mobileNinaPage.getByTestId('nav-groups-pending-dot')).toHaveCount(0);
 
       await mobileNinaPage.goto('/perfil/editar');
