@@ -154,6 +154,7 @@ export function RetroHeader(props: RetroHeaderProps) {
             </Link>
           ) : (
             <span
+              role="link"
               aria-disabled="true"
               aria-label={t('periodPrevAria')}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-linha text-encarte/40"
@@ -174,6 +175,7 @@ export function RetroHeader(props: RetroHeaderProps) {
             </Link>
           ) : (
             <span
+              role="link"
               aria-disabled="true"
               aria-label={t('periodNextAria')}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-linha text-encarte/40"
