@@ -153,6 +153,8 @@ const groups = {
     'No pair in this group has 3 albums rated in common yet. Rate albums from the list to unlock the match ranking.',
   yourMatchesHeading: 'Your matches in this group',
   allPairsHeading: 'All pairs ranking',
+  seeAllPairs: 'See all {count} pairs',
+  remainingPairsAria: 'Remaining pairs in ranking',
   pairNames: '{first} & {second}',
   youBadge: 'You',
   confidencePreliminar: 'Preliminary',

@@ -104,7 +104,12 @@ test.describe.serial('M4 comparison, match, genre profile, and tabbed home feed'
 
     const rankingList = page.getByRole('list', { name: 'Ranking de matches do grupo' });
     await expect(rankingList).toBeVisible();
-    await expect(rankingList.getByRole('listitem')).toHaveCount(15);
+    await expect(rankingList.getByRole('listitem')).toHaveCount(5);
+
+    await page.locator('summary', { hasText: 'Ver todas as 15 duplas' }).click();
+    const remainingList = page.getByRole('list', { name: 'Demais duplas do ranking' });
+    await expect(remainingList).toBeVisible();
+    await expect(remainingList.getByRole('listitem')).toHaveCount(10);
 
     // Quick viewer matches strip links directly to /match/rafa
     const viewerMatches = page.getByRole('list', { name: 'Seus matches no grupo' });

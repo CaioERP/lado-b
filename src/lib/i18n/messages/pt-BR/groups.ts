@@ -150,6 +150,8 @@ const groups = {
     'Nenhuma dupla do grupo tem 3 discos avaliados em comum ainda. Avaliem os discos da lista para destravar o ranking de matches.',
   yourMatchesHeading: 'Seus matches no grupo',
   allPairsHeading: 'Ranking de todas as duplas',
+  seeAllPairs: 'Ver todas as {count} duplas',
+  remainingPairsAria: 'Demais duplas do ranking',
   pairNames: '{first} e {second}',
   youBadge: 'Você',
   confidencePreliminar: 'Preliminar',
