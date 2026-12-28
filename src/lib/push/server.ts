@@ -1,11 +1,8 @@
 import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { sendNotification, type RequestOptions } from 'web-push';
 import { PUSH_TTL_SECONDS, type PushMessage, type PushUrgency } from '@/lib/domain/push';
-import type { Database } from '@/lib/supabase/database.types';
-import { createResilientFetch } from '@/lib/supabase/env';
 
 export interface PushSubscriptionRecord {
   id: string;
@@ -25,34 +22,6 @@ export interface PushSendSummary {
   failed: number;
   succeededIds: string[];
   expiredIds: string[];
-}
-
-/**
- * Server-only Supabase admin client built with SUPABASE_SERVICE_ROLE_KEY.
- *
- * SECURITY BOUNDARY:
- * - Strictly server-only (`import 'server-only'`). Never import in client code.
- * - Used ONLY by `/api/push/dispatch` (after verifying `PUSH_DISPATCH_SECRET`) to read a single
- *   notification by ID, check its owner's push preferences/subscriptions, and clean up expired
- *   push endpoints (404/410) or update `last_success_at`.
- */
-export function createPushAdminClient(): SupabaseClient<Database> | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-
-  if (!url || !serviceRoleKey) {
-    return null;
-  }
-
-  return createClient<Database>(url, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-    global: {
-      fetch: createResilientFetch(10_000),
-    },
-  });
 }
 
 export function getVapidConfig(): VapidConfig | null {

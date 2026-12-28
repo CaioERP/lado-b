@@ -9,11 +9,18 @@ const pushServerMocks = vi.hoisted(() => ({
   sendWebPushToSubscriptions: vi.fn(),
 }));
 
+vi.mock('@/lib/supabase/admin', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/supabase/admin')>();
+  return {
+    ...actual,
+    createPushAdminClient: pushServerMocks.createPushAdminClient,
+  };
+});
+
 vi.mock('@/lib/push/server', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/push/server')>();
   return {
     ...actual,
-    createPushAdminClient: pushServerMocks.createPushAdminClient,
     getVapidConfig: pushServerMocks.getVapidConfig,
     sendWebPushToSubscriptions: pushServerMocks.sendWebPushToSubscriptions,
   };

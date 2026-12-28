@@ -1,10 +1,6 @@
 import 'server-only';
 
-import {
-  filterCuratedLastfmTags,
-  type CuratedGenreMatch,
-  type LastfmRawTag,
-} from './genres';
+import { filterCuratedLastfmTags, type CuratedGenreMatch, type LastfmRawTag } from './genres';
 
 const LASTFM_API_BASE = 'https://ws.audioscrobbler.com/2.0/';
 const LASTFM_TIMEOUT_MS = 4000;
@@ -23,6 +19,7 @@ interface LastfmTopTagsResponse {
 export async function fetchLastfmCuratedGenres(
   artist: string,
   albumTitle: string,
+  options?: { fetchImpl?: typeof fetch },
 ): Promise<CuratedGenreMatch[]> {
   const apiKey = process.env.LASTFM_API_KEY?.trim();
   if (!apiKey) {
@@ -35,6 +32,7 @@ export async function fetchLastfmCuratedGenres(
     return [];
   }
 
+  const fetchImpl = options?.fetchImpl ?? globalThis.fetch;
   const params = new URLSearchParams({
     method: 'album.gettoptags',
     artist: cleanArtist,
@@ -45,7 +43,7 @@ export async function fetchLastfmCuratedGenres(
   });
 
   try {
-    const response = await fetch(`${LASTFM_API_BASE}?${params.toString()}`, {
+    const response = await fetchImpl(`${LASTFM_API_BASE}?${params.toString()}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(LASTFM_TIMEOUT_MS),
       cache: 'no-store',

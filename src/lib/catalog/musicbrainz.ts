@@ -56,6 +56,13 @@ export {
   stripEditionSuffixes,
 };
 
+export interface MusicBrainzRequestOptions {
+  fetchImpl?: typeof fetch;
+  minIntervalMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
 /**
  * Looks up the original release year and MusicBrainz release-group ID for an album.
  * Serialized to max 1 req/s, 4s timeout, never throws (returns `null` on any failure or ambiguity).
@@ -63,8 +70,9 @@ export {
 export async function lookupMusicBrainzOriginalYear(
   artist: string,
   title: string,
+  options?: MusicBrainzRequestOptions,
 ): Promise<MusicBrainzOriginalYearMatch | null> {
-  const result = await lookupMusicBrainzReleaseGroup(artist, title);
+  const result = await lookupMusicBrainzReleaseGroup(artist, title, options);
   if (result.status !== 'matched') {
     return null;
   }
@@ -82,18 +90,22 @@ export async function lookupMusicBrainzOriginalYear(
 export async function lookupMusicBrainzOriginalYearWithStatus(
   artist: string,
   title: string,
+  options?: MusicBrainzRequestOptions,
 ): Promise<MusicBrainzLookupStatusResult> {
-  return lookupMusicBrainzReleaseGroup(artist, title);
+  return lookupMusicBrainzReleaseGroup(artist, title, options);
 }
 
 /**
  * Resolves a Deezer artist on MusicBrainz and fetches up to 500 Album/EP release-groups.
  * Respects the 1.1s request serializer, retries 503s (3s/6s/9s) within 60s, and never returns partial pages.
  */
-export async function lookupMusicBrainzArtistCatalog(input: {
-  deezerArtistId: number;
-  artistName: string | null;
-  deezerAlbumTitles: readonly string[];
-}): Promise<MusicBrainzArtistCatalogResult> {
-  return rawLookupMusicBrainzArtistCatalog(input);
+export async function lookupMusicBrainzArtistCatalog(
+  input: {
+    deezerArtistId: number;
+    artistName: string | null;
+    deezerAlbumTitles: readonly string[];
+  },
+  options?: MusicBrainzRequestOptions,
+): Promise<MusicBrainzArtistCatalogResult> {
+  return rawLookupMusicBrainzArtistCatalog(input, options);
 }
