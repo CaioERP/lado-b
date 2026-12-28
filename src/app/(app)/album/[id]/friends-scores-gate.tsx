@@ -3,14 +3,10 @@
 import { useState, type ReactNode } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import type { GateRaterAvatar } from '@/lib/domain/album-view';
 import { useTranslations } from '@/lib/i18n/client';
 
-export interface GateRaterAvatar {
-  id: string;
-  displayName: string;
-  avatarUrl: string | null;
-  avatarColor: string;
-}
+export type { GateRaterAvatar };
 
 interface FriendsScoresGateProps {
   hasViewerReview: boolean;
