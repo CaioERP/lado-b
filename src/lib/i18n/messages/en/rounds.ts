@@ -98,6 +98,16 @@ const rounds = {
   railFavoriteTrackSr: 'Group favorite track',
   noReviewsEmpty: 'No reviews were posted for this album in this round.',
   rateAlbumCta: 'Rate album',
+  missedDeadlineNotice: 'You didn’t rate this round. You can still rate the record.',
+  missedDeadlineAria: 'Rate record after deadline',
+  nextRoundYourTurnLead: 'Your turn to pick the record for round {number}',
+  nextRoundYourTurnAction: 'Pick a record',
+  nextRoundOtherTurnLead: 'Next: {name}’s turn',
+  nextRoundWaitingPickLead: 'Next round is waiting for a pick',
+  nextRoundStartedLead: 'Round {number} has already started',
+  nextRoundViewAction: 'See round {number}',
+  nextRoundPredictedSelf: 'Next: your turn',
+  nextRoundPredictedOther: 'Next: {name}’s turn',
 
   // Domain helpers (src/lib/domain/round.ts)
   pickerTurnSelf: 'Your turn to pick',

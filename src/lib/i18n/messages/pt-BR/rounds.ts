@@ -96,6 +96,16 @@ const rounds = {
   railFavoriteTrackSr: 'Faixa favorita do grupo',
   noReviewsEmpty: 'Nenhuma avaliação foi publicada para este disco nesta rodada.',
   rateAlbumCta: 'Avaliar disco',
+  missedDeadlineNotice: 'Você não deu nota nesta rodada. Ainda dá para avaliar o disco.',
+  missedDeadlineAria: 'Avaliar disco após o prazo',
+  nextRoundYourTurnLead: 'Sua vez de escolher o disco da rodada {number}',
+  nextRoundYourTurnAction: 'Escolher disco',
+  nextRoundOtherTurnLead: 'Próxima: vez de {name}',
+  nextRoundWaitingPickLead: 'Próxima rodada esperando a escolha',
+  nextRoundStartedLead: 'A rodada {number} já começou',
+  nextRoundViewAction: 'Ver rodada {number}',
+  nextRoundPredictedSelf: 'Próxima: sua vez',
+  nextRoundPredictedOther: 'Próxima: vez de {name}',
 
   // Domain helpers (src/lib/domain/round.ts)
   pickerTurnSelf: 'Sua vez de escolher',

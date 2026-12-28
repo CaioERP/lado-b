@@ -24,6 +24,7 @@ import {
   isRoundDetailRailPath,
   isScoreStrongDisagreement,
   POLEMICA_STDDEV_THRESHOLD,
+  resolveNextRoundNotice,
   resolveRoundScoreTone,
   REVEAL_CARD_DURATION_MS,
   REVEAL_CARD_STEP_MS,
@@ -724,6 +725,140 @@ describe('round domain helpers', () => {
         t1: { averageScore: 8.5, ratingCount: 2 },
         t2: { averageScore: 7.5, ratingCount: 1 },
       });
+    });
+  });
+
+  describe('resolveNextRoundNotice', () => {
+    it('returns null when the round is not closed or rounds are disabled', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'open',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 2, state: 'awaiting_pick', pickerId: 'u1', pickerName: 'Nina' },
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toBeNull();
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'awaiting_pick',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: null,
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toBeNull();
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: false,
+          nextRound: { number: 2, state: 'awaiting_pick', pickerId: 'u1', pickerName: 'Nina' },
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toBeNull();
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: null,
+          predictedPicker: null,
+        }),
+      ).toBeNull();
+    });
+
+    it('returns your_turn when next round is awaiting_pick by the viewer', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 6, state: 'awaiting_pick', pickerId: 'u1', pickerName: 'Nina' },
+          predictedPicker: { userId: 'u2', displayName: 'Rafa' },
+        }),
+      ).toEqual({ kind: 'your_turn', roundNumber: 6 });
+    });
+
+    it('returns other_turn when next round is awaiting_pick by another member', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 6, state: 'awaiting_pick', pickerId: 'u2', pickerName: 'Rafa' },
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toEqual({ kind: 'other_turn', roundNumber: 6, pickerName: 'Rafa' });
+    });
+
+    it('returns waiting_pick when next round exists awaiting pick without a known picker', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 6, state: 'awaiting_pick', pickerId: null, pickerName: null },
+          predictedPicker: { userId: 'u2', displayName: 'Rafa' },
+        }),
+      ).toEqual({ kind: 'waiting_pick', roundNumber: 6 });
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 6, state: 'awaiting_pick', pickerId: 'u2', pickerName: '  ' },
+          predictedPicker: null,
+        }),
+      ).toEqual({ kind: 'waiting_pick', roundNumber: 6 });
+    });
+
+    it('returns started when next round already has an album (open or closed)', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 4, state: 'open', pickerId: 'u2', pickerName: 'Rafa' },
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toEqual({ kind: 'started', roundNumber: 4 });
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: { number: 2, state: 'closed', pickerId: 'u2', pickerName: 'Rafa' },
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toEqual({ kind: 'started', roundNumber: 2 });
+    });
+
+    it('returns predicted only when next round does not exist yet', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: null,
+          predictedPicker: { userId: 'u1', displayName: 'Nina' },
+        }),
+      ).toEqual({ kind: 'predicted', pickerName: 'Nina', isViewer: true });
+
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: null,
+          predictedPicker: { userId: 'u2', displayName: 'Rafa' },
+        }),
+      ).toEqual({ kind: 'predicted', pickerName: 'Rafa', isViewer: false });
     });
   });
 });
