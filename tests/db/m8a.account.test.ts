@@ -1,111 +1,14 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createSyntheticAlbums, createThrowawayUser } from './support/factories';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8a account deletion tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint expect_err_sp');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint expect_err_sp');
-    await client.query('release savepoint expect_err_sp');
-  }
-
-  expect(caught).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m8a-test-${label}-${suffix}@ladob.dev`;
-  const username = `m8a_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createSyntheticAlbums(db: Client, count: number): Promise<string[]> {
-  const base = Math.floor(1_800_000_000 + Math.random() * 200_000_000);
-  const ids: string[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.albums (deezer_id, title, artist, year, track_count)
-       values ($1, $2, $3, 2024, 1)
-       returning id`,
-      [base + i, `Disco Conta ${i + 1}`, `Artista Conta ${i + 1}`],
-    );
-    ids.push(rows[0]!.id);
-  }
-
-  return ids;
-}
 
 describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => {
   let client: Client;
@@ -133,9 +36,13 @@ describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => 
 
   it('cascades owned records, nullifies shared references, and never deletes another user', async () => {
     await withRollback(client, async (db) => {
-      const userA = await createThrowawayUser(db, 'del_a');
-      const userB = await createThrowawayUser(db, 'keep_b');
-      const [album1, album2] = await createSyntheticAlbums(db, 2);
+      const userA = await createThrowawayUser(db, { prefix: 'm8a', label: 'del_a' });
+      const userB = await createThrowawayUser(db, { prefix: 'm8a', label: 'keep_b' });
+      const [album1, album2] = await createSyntheticAlbums(db, {
+        count: 2,
+        prefix: 'Disco Conta',
+        artistPrefix: 'Artista Conta',
+      });
 
       // Group owned by B with A as member so B's group survives and we can test comments/reactions/invites/albums.
       const { rows: grpRows } = await db.query<{ id: string }>(
@@ -301,10 +208,14 @@ describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => 
 
   it('transfers multi-member group ownership to the oldest remaining member and deletes sole-member groups', async () => {
     await withRollback(client, async (db) => {
-      const ownerA = await createThrowawayUser(db, 'own_a');
-      const memberOlder = await createThrowawayUser(db, 'mem_old');
-      const memberNewer = await createThrowawayUser(db, 'mem_new');
-      const [album1] = await createSyntheticAlbums(db, 1);
+      const ownerA = await createThrowawayUser(db, { prefix: 'm8a', label: 'own_a' });
+      const memberOlder = await createThrowawayUser(db, { prefix: 'm8a', label: 'mem_old' });
+      const memberNewer = await createThrowawayUser(db, { prefix: 'm8a', label: 'mem_new' });
+      const [album1] = await createSyntheticAlbums(db, {
+        count: 1,
+        prefix: 'Disco Conta',
+        artistPrefix: 'Artista Conta',
+      });
 
       // Multi-member group owned by A.
       const { rows: sharedRows } = await db.query<{ id: string }>(
@@ -367,9 +278,10 @@ describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => 
       const soloGroup = await db.query(`select id from public.groups where id = $1`, [soloGroupId]);
       expect(soloGroup.rowCount).toBe(0);
 
-      const soloInvites = await db.query(`select id from public.group_invites where group_id = $1`, [
-        soloGroupId,
-      ]);
+      const soloInvites = await db.query(
+        `select id from public.group_invites where group_id = $1`,
+        [soloGroupId],
+      );
       expect(soloInvites.rowCount).toBe(0);
 
       const soloAlbums = await db.query(
@@ -382,10 +294,14 @@ describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => 
 
   it('advances an awaiting-pick round immediately when the assigned picker deletes their account', async () => {
     await withRollback(client, async (db) => {
-      const userA = await createThrowawayUser(db, 'pick_a');
-      const userB = await createThrowawayUser(db, 'pick_b');
-      const userC = await createThrowawayUser(db, 'pick_c');
-      const [album1] = await createSyntheticAlbums(db, 1);
+      const userA = await createThrowawayUser(db, { prefix: 'm8a', label: 'pick_a' });
+      const userB = await createThrowawayUser(db, { prefix: 'm8a', label: 'pick_b' });
+      const userC = await createThrowawayUser(db, { prefix: 'm8a', label: 'pick_c' });
+      const [album1] = await createSyntheticAlbums(db, {
+        count: 1,
+        prefix: 'Disco Conta',
+        artistPrefix: 'Artista Conta',
+      });
 
       const { rows: grpRows } = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -454,10 +370,14 @@ describe.skipIf(!DB_URL)('M8a delete_own_account() cleanup and cascades', () => 
 
   it('keeps an open round working when its picker deletes their account, and advances rotation cleanly after close', async () => {
     await withRollback(client, async (db) => {
-      const userA = await createThrowawayUser(db, 'open_a');
-      const userB = await createThrowawayUser(db, 'open_b');
-      const userC = await createThrowawayUser(db, 'open_c');
-      const [album1] = await createSyntheticAlbums(db, 1);
+      const userA = await createThrowawayUser(db, { prefix: 'm8a', label: 'open_a' });
+      const userB = await createThrowawayUser(db, { prefix: 'm8a', label: 'open_b' });
+      const userC = await createThrowawayUser(db, { prefix: 'm8a', label: 'open_c' });
+      const [album1] = await createSyntheticAlbums(db, {
+        count: 1,
+        prefix: 'Disco Conta',
+        artistPrefix: 'Artista Conta',
+      });
 
       const { rows: grpRows } = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)

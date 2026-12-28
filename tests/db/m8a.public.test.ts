@@ -1,57 +1,13 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8a public-profile tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '', true)`);
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectPermissionDenied(
-  client: Client,
-  sql: string,
-  params: unknown[] = [],
-): Promise<void> {
-  await client.query('savepoint sp_perm_denied');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint sp_perm_denied');
-    await client.query('release savepoint sp_perm_denied');
-  }
-
-  expect(caught, `Expected permission denied for SQL: ${sql}`).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(/permission denied/i);
-}
 
 describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
   let client: Client;
@@ -288,9 +244,10 @@ describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
 
       // 8. Once Round 5 closes, anon can see Acabou Chorare and stats reflect all reviews
       await resetRole(db);
-      await db.query(`update public.rounds set closes_at = now() - interval '1 minute' where id = $1`, [
-        openRoundId,
-      ]);
+      await db.query(
+        `update public.rounds set closes_at = now() - interval '1 minute' where id = $1`,
+        [openRoundId],
+      );
 
       await impersonateAnon(db);
       const afterCloseReviews = await db.query<{ album_id: string }>(
@@ -349,19 +306,24 @@ describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
         ).rows,
       ).toHaveLength(0);
       expect(
-        (await db.query(`select album_id from public.profile_top_albums where user_id = $1`, [ninaId]))
-          .rows,
-      ).toHaveLength(0);
-      expect(
-        (await db.query(`select user_id from public.profile_review_stats where user_id = $1`, [ninaId]))
-          .rows,
+        (
+          await db.query(`select album_id from public.profile_top_albums where user_id = $1`, [
+            ninaId,
+          ])
+        ).rows,
       ).toHaveLength(0);
       expect(
         (
-          await db.query(
-            `select score from public.profile_score_distribution where user_id = $1`,
-            [ninaId],
-          )
+          await db.query(`select user_id from public.profile_review_stats where user_id = $1`, [
+            ninaId,
+          ])
+        ).rows,
+      ).toHaveLength(0);
+      expect(
+        (
+          await db.query(`select score from public.profile_score_distribution where user_id = $1`, [
+            ninaId,
+          ])
         ).rows,
       ).toHaveLength(0);
       expect(
@@ -399,10 +361,9 @@ describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
       );
       expect(rafaSeesProfile.rows).toHaveLength(1);
 
-      const rafaSeesReviews = await db.query(
-        `select id from public.reviews where user_id = $1`,
-        [ninaId],
-      );
+      const rafaSeesReviews = await db.query(`select id from public.reviews where user_id = $1`, [
+        ninaId,
+      ]);
       expect(rafaSeesReviews.rows.length).toBeGreaterThan(0);
     });
   });
@@ -438,7 +399,7 @@ describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
       ];
 
       for (const sql of forbiddenReads) {
-        await expectPermissionDenied(db, sql);
+        await expectQueryError(db, sql, [], /permission denied/i);
       }
 
       const forbiddenWrites = [
@@ -451,7 +412,7 @@ describe.skipIf(!DB_URL)('M8a public profiles for anon visitors', () => {
       ];
 
       for (const sql of forbiddenWrites) {
-        await expectPermissionDenied(db, sql);
+        await expectQueryError(db, sql, [], /permission denied/i);
       }
     });
   });

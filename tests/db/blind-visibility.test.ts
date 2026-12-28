@@ -1,59 +1,9 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayUser } from './support/factories';
+import { impersonateAnon, impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
 
 async function createThrowawayAlbumWithTrack(
   db: Client,
@@ -271,9 +221,9 @@ describe.skipIf(!DB_URL)('Blind visibility truth table', () => {
 
   it.each(TRUTH_TABLE)('#$id: $label', async (tc) => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'bv_a');
-      const reader = await createThrowawayUser(db, 'bv_r');
-      const outsider = await createThrowawayUser(db, 'bv_o');
+      const author = await createThrowawayUser(db, { prefix: 'bv', label: 'a' });
+      const reader = await createThrowawayUser(db, { prefix: 'bv', label: 'r' });
+      const outsider = await createThrowawayUser(db, { prefix: 'bv', label: 'o' });
 
       if (tc.authorPublic === false) {
         await db.query(`update public.profiles set is_public = false where id = $1`, [author]);

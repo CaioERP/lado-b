@@ -1,69 +1,9 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayUser } from './support/factories';
+import { impersonateAnon, impersonateAuthenticated } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M3 RLS tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '', true)`);
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m3-test-${label}-${suffix}@ladob.dev`;
-  const username = `t_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
 
 async function insertSyntheticAlbum(db: Client): Promise<string> {
   const deezerId = Math.floor(1_100_000_000 + Math.random() * 800_000_000);
@@ -92,7 +32,11 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('creates a group atomically with owner membership and blocks direct client inserts', async () => {
     await withRollback(client, async (db) => {
-      const aliceId = await createThrowawayUser(db, 'alice');
+      const aliceId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'alice',
+      });
       await impersonateAuthenticated(db, aliceId);
 
       // Direct inserts into groups and group_members must fail
@@ -135,9 +79,21 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('hides groups, members, albums, invites, and stats from non-members and hides invites from regular members', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'own');
-      const memberId = await createThrowawayUser(db, 'mem');
-      const outsiderId = await createThrowawayUser(db, 'out');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'own',
+      });
+      const memberId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'mem',
+      });
+      const outsiderId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'out',
+      });
       const albumId = await insertSyntheticAlbum(db);
 
       await impersonateAuthenticated(db, ownerId);
@@ -174,9 +130,9 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
       });
 
       // Regular member sees group, members, albums, and stats — but NOT invites
-      expect((await db.query(`select id from public.groups where id = $1`, [groupId])).rowCount).toBe(
-        1,
-      );
+      expect(
+        (await db.query(`select id from public.groups where id = $1`, [groupId])).rowCount,
+      ).toBe(1);
       expect(
         (await db.query(`select user_id from public.group_members where group_id = $1`, [groupId]))
           .rowCount,
@@ -186,8 +142,11 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
           .rowCount,
       ).toBe(1);
       expect(
-        (await db.query(`select album_id from public.group_album_stats where group_id = $1`, [groupId]))
-          .rowCount,
+        (
+          await db.query(`select album_id from public.group_album_stats where group_id = $1`, [
+            groupId,
+          ])
+        ).rowCount,
       ).toBe(1);
       expect(
         (await db.query(`select id from public.group_invites where group_id = $1`, [groupId]))
@@ -205,9 +164,9 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
       // Outsider sees nothing at all
       await impersonateAuthenticated(db, outsiderId);
-      expect((await db.query(`select id from public.groups where id = $1`, [groupId])).rowCount).toBe(
-        0,
-      );
+      expect(
+        (await db.query(`select id from public.groups where id = $1`, [groupId])).rowCount,
+      ).toBe(0);
       expect(
         (await db.query(`select user_id from public.group_members where group_id = $1`, [groupId]))
           .rowCount,
@@ -221,15 +180,22 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
           .rowCount,
       ).toBe(0);
       expect(
-        (await db.query(`select album_id from public.group_album_stats where group_id = $1`, [groupId]))
-          .rowCount,
+        (
+          await db.query(`select album_id from public.group_album_stats where group_id = $1`, [
+            groupId,
+          ])
+        ).rowCount,
       ).toBe(0);
     });
   });
 
   it('allows anon only to call preview_invite returning strictly allowed fields', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'prev');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'prev',
+      });
 
       await impersonateAuthenticated(db, ownerId);
       const groupId = (
@@ -287,9 +253,21 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('enforces accept_invite happy path, idempotency, expired, revoked, and max uses', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'inv_o');
-      const u1 = await createThrowawayUser(db, 'inv_1');
-      const u2 = await createThrowawayUser(db, 'inv_2');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'inv_o',
+      });
+      const u1 = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'inv_1',
+      });
+      const u2 = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'inv_2',
+      });
 
       await impersonateAuthenticated(db, ownerId);
       const groupId = (
@@ -390,8 +368,16 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('enforces 20-member per group limit and 10-group per user limit', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'lim_o');
-      const extraUser = await createThrowawayUser(db, 'lim_x');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'lim_o',
+      });
+      const extraUser = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'lim_x',
+      });
 
       await impersonateAuthenticated(db, ownerId);
       const groupId = (
@@ -453,8 +439,16 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
       expect(fullInviteUses.rows[0]?.uses).toBe(0);
 
       // User at 10 groups cannot create an 11th or accept an invite to an 11th
-      const busyUser = await createThrowawayUser(db, 'busy');
-      const otherOwner = await createThrowawayUser(db, 'other');
+      const busyUser = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'busy',
+      });
+      const otherOwner = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'other',
+      });
 
       await impersonateAuthenticated(db, otherOwner);
       const eleventhGroupId = (
@@ -490,9 +484,21 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('handles leave_group ownership succession and deletes group when last member leaves', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'lv_o');
-      const olderMemberId = await createThrowawayUser(db, 'lv_old');
-      const newerMemberId = await createThrowawayUser(db, 'lv_new');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'lv_o',
+      });
+      const olderMemberId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'lv_old',
+      });
+      const newerMemberId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'lv_new',
+      });
 
       await impersonateAuthenticated(db, ownerId);
       const groupId = (
@@ -541,17 +547,35 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
       expect(deletedAfterLastLeft.rows[0]?.deleted).toBe(true);
 
       await db.query('reset role');
-      const remainingGroup = await db.query(`select id from public.groups where id = $1`, [groupId]);
+      const remainingGroup = await db.query(`select id from public.groups where id = $1`, [
+        groupId,
+      ]);
       expect(remainingGroup.rowCount).toBe(0);
     });
   });
 
   it('enforces remove_member, set_member_role, and transfer_ownership rules', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'rl_o');
-      const admin1Id = await createThrowawayUser(db, 'rl_a1');
-      const admin2Id = await createThrowawayUser(db, 'rl_a2');
-      const memberId = await createThrowawayUser(db, 'rl_m');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'rl_o',
+      });
+      const admin1Id = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'rl_a1',
+      });
+      const admin2Id = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'rl_a2',
+      });
+      const memberId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'rl_m',
+      });
 
       await impersonateAuthenticated(db, ownerId);
       const groupId = (
@@ -624,9 +648,21 @@ describe.skipIf(!DB_URL)('M3 groups, invites, roles, limits, and stats RLS', () 
 
   it('enforces group_albums add/remove permissions and review_visible_to in group_album_stats', async () => {
     await withRollback(client, async (db) => {
-      const ownerId = await createThrowawayUser(db, 'ga_o');
-      const memberA = await createThrowawayUser(db, 'ga_a');
-      const memberB = await createThrowawayUser(db, 'ga_b');
+      const ownerId = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'ga_o',
+      });
+      const memberA = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'ga_a',
+      });
+      const memberB = await createThrowawayUser(db, {
+        prefix: 't',
+        emailPrefix: 'm3-test',
+        label: 'ga_b',
+      });
       const album1 = await insertSyntheticAlbum(db);
       const album2 = await insertSyntheticAlbum(db);
 

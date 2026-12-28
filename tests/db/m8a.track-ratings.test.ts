@@ -1,153 +1,18 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  createAlbumWithTracks,
+  createGroupWithMembers,
+  createThrowawayUser,
+} from './support/factories';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8a track_ratings tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint expect_err_sp');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint expect_err_sp');
-    await client.query('release savepoint expect_err_sp');
-  }
-
-  expect(caught).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m8a-tr-${label}-${suffix}@ladob.dev`;
-  const username = `tr_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createAlbumWithTracks(
-  db: Client,
-  title: string,
-  trackTitles: string[],
-): Promise<{ albumId: string; trackIds: string[] }> {
-  const deezerId = Math.floor(1_800_000_000 + Math.random() * 150_000_000);
-  const { rows: albumRows } = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, original_year, track_count)
-     values ($1, $2, 'Artista Teste', 2010, 1972, $3)
-     returning id`,
-    [deezerId, title, trackTitles.length],
-  );
-  const albumId = albumRows[0]!.id;
-
-  const trackIds: string[] = [];
-  for (let i = 0; i < trackTitles.length; i += 1) {
-    const { rows: trackRows } = await db.query<{ id: string }>(
-      `insert into public.tracks (album_id, disc_number, position, title, duration_s)
-       values ($1, 1, $2, $3, 210)
-       returning id`,
-      [albumId, i + 1, trackTitles[i]!],
-    );
-    trackIds.push(trackRows[0]!.id);
-  }
-
-  return { albumId, trackIds };
-}
-
-async function createGroupWithMembers(
-  db: Client,
-  name: string,
-  ownerId: string,
-  otherMemberIds: string[],
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.groups (name, owner_id, round_duration_days, picker_timeout_hours)
-     values ($1, $2, 7, 48)
-     returning id`,
-    [name, ownerId],
-  );
-  const groupId = rows[0]!.id;
-
-  await db.query(
-    `insert into public.group_members (group_id, user_id, role, rotation_order)
-     values ($1, $2, 'owner', 1)`,
-    [groupId, ownerId],
-  );
-
-  for (let i = 0; i < otherMemberIds.length; i += 1) {
-    await db.query(
-      `insert into public.group_members (group_id, user_id, role, rotation_order)
-       values ($1, $2, 'member', $3)`,
-      [groupId, otherMemberIds[i]!, i + 2],
-    );
-  }
-
-  return groupId;
-}
 
 describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round protection', () => {
   let client: Client;
@@ -165,12 +30,21 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
 
   it('supports own CRUD without requiring an album review and blocks cross-user mutations', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'alice');
-      const bob = await createThrowawayUser(db, 'bob');
-      const { albumId, trackIds } = await createAlbumWithTracks(db, 'Disco Faixas', [
-        'Faixa 1',
-        'Faixa 2',
-      ]);
+      const alice = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'alice',
+      });
+      const bob = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'bob',
+      });
+      const { albumId, trackIds } = await createAlbumWithTracks(db, {
+        title: 'Disco Faixas',
+        year: 2010,
+        trackTitles: ['Faixa 1', 'Faixa 2'],
+      });
       const track1 = trackIds[0]!;
       const track2 = trackIds[1]!;
 
@@ -237,9 +111,21 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
 
   it('rejects invalid scores, mismatched (track_id, album_id) pairs, and anon access', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'val');
-      const albumA = await createAlbumWithTracks(db, 'Disco A', ['Faixa A1']);
-      const albumB = await createAlbumWithTracks(db, 'Disco B', ['Faixa B1']);
+      const alice = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'val',
+      });
+      const albumA = await createAlbumWithTracks(db, {
+        title: 'Disco A',
+        year: 2010,
+        trackTitles: ['Faixa A1'],
+      });
+      const albumB = await createAlbumWithTracks(db, {
+        title: 'Disco B',
+        year: 2010,
+        trackTitles: ['Faixa B1'],
+      });
 
       await impersonateAuthenticated(db, alice);
 
@@ -285,18 +171,39 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
 
   it('enforces blind-round hiding until reader reviews the album or the round closes', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'blind_a');
-      const bob = await createThrowawayUser(db, 'blind_b');
-      const carol = await createThrowawayUser(db, 'blind_c');
-      const stranger = await createThrowawayUser(db, 'stranger');
+      const alice = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'blind_a',
+      });
+      const bob = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'blind_b',
+      });
+      const carol = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'blind_c',
+      });
+      const stranger = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'stranger',
+      });
 
-      const { albumId, trackIds } = await createAlbumWithTracks(db, 'Disco Rodada Cega', [
-        'Abertura',
-        'Faixa Dois',
-      ]);
+      const { albumId, trackIds } = await createAlbumWithTracks(db, {
+        title: 'Disco Rodada Cega',
+        year: 2010,
+        trackTitles: ['Abertura', 'Faixa Dois'],
+      });
       const track1 = trackIds[0]!;
 
-      const groupId = await createGroupWithMembers(db, 'Grupo Cego', alice, [bob, carol]);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Grupo Cego',
+        ownerId: alice,
+        memberIds: [bob, carol],
+      });
 
       // Create an OPEN blind round for this album.
       const { rows: roundRows } = await db.query<{ id: string }>(
@@ -396,9 +303,21 @@ describe.skipIf(!DB_URL)('M8a track_ratings RLS, constraints, and blind-round pr
 
   it('returns original_year over year from SQL views/functions when populated', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'yr_a');
-      const { albumId } = await createAlbumWithTracks(db, 'Disco Ano Original', ['Faixa 1']);
-      const groupId = await createGroupWithMembers(db, 'Grupo Ano', alice, []);
+      const alice = await createThrowawayUser(db, {
+        prefix: 'tr',
+        emailPrefix: 'm8a-tr',
+        label: 'yr_a',
+      });
+      const { albumId } = await createAlbumWithTracks(db, {
+        title: 'Disco Ano Original',
+        year: 2010,
+        trackTitles: ['Faixa 1'],
+      });
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Grupo Ano',
+        ownerId: alice,
+        memberIds: [],
+      });
 
       await db.query(
         `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,

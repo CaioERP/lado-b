@@ -1,92 +1,14 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayAlbum, createThrowawayUser } from './support/factories';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint sp_expect_err');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (error) {
-    caught = error;
-  } finally {
-    await client.query('rollback to savepoint sp_expect_err');
-    await client.query('release savepoint sp_expect_err');
-  }
-
-  expect(caught).toBeTruthy();
-  const message = caught instanceof Error ? caught.message : String(caught);
-  expect(message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
-
-async function createThrowawayAlbum(db: Client, title: string): Promise<string> {
-  const deezerId = 8_000_000_000 + Math.floor(Math.random() * 900_000_000);
-  const res = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, track_count)
-     values ($1, $2, 'Artista Teste', 2024, 10)
-     returning id`,
-    [deezerId, title],
-  );
-  return res.rows[0]!.id;
-}
 
 describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', () => {
   let client: Client;
@@ -104,10 +26,10 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
 
   it('allows the picker to close an open round early, sets closed_early_by, emits deduped round_revealed, skips closing reminders, and creates the next round', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'ce_own');
-      const picker = await createThrowawayUser(db, 'ce_pck');
-      const member = await createThrowawayUser(db, 'ce_mem');
-      const albumId = await createThrowawayAlbum(db, 'Disco Picker Close');
+      const owner = await createThrowawayUser(db, { prefix: 'ce', label: 'ce_own' });
+      const picker = await createThrowawayUser(db, { prefix: 'ce', label: 'ce_pck' });
+      const member = await createThrowawayUser(db, { prefix: 'ce', label: 'ce_mem' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'ce', label: 'Disco Picker Close' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -198,10 +120,10 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
 
   it('allows a group admin (who is not the picker) to close an open round early', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'ca_own');
-      const admin = await createThrowawayUser(db, 'ca_adm');
-      const picker = await createThrowawayUser(db, 'ca_pck');
-      const albumId = await createThrowawayAlbum(db, 'Disco Admin Close');
+      const owner = await createThrowawayUser(db, { prefix: 'ce', label: 'ca_own' });
+      const admin = await createThrowawayUser(db, { prefix: 'ce', label: 'ca_adm' });
+      const picker = await createThrowawayUser(db, { prefix: 'ce', label: 'ca_pck' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'ce', label: 'Disco Admin Close' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -248,10 +170,10 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
 
   it('rejects regular non-picker members, non-members, anon, closed rounds, awaiting-pick rounds, and not-yet-opened rounds', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'cr_own');
-      const member = await createThrowawayUser(db, 'cr_mem');
-      const outsider = await createThrowawayUser(db, 'cr_out');
-      const albumId = await createThrowawayAlbum(db, 'Disco Reject');
+      const owner = await createThrowawayUser(db, { prefix: 'ce', label: 'cr_own' });
+      const member = await createThrowawayUser(db, { prefix: 'ce', label: 'cr_mem' });
+      const outsider = await createThrowawayUser(db, { prefix: 'ce', label: 'cr_out' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'ce', label: 'Disco Reject' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -363,11 +285,11 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
 
   it('automatically sets all_rated_at and caps closes_at at <= now + 24h when the last member rates, without shortening prematurely or extending shorter deadlines', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'ar_ali');
-      const bob = await createThrowawayUser(db, 'ar_bob');
-      const carol = await createThrowawayUser(db, 'ar_car');
-      const dave = await createThrowawayUser(db, 'ar_dav');
-      const albumId = await createThrowawayAlbum(db, 'Disco All Rated');
+      const alice = await createThrowawayUser(db, { prefix: 'ce', label: 'ar_ali' });
+      const bob = await createThrowawayUser(db, { prefix: 'ce', label: 'ar_bob' });
+      const carol = await createThrowawayUser(db, { prefix: 'ce', label: 'ar_car' });
+      const dave = await createThrowawayUser(db, { prefix: 'ce', label: 'ar_dav' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'ce', label: 'Disco All Rated' });
 
       // Group A: 3 members (alice, bob, carol), round closes in 5 days
       const groupARes = await db.query<{ id: string }>(
@@ -505,10 +427,16 @@ describe.skipIf(!DB_URL)('Round close early RPC and automatic 24h cap trigger', 
   });
   it('caps closes_at at pick time when every member already rated the picked album', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'pk_ali');
-      const bob = await createThrowawayUser(db, 'pk_bob');
-      const ratedAlbum = await createThrowawayAlbum(db, 'Disco Ja Avaliado');
-      const halfRatedAlbum = await createThrowawayAlbum(db, 'Disco Meio Avaliado');
+      const alice = await createThrowawayUser(db, { prefix: 'ce', label: 'pk_ali' });
+      const bob = await createThrowawayUser(db, { prefix: 'ce', label: 'pk_bob' });
+      const ratedAlbum = await createThrowawayAlbum(db, {
+        prefix: 'ce',
+        label: 'Disco Ja Avaliado',
+      });
+      const halfRatedAlbum = await createThrowawayAlbum(db, {
+        prefix: 'ce',
+        label: 'Disco Meio Avaliado',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)

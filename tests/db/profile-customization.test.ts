@@ -1,55 +1,8 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayAlbum, createThrowawayUser } from './support/factories';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
-
-async function createThrowawayAlbum(db: Client, title: string): Promise<string> {
-  const deezerId = 8_000_000_000 + Math.floor(Math.random() * 900_000_000);
-  const res = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, track_count)
-     values ($1, $2, 'Artista Teste', 2024, 10)
-     returning id`,
-    [deezerId, title],
-  );
-  return res.rows[0]!.id;
-}
 
 async function createReview(db: Client, userId: string, albumId: string): Promise<string> {
   const res = await db.query<{ id: string }>(
@@ -97,7 +50,7 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it('defaults: color banner with grooves, no pinned review, empty order/hidden lists', async () => {
     await withRollback(client, async (db) => {
-      const userId = await createThrowawayUser(db, 'pcdef');
+      const userId = await createThrowawayUser(db, { prefix: 'pc', label: 'pcdef' });
       const res = await db.query(
         `select banner_mode, banner_color, banner_pattern, banner_album_id, banner_photo_path,
                 pinned_review_id, now_playing_album_id, now_playing_set_at,
@@ -122,9 +75,12 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it('accepts valid values (own review pinned, reviewed banner album, palette color, sections)', async () => {
     await withRollback(client, async (db) => {
-      const userId = await createThrowawayUser(db, 'pcok');
-      const albumId = await createThrowawayAlbum(db, 'Disco pcok');
-      const nowPlayingAlbumId = await createThrowawayAlbum(db, 'Disco pcok ouvindo');
+      const userId = await createThrowawayUser(db, { prefix: 'pc', label: 'pcok' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'pc', label: 'Disco pcok' });
+      const nowPlayingAlbumId = await createThrowawayAlbum(db, {
+        prefix: 'pc',
+        label: 'Disco pcok ouvindo',
+      });
       const reviewId = await createReview(db, userId, albumId);
 
       await db.query(
@@ -161,9 +117,9 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it("rejects pinning someone else's review", async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'pcpa');
-      const bob = await createThrowawayUser(db, 'pcpb');
-      const albumId = await createThrowawayAlbum(db, 'Disco pcp');
+      const alice = await createThrowawayUser(db, { prefix: 'pc', label: 'pcpa' });
+      const bob = await createThrowawayUser(db, { prefix: 'pc', label: 'pcpb' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'pc', label: 'Disco pcp' });
       const bobReview = await createReview(db, bob, albumId);
 
       const error = await expectRejected(
@@ -178,7 +134,7 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it('rejects a review that does not exist', async () => {
     await withRollback(client, async (db) => {
-      const userId = await createThrowawayUser(db, 'pcne');
+      const userId = await createThrowawayUser(db, { prefix: 'pc', label: 'pcne' });
       const error = await expectRejected(
         db,
         `update public.profiles set pinned_review_id = $2 where id = $1`,
@@ -191,9 +147,9 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it('rejects a banner album the user never reviewed', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'pcba');
-      const bob = await createThrowawayUser(db, 'pcbb');
-      const albumId = await createThrowawayAlbum(db, 'Disco pcb');
+      const alice = await createThrowawayUser(db, { prefix: 'pc', label: 'pcba' });
+      const bob = await createThrowawayUser(db, { prefix: 'pc', label: 'pcbb' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'pc', label: 'Disco pcb' });
       await createReview(db, bob, albumId);
 
       const error = await expectRejected(
@@ -208,7 +164,7 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it('check constraints reject unknown section keys, bad colors, modes and patterns', async () => {
     await withRollback(client, async (db) => {
-      const userId = await createThrowawayUser(db, 'pcck');
+      const userId = await createThrowawayUser(db, { prefix: 'pc', label: 'pcck' });
 
       const sectionOrder = await expectRejected(
         db,
@@ -249,8 +205,8 @@ describe.skipIf(!DB_URL)('Profile customization columns, checks and validation t
 
   it("check constraint rejects a photo path outside the user's own folder", async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'pcfa');
-      const bob = await createThrowawayUser(db, 'pcfb');
+      const alice = await createThrowawayUser(db, { prefix: 'pc', label: 'pcfa' });
+      const bob = await createThrowawayUser(db, { prefix: 'pc', label: 'pcfb' });
 
       for (const badPath of [
         `${bob}/banner-1.webp`,

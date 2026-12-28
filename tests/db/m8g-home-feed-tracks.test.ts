@@ -1,127 +1,13 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  createAlbumWithTracks,
+  createGroupWithMembers,
+  createThrowawayUser,
+} from './support/factories';
+import { impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8g home_feed tracks tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m8g-hf-${label}-${suffix}@ladob.dev`;
-  const username = `hf_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createAlbumWithTracks(
-  db: Client,
-  title: string,
-  trackCount: number,
-): Promise<{ albumId: string; trackIds: string[] }> {
-  const deezerId = Math.floor(1_900_000_000 + Math.random() * 90_000_000);
-  const { rows: albumRows } = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, original_year, track_count)
-     values ($1, $2, 'Artista Feed', 2020, 1972, $3)
-     returning id`,
-    [deezerId, title, trackCount],
-  );
-  const albumId = albumRows[0]!.id;
-
-  const trackIds: string[] = [];
-  for (let i = 0; i < trackCount; i += 1) {
-    const { rows: trackRows } = await db.query<{ id: string }>(
-      `insert into public.tracks (album_id, disc_number, position, title, duration_s)
-       values ($1, 1, $2, $3, 200)
-       returning id`,
-      [albumId, i + 1, `${title} - Faixa ${i + 1}`],
-    );
-    trackIds.push(trackRows[0]!.id);
-  }
-
-  return { albumId, trackIds };
-}
-
-async function createGroupWithMembers(
-  db: Client,
-  name: string,
-  ownerId: string,
-  otherMemberIds: string[],
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.groups (name, owner_id, round_duration_days, picker_timeout_hours)
-     values ($1, $2, 7, 48)
-     returning id`,
-    [name, ownerId],
-  );
-  const groupId = rows[0]!.id;
-
-  await db.query(
-    `insert into public.group_members (group_id, user_id, role, rotation_order)
-     values ($1, $2, 'owner', 1)`,
-    [groupId, ownerId],
-  );
-
-  for (let i = 0; i < otherMemberIds.length; i += 1) {
-    await db.query(
-      `insert into public.group_members (group_id, user_id, role, rotation_order)
-       values ($1, $2, 'member', $3)`,
-      [groupId, otherMemberIds[i]!, i + 2],
-    );
-  }
-
-  return groupId;
-}
 
 describe.skipIf(!DB_URL)('M8g home_feed grouped track ratings, pagination, and blind rule', () => {
   let client: Client;
@@ -139,9 +25,22 @@ describe.skipIf(!DB_URL)('M8g home_feed grouped track ratings, pagination, and b
 
   it('12 ratings of one album the same day produce one tracks row with track_count 12 and highest-score top track', async () => {
     await withRollback(client, async (db) => {
-      const viewer = await createThrowawayUser(db, 'viewer12');
-      const author = await createThrowawayUser(db, 'author12');
-      const { albumId, trackIds } = await createAlbumWithTracks(db, 'Disco 12 Faixas', 12);
+      const viewer = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'viewer12',
+      });
+      const author = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'author12',
+      });
+      const { albumId, trackIds } = await createAlbumWithTracks(db, {
+        title: 'Disco 12 Faixas',
+        artist: 'Artista Feed',
+        trackCount: 12,
+        durationSeconds: 200,
+      });
 
       // Viewer follows author so author's activity appears in 'tudo' and 'seguindo'.
       await db.query(`insert into public.follows (follower_id, followee_id) values ($1, $2)`, [
@@ -184,12 +83,35 @@ describe.skipIf(!DB_URL)('M8g home_feed grouped track ratings, pagination, and b
 
   it('paging with page_limit 2 over interleaved reviews and track groups at equal timestamps returns every id exactly once', async () => {
     await withRollback(client, async (db) => {
-      const viewer = await createThrowawayUser(db, 'pager_v');
-      const author = await createThrowawayUser(db, 'pager_a');
+      const viewer = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'pager_v',
+      });
+      const author = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'pager_a',
+      });
       const albums = [
-        await createAlbumWithTracks(db, 'Disco P1', 2),
-        await createAlbumWithTracks(db, 'Disco P2', 2),
-        await createAlbumWithTracks(db, 'Disco P3', 2),
+        await createAlbumWithTracks(db, {
+          title: 'Disco P1',
+          artist: 'Artista Feed',
+          trackCount: 2,
+          durationSeconds: 200,
+        }),
+        await createAlbumWithTracks(db, {
+          title: 'Disco P2',
+          artist: 'Artista Feed',
+          trackCount: 2,
+          durationSeconds: 200,
+        }),
+        await createAlbumWithTracks(db, {
+          title: 'Disco P3',
+          artist: 'Artista Feed',
+          trackCount: 2,
+          durationSeconds: 200,
+        }),
       ];
 
       await db.query(`insert into public.follows (follower_id, followee_id) values ($1, $2)`, [
@@ -251,10 +173,27 @@ describe.skipIf(!DB_URL)('M8g home_feed grouped track ratings, pagination, and b
 
   it('hides track group on an open-round album from a non-rated group member across all tabs and reveals after rating', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'blind_hf_a');
-      const reader = await createThrowawayUser(db, 'blind_hf_r');
-      const { albumId, trackIds } = await createAlbumWithTracks(db, 'Disco Rodada Feed', 2);
-      const groupId = await createGroupWithMembers(db, 'Grupo Feed Cego', author, [reader]);
+      const author = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'blind_hf_a',
+      });
+      const reader = await createThrowawayUser(db, {
+        prefix: 'hf',
+        emailPrefix: 'm8g-hf',
+        label: 'blind_hf_r',
+      });
+      const { albumId, trackIds } = await createAlbumWithTracks(db, {
+        title: 'Disco Rodada Feed',
+        artist: 'Artista Feed',
+        trackCount: 2,
+        durationSeconds: 200,
+      });
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Grupo Feed Cego',
+        ownerId: author,
+        memberIds: [reader],
+      });
 
       // Reader follows author AND shares the group with album in group_albums + open round.
       await db.query(`insert into public.follows (follower_id, followee_id) values ($1, $2)`, [

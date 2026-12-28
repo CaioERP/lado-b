@@ -1,85 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createSyntheticAlbums, createThrowawayUser, insertReview } from './support/factories';
+import { impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M4 match tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m4-test-${label}-${suffix}@ladob.dev`;
-  const username = `m4_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createSyntheticAlbums(db: Client, count: number): Promise<string[]> {
-  const base = Math.floor(1_300_000_000 + Math.random() * 600_000_000);
-  const ids: string[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.albums (deezer_id, title, artist, year, track_count)
-       values ($1, $2, $3, 2023, 1)
-       returning id`,
-      [base + i, `Disco Match ${i + 1}`, `Artista ${i + 1}`],
-    );
-    ids.push(rows[0]!.id);
-  }
-
-  return ids;
-}
 
 async function createSyntheticGenre(
   db: Client,
@@ -91,21 +16,6 @@ async function createSyntheticGenre(
   const { rows } = await db.query<{ id: string }>(
     `insert into public.genres (slug, name, source) values ($1, $2, $3) returning id`,
     [slug, name, source],
-  );
-  return rows[0]!.id;
-}
-
-async function insertReview(
-  db: Client,
-  userId: string,
-  albumId: string,
-  score: number,
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.reviews (user_id, album_id, score)
-     values ($1, $2, $3)
-     returning id`,
-    [userId, albumId, score],
   );
   return rows[0]!.id;
 }
@@ -137,8 +47,12 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('computes smoothed_mean accurately for 0, 3, and 4 reviews', async () => {
     await withRollback(client, async (db) => {
-      const userId = await createThrowawayUser(db, 'mean');
-      const albums = await createSyntheticAlbums(db, 4);
+      const userId = await createThrowawayUser(db, { prefix: 'm4', label: 'mean' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       await impersonateAuthenticated(db, userId);
 
@@ -149,9 +63,9 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       expect(zeroRes.rows[0]!.mu).toBeCloseTo(7.0, 6);
 
       await resetRole(db);
-      await insertReview(db, userId, albums[0]!, 9.0);
-      await insertReview(db, userId, albums[1]!, 9.5);
-      await insertReview(db, userId, albums[2]!, 9.0);
+      await insertReview(db, { userId: userId, albumId: albums[0]!, score: 9.0 });
+      await insertReview(db, { userId: userId, albumId: albums[1]!, score: 9.5 });
+      await insertReview(db, { userId: userId, albumId: albums[2]!, score: 9.0 });
 
       await impersonateAuthenticated(db, userId);
       // 3 reviews (27.5 + 21.0) / 6 = 48.5 / 6 = 8.083333...
@@ -161,7 +75,7 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       expect(threeRes.rows[0]!.mu).toBeCloseTo(48.5 / 6, 6);
 
       await resetRole(db);
-      await insertReview(db, userId, albums[3]!, 3.5);
+      await insertReview(db, { userId: userId, albumId: albums[3]!, score: 3.5 });
 
       await impersonateAuthenticated(db, userId);
       // 4 reviews (31.0 + 21.0) / 7 = 52.0 / 7
@@ -174,9 +88,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('matches hand-computed d, S_notas, S, mean_abs_diff, and fallback final_match when means differ', async () => {
     await withRollback(client, async (db) => {
-      const u = await createThrowawayUser(db, 'hand_u');
-      const v = await createThrowawayUser(db, 'hand_v');
-      const albums = await createSyntheticAlbums(db, 4);
+      const u = await createThrowawayUser(db, { prefix: 'm4', label: 'hand_u' });
+      const v = await createThrowawayUser(db, { prefix: 'm4', label: 'hand_v' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       // u = (10, 9, 8, 7) => mu_u = 55/7
       // v = (8, 7, 6, 5)  => mu_v = 47/7
@@ -188,8 +106,8 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       const vScores = [8.0, 7.0, 6.0, 5.0];
 
       for (let i = 0; i < 4; i += 1) {
-        await insertReview(db, u, albums[i]!, uScores[i]!);
-        await insertReview(db, v, albums[i]!, vScores[i]!);
+        await insertReview(db, { userId: u, albumId: albums[i]!, score: uScores[i]! });
+        await insertReview(db, { userId: v, albumId: albums[i]!, score: vScores[i]! });
       }
 
       await impersonateAuthenticated(db, u);
@@ -213,9 +131,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('gives high rating similarity (~88) on the swap case u=(9, 9.5, 9) vs v=(9.5, 9, 9.5)', async () => {
     await withRollback(client, async (db) => {
-      const u = await createThrowawayUser(db, 'swap_u');
-      const v = await createThrowawayUser(db, 'swap_v');
-      const albums = await createSyntheticAlbums(db, 3);
+      const u = await createThrowawayUser(db, { prefix: 'm4', label: 'swap_u' });
+      const v = await createThrowawayUser(db, { prefix: 'm4', label: 'swap_v' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       // Hand-computed:
       // mu_u = 48.5/6, mu_v = 49.0/6 => mu_v - mu_u = 1/12
@@ -226,8 +148,8 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       const vScores = [9.5, 9.0, 9.5];
 
       for (let i = 0; i < 3; i += 1) {
-        await insertReview(db, u, albums[i]!, uScores[i]!);
-        await insertReview(db, v, albums[i]!, vScores[i]!);
+        await insertReview(db, { userId: u, albumId: albums[i]!, score: uScores[i]! });
+        await insertReview(db, { userId: v, albumId: albums[i]!, score: vScores[i]! });
       }
 
       await impersonateAuthenticated(db, u);
@@ -248,18 +170,22 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('gives S_notas = 100 for identical ratings and low score for opposite tastes', async () => {
     await withRollback(client, async (db) => {
-      const a = await createThrowawayUser(db, 'id_a');
-      const b = await createThrowawayUser(db, 'id_b');
-      const c = await createThrowawayUser(db, 'opp_c');
-      const albums = await createSyntheticAlbums(db, 4);
+      const a = await createThrowawayUser(db, { prefix: 'm4', label: 'id_a' });
+      const b = await createThrowawayUser(db, { prefix: 'm4', label: 'id_b' });
+      const c = await createThrowawayUser(db, { prefix: 'm4', label: 'opp_c' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       const scoresA = [10.0, 9.5, 2.0, 1.5];
       const scoresOpposite = [1.5, 2.0, 9.5, 10.0];
 
       for (let i = 0; i < 4; i += 1) {
-        await insertReview(db, a, albums[i]!, scoresA[i]!);
-        await insertReview(db, b, albums[i]!, scoresA[i]!);
-        await insertReview(db, c, albums[i]!, scoresOpposite[i]!);
+        await insertReview(db, { userId: a, albumId: albums[i]!, score: scoresA[i]! });
+        await insertReview(db, { userId: b, albumId: albums[i]!, score: scoresA[i]! });
+        await insertReview(db, { userId: c, albumId: albums[i]!, score: scoresOpposite[i]! });
       }
 
       await impersonateAuthenticated(db, a);
@@ -282,10 +208,14 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('returns null final_match and genre_affinity_only mode when common_count < 3', async () => {
     await withRollback(client, async (db) => {
-      const u = await createThrowawayUser(db, 'low_u');
-      const v = await createThrowawayUser(db, 'low_v');
-      const w = await createThrowawayUser(db, 'tiny_w');
-      const albums = await createSyntheticAlbums(db, 4);
+      const u = await createThrowawayUser(db, { prefix: 'm4', label: 'low_u' });
+      const v = await createThrowawayUser(db, { prefix: 'm4', label: 'low_v' });
+      const w = await createThrowawayUser(db, { prefix: 'm4', label: 'tiny_w' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
       const genreFine = await createSyntheticGenre(db, 'Jazz Teste', 'curated');
       const genreBroad = await createSyntheticGenre(db, 'Pop Teste', 'deezer');
 
@@ -308,18 +238,18 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       );
 
       // u reviews albums 0, 1, 2 (3 reviews)
-      await insertReview(db, u, albums[0]!, 9.5);
-      await insertReview(db, u, albums[1]!, 4.0);
-      await insertReview(db, u, albums[2]!, 9.0);
+      await insertReview(db, { userId: u, albumId: albums[0]!, score: 9.5 });
+      await insertReview(db, { userId: u, albumId: albums[1]!, score: 4.0 });
+      await insertReview(db, { userId: u, albumId: albums[2]!, score: 9.0 });
 
       // v reviews albums 0, 1, 3 (3 reviews, only 2 in common with u)
-      await insertReview(db, v, albums[0]!, 9.5);
-      await insertReview(db, v, albums[1]!, 4.5);
-      await insertReview(db, v, albums[3]!, 4.0);
+      await insertReview(db, { userId: v, albumId: albums[0]!, score: 9.5 });
+      await insertReview(db, { userId: v, albumId: albums[1]!, score: 4.5 });
+      await insertReview(db, { userId: v, albumId: albums[3]!, score: 4.0 });
 
       // w reviews only 2 albums (too few for genre affinity)
-      await insertReview(db, w, albums[0]!, 9.5);
-      await insertReview(db, w, albums[1]!, 4.5);
+      await insertReview(db, { userId: w, albumId: albums[0]!, score: 9.5 });
+      await insertReview(db, { userId: w, albumId: albums[1]!, score: 4.5 });
 
       await impersonateAuthenticated(db, u);
 
@@ -342,9 +272,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('enforces confidence thresholds at 3, 5, and 10 common albums', async () => {
     await withRollback(client, async (db) => {
-      const u = await createThrowawayUser(db, 'conf_u');
-      const v = await createThrowawayUser(db, 'conf_v');
-      const albums = await createSyntheticAlbums(db, 10);
+      const u = await createThrowawayUser(db, { prefix: 'm4', label: 'conf_u' });
+      const v = await createThrowawayUser(db, { prefix: 'm4', label: 'conf_v' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 10,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       const readConfidence = async () => {
         await impersonateAuthenticated(db, u);
@@ -358,36 +292,36 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       // 2 common -> null
       for (let i = 0; i < 2; i += 1) {
-        await insertReview(db, u, albums[i]!, 8.0);
-        await insertReview(db, v, albums[i]!, 8.0);
+        await insertReview(db, { userId: u, albumId: albums[i]!, score: 8.0 });
+        await insertReview(db, { userId: v, albumId: albums[i]!, score: 8.0 });
       }
       expect((await readConfidence()).confidence).toBeNull();
 
       // 3 common -> preliminar
-      await insertReview(db, u, albums[2]!, 8.0);
-      await insertReview(db, v, albums[2]!, 8.0);
+      await insertReview(db, { userId: u, albumId: albums[2]!, score: 8.0 });
+      await insertReview(db, { userId: v, albumId: albums[2]!, score: 8.0 });
       expect((await readConfidence()).confidence).toBe('preliminar');
 
       // 4 common -> preliminar
-      await insertReview(db, u, albums[3]!, 8.0);
-      await insertReview(db, v, albums[3]!, 8.0);
+      await insertReview(db, { userId: u, albumId: albums[3]!, score: 8.0 });
+      await insertReview(db, { userId: v, albumId: albums[3]!, score: 8.0 });
       expect((await readConfidence()).confidence).toBe('preliminar');
 
       // 5 common -> confiavel
-      await insertReview(db, u, albums[4]!, 8.0);
-      await insertReview(db, v, albums[4]!, 8.0);
+      await insertReview(db, { userId: u, albumId: albums[4]!, score: 8.0 });
+      await insertReview(db, { userId: v, albumId: albums[4]!, score: 8.0 });
       expect((await readConfidence()).confidence).toBe('confiavel');
 
       // 9 common -> confiavel
       for (let i = 5; i < 9; i += 1) {
-        await insertReview(db, u, albums[i]!, 8.0);
-        await insertReview(db, v, albums[i]!, 8.0);
+        await insertReview(db, { userId: u, albumId: albums[i]!, score: 8.0 });
+        await insertReview(db, { userId: v, albumId: albums[i]!, score: 8.0 });
       }
       expect((await readConfidence()).confidence).toBe('confiavel');
 
       // 10 common -> solido
-      await insertReview(db, u, albums[9]!, 8.0);
-      await insertReview(db, v, albums[9]!, 8.0);
+      await insertReview(db, { userId: u, albumId: albums[9]!, score: 8.0 });
+      await insertReview(db, { userId: v, albumId: albums[9]!, score: 8.0 });
       const ten = await readConfidence();
       expect(ten.common_count).toBe(10);
       expect(ten.confidence).toBe('solido');
@@ -396,11 +330,15 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('computes genre cosine (identical -> 100, opposite -> 0, zero vector -> null) and combines 70/30', async () => {
     await withRollback(client, async (db) => {
-      const u = await createThrowawayUser(db, 'gen_u');
-      const same = await createThrowawayUser(db, 'gen_same');
-      const opp = await createThrowawayUser(db, 'gen_opp');
-      const flat = await createThrowawayUser(db, 'gen_flat');
-      const albums = await createSyntheticAlbums(db, 4);
+      const u = await createThrowawayUser(db, { prefix: 'm4', label: 'gen_u' });
+      const same = await createThrowawayUser(db, { prefix: 'm4', label: 'gen_same' });
+      const opp = await createThrowawayUser(db, { prefix: 'm4', label: 'gen_opp' });
+      const flat = await createThrowawayUser(db, { prefix: 'm4', label: 'gen_flat' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       const gA = await createSyntheticGenre(db, 'MPB Fina', 'curated');
       const gB = await createSyntheticGenre(db, 'Eletrônica Ampla', 'deezer');
@@ -431,10 +369,10 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       const oppScores = [5.0, 5.0, 9.0, 9.0];
 
       for (let i = 0; i < 4; i += 1) {
-        await insertReview(db, u, albums[i]!, uScores[i]!);
-        await insertReview(db, same, albums[i]!, uScores[i]!);
-        await insertReview(db, opp, albums[i]!, oppScores[i]!);
-        await insertReview(db, flat, albums[i]!, 7.0);
+        await insertReview(db, { userId: u, albumId: albums[i]!, score: uScores[i]! });
+        await insertReview(db, { userId: same, albumId: albums[i]!, score: uScores[i]! });
+        await insertReview(db, { userId: opp, albumId: albums[i]!, score: oppScores[i]! });
+        await insertReview(db, { userId: flat, albumId: albums[i]!, score: 7.0 });
       }
 
       await impersonateAuthenticated(db, u);
@@ -473,9 +411,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('excludes hidden reviews (via review_visible_to) from match, details, group comparison, and feed', async () => {
     await withRollback(client, async (db) => {
-      const reader = await createThrowawayUser(db, 'vis_r');
-      const author = await createThrowawayUser(db, 'vis_a');
-      const albums = await createSyntheticAlbums(db, 3);
+      const reader = await createThrowawayUser(db, { prefix: 'm4', label: 'vis_r' });
+      const author = await createThrowawayUser(db, { prefix: 'm4', label: 'vis_a' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       // Create group with reader & author and add album[2]
       await impersonateAuthenticated(db, reader);
@@ -504,13 +446,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
       ]);
 
       // Both review all 3 albums (common_count = 3)
-      await insertReview(db, reader, albums[0]!, 9.0);
-      await insertReview(db, reader, albums[1]!, 8.0);
-      await insertReview(db, reader, albums[2]!, 9.0);
+      await insertReview(db, { userId: reader, albumId: albums[0]!, score: 9.0 });
+      await insertReview(db, { userId: reader, albumId: albums[1]!, score: 8.0 });
+      await insertReview(db, { userId: reader, albumId: albums[2]!, score: 9.0 });
 
-      await insertReview(db, author, albums[0]!, 9.0);
-      await insertReview(db, author, albums[1]!, 8.0);
-      await insertReview(db, author, albums[2]!, 2.0);
+      await insertReview(db, { userId: author, albumId: albums[0]!, score: 9.0 });
+      await insertReview(db, { userId: author, albumId: albums[1]!, score: 8.0 });
+      await insertReview(db, { userId: author, albumId: albums[2]!, score: 2.0 });
 
       // Redefine review_visible_to INSIDE this rolled-back transaction to hide author's review on album[2] from reader
       await db.query(`
@@ -577,9 +519,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('excludes open blind-round reviews >= 8 from match_details and RLS suggestion queries for unrated members', async () => {
     await withRollback(client, async (db) => {
-      const reader = await createThrowawayUser(db, 'blind_r');
-      const author = await createThrowawayUser(db, 'blind_a');
-      const [publicAlbum, blindAlbum] = await createSyntheticAlbums(db, 2);
+      const reader = await createThrowawayUser(db, { prefix: 'm4', label: 'blind_r' });
+      const author = await createThrowawayUser(db, { prefix: 'm4', label: 'blind_a' });
+      const [publicAlbum, blindAlbum] = await createSyntheticAlbums(db, {
+        count: 2,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       await impersonateAuthenticated(db, reader);
       const groupId = (
@@ -603,8 +549,8 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
         [groupId, blindAlbum, reader],
       );
 
-      await insertReview(db, author, publicAlbum!, 9.0);
-      await insertReview(db, author, blindAlbum!, 9.5);
+      await insertReview(db, { userId: author, albumId: publicAlbum!, score: 9.0 });
+      await insertReview(db, { userId: author, albumId: blindAlbum!, score: 9.5 });
 
       await impersonateAuthenticated(db, reader);
 
@@ -631,10 +577,14 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
   it('blocks non-members from group_match_ranking and album_group_comparison while serving accurate group stats to members', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'grp_own');
-      const member = await createThrowawayUser(db, 'grp_mem');
-      const outsider = await createThrowawayUser(db, 'grp_out');
-      const albums = await createSyntheticAlbums(db, 3);
+      const owner = await createThrowawayUser(db, { prefix: 'm4', label: 'grp_own' });
+      const member = await createThrowawayUser(db, { prefix: 'm4', label: 'grp_mem' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm4', label: 'grp_out' });
+      const albums = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco Match',
+        year: 2023,
+      });
 
       await impersonateAuthenticated(db, owner);
       const groupId = (
@@ -652,13 +602,13 @@ describe.skipIf(!DB_URL)('M4 match algorithm, genre profile, group comparison, a
 
       await resetRole(db);
       // Both members rate 3 albums so they have a final match and group comparison on album[0]
-      await insertReview(db, owner, albums[0]!, 9.0);
-      await insertReview(db, owner, albums[1]!, 8.0);
-      await insertReview(db, owner, albums[2]!, 7.0);
+      await insertReview(db, { userId: owner, albumId: albums[0]!, score: 9.0 });
+      await insertReview(db, { userId: owner, albumId: albums[1]!, score: 8.0 });
+      await insertReview(db, { userId: owner, albumId: albums[2]!, score: 7.0 });
 
-      await insertReview(db, member, albums[0]!, 7.0);
-      await insertReview(db, member, albums[1]!, 8.0);
-      await insertReview(db, member, albums[2]!, 7.0);
+      await insertReview(db, { userId: member, albumId: albums[0]!, score: 7.0 });
+      await insertReview(db, { userId: member, albumId: albums[1]!, score: 8.0 });
+      await insertReview(db, { userId: member, albumId: albums[2]!, score: 7.0 });
 
       // Outsider gets 0 rows from both group functions
       await impersonateAuthenticated(db, outsider);

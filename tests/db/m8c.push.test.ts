@@ -1,81 +1,14 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayUser } from './support/factories';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint sp_expect_err');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (error) {
-    caught = error;
-  } finally {
-    await client.query('rollback to savepoint sp_expect_err');
-    await client.query('release savepoint sp_expect_err');
-  }
-
-  expect(caught).toBeTruthy();
-  const message = caught instanceof Error ? caught.message : String(caught);
-  expect(message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
 
 describe.skipIf(!DB_URL)('M8c Web Push schema, RLS, limits, and 3h closing reminder', () => {
   let client: Client;
@@ -93,8 +26,8 @@ describe.skipIf(!DB_URL)('M8c Web Push schema, RLS, limits, and 3h closing remin
 
   it('enforces owner-only RLS, HTTPS check, and max 10 subscriptions per user', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'pusha');
-      const bob = await createThrowawayUser(db, 'pushb');
+      const alice = await createThrowawayUser(db, { prefix: 'm8c', label: 'pusha' });
+      const bob = await createThrowawayUser(db, { prefix: 'm8c', label: 'pushb' });
       const validP256dh = 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1';
       const validAuth = 'tBHItJI5svbpez7KI4CCXg';
 
@@ -175,8 +108,8 @@ describe.skipIf(!DB_URL)('M8c Web Push schema, RLS, limits, and 3h closing remin
 
   it('emits only the 3h round_closing_soon reminder (no 24h duplicate) for unrated members under 3h left, without breaking notification inserts', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'rem_a');
-      const bob = await createThrowawayUser(db, 'rem_b');
+      const alice = await createThrowawayUser(db, { prefix: 'm8c', label: 'rem_a' });
+      const bob = await createThrowawayUser(db, { prefix: 'm8c', label: 'rem_b' });
 
       // Give Bob an active push subscription so the AFTER INSERT trigger executes its full check path.
       await db.query(

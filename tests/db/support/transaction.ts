@@ -18,6 +18,7 @@ export async function withRollback<T>(client: Client, fn: (db: Client) => Promis
     await client.query('begin');
     let hasBodyError = false;
     try {
+      await client.query("set local statement_timeout = '20s'");
       return await fn(client);
     } catch (error) {
       hasBodyError = true;

@@ -1,62 +1,18 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8d admin tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
 
 async function impersonateServiceRole(client: Client): Promise<void> {
   await client.query('set local role service_role');
   await client.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  db: Client,
-  savepointName: string,
-  sql: string,
-  params: unknown[] = [],
-): Promise<Error> {
-  await db.query(`savepoint ${savepointName}`);
-  let caught: unknown = null;
-  try {
-    await db.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await db.query(`rollback to savepoint ${savepointName}`);
-    await db.query(`release savepoint ${savepointName}`);
-  }
-  expect(caught).toBeInstanceOf(Error);
-  return caught as Error;
 }
 
 async function createThrowawayUsers(db: Client, count: number): Promise<string[]> {
@@ -123,16 +79,11 @@ describe.skipIf(!DB_URL)('M8d admin RPCs (admin_usage_stats, admin_list_users)',
     await withRollback(client, async (db) => {
       await impersonateAnon(db);
 
-      const anonStatsErr = await expectQueryError(
-        db,
-        'sp_admin_stats_anon',
-        'select public.admin_usage_stats()',
-      );
+      const anonStatsErr = await expectQueryError(db, 'select public.admin_usage_stats()');
       expect(anonStatsErr.message).toMatch(/permission denied/i);
 
       const anonListErr = await expectQueryError(
         db,
-        'sp_admin_list_anon',
         'select * from public.admin_list_users(20, 0)',
       );
       expect(anonListErr.message).toMatch(/permission denied/i);
@@ -140,16 +91,11 @@ describe.skipIf(!DB_URL)('M8d admin RPCs (admin_usage_stats, admin_list_users)',
       await resetRole(db);
       await impersonateAuthenticated(db, ninaId);
 
-      const authStatsErr = await expectQueryError(
-        db,
-        'sp_admin_stats_auth',
-        'select public.admin_usage_stats()',
-      );
+      const authStatsErr = await expectQueryError(db, 'select public.admin_usage_stats()');
       expect(authStatsErr.message).toMatch(/permission denied/i);
 
       const authListErr = await expectQueryError(
         db,
-        'sp_admin_list_auth',
         'select * from public.admin_list_users(20, 0)',
       );
       expect(authListErr.message).toMatch(/permission denied/i);

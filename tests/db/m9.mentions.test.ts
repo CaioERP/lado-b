@@ -1,87 +1,9 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayAlbum, createThrowawayUser } from './support/factories';
+import { expectQueryError, impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint sp_expect_err');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (error) {
-    caught = error;
-  } finally {
-    await client.query('rollback to savepoint sp_expect_err');
-    await client.query('release savepoint sp_expect_err');
-  }
-
-  expect(caught).toBeTruthy();
-  const message = caught instanceof Error ? caught.message : String(caught);
-  expect(message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
-
-async function createThrowawayAlbum(db: Client, title: string): Promise<string> {
-  const deezerId = 8_000_000_000 + Math.floor(Math.random() * 900_000_000);
-  const res = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, track_count)
-     values ($1, $2, 'Artista Teste', 2024, 10)
-     returning id`,
-    [deezerId, title],
-  );
-  return res.rows[0]!.id;
-}
 
 describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and triggers', () => {
   let client: Client;
@@ -99,9 +21,9 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('allows the album recommender to tag another member, notifies once with dedupe_key, and deduplicates re-tagging', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_rec');
-      const tagged = await createThrowawayUser(db, 'm9_tag');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Dedupe');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_rec' });
+      const tagged = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_tag' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag Dedupe' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 1', $1) returning id`,
@@ -172,10 +94,10 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('rejects tagging by another group member who did not recommend the album', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_o1');
-      const otherMember = await createThrowawayUser(db, 'm9_m1');
-      const target = await createThrowawayUser(db, 'm9_t1');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag RLS');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_o1' });
+      const otherMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_m1' });
+      const target = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_t1' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag RLS' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 2', $1) returning id`,
@@ -209,8 +131,8 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('rejects self-tagging by the album recommender', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_s1');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Self');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_s1' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag Self' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 3', $1) returning id`,
@@ -244,9 +166,12 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('rejects tagging a user who is not a member of the group via FK group_album_tags_member_fkey', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_f1');
-      const nonMember = await createThrowawayUser(db, 'm9_nm1');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag NonMember');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_f1' });
+      const nonMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_nm1' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Tag NonMember',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 4', $1) returning id`,
@@ -280,10 +205,13 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('allows group members to select group_album_tags and hides them from non-members', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_v1');
-      const member = await createThrowawayUser(db, 'm9_v2');
-      const outsider = await createThrowawayUser(db, 'm9_v3');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Visibility');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_v1' });
+      const member = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_v2' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_v3' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Tag Visibility',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 5', $1) returning id`,
@@ -330,11 +258,11 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('prevents regular members from deleting tags and allows group admins to delete them', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'm9_d1');
-      const admin = await createThrowawayUser(db, 'm9_d2');
-      const recommender = await createThrowawayUser(db, 'm9_d3');
-      const regularMember = await createThrowawayUser(db, 'm9_d4');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Delete');
+      const owner = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_d1' });
+      const admin = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_d2' });
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_d3' });
+      const regularMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_d4' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag Delete' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 6', $1) returning id`,
@@ -384,9 +312,9 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('cascades tag deletion when the tagged member leaves the group', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_c1');
-      const leavingMember = await createThrowawayUser(db, 'm9_c2');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Cascade');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_c1' });
+      const leavingMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_c2' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag Cascade' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag 7', $1) returning id`,
@@ -427,10 +355,13 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('delivers immediate review_mention notification outside blind rounds and rejects self-mentions and foreign inserts', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'm9_ra');
-      const mentioned = await createThrowawayUser(db, 'm9_rm');
-      const outsider = await createThrowawayUser(db, 'm9_ro');
-      const albumId = await createThrowawayAlbum(db, 'Disco Mention Normal');
+      const author = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_ra' });
+      const mentioned = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_rm' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_ro' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Mention Normal',
+      });
 
       const reviewRes = await db.query<{ id: string }>(
         `insert into public.reviews (user_id, album_id, score, body)
@@ -497,9 +428,12 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('hides review_mentions and defers notification in an open blind round until the mentioned member reviews the album', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'm9_ba');
-      const memberB = await createThrowawayUser(db, 'm9_bb');
-      const albumId = await createThrowawayAlbum(db, 'Disco Mention Blind Review');
+      const author = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_ba' });
+      const memberB = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_bb' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Mention Blind Review',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -590,9 +524,12 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('delivers deferred review_mentions once when an open round reveals without duplicating on repeated reveal or send_round_reminders', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'm9_ca');
-      const memberC = await createThrowawayUser(db, 'm9_cc');
-      const albumId = await createThrowawayAlbum(db, 'Disco Mention Blind Reveal');
+      const author = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_ca' });
+      const memberC = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_cc' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Mention Blind Reveal',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
@@ -672,10 +609,10 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('rejects a recommender tagging on behalf of someone else (spoofed tagged_by)', async () => {
     await withRollback(client, async (db) => {
-      const recommender = await createThrowawayUser(db, 'm9_sp1');
-      const otherMember = await createThrowawayUser(db, 'm9_sp2');
-      const target = await createThrowawayUser(db, 'm9_sp3');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Spoof');
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_sp1' });
+      const otherMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_sp2' });
+      const target = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_sp3' });
+      const albumId = await createThrowawayAlbum(db, { prefix: 'm9', label: 'Disco Tag Spoof' });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag Spoof', $1) returning id`,
@@ -715,10 +652,13 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('lets the recommender who tagged remove their own tag even without admin role', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'm9_rmo');
-      const recommender = await createThrowawayUser(db, 'm9_rmr');
-      const target = await createThrowawayUser(db, 'm9_rmt');
-      const albumId = await createThrowawayAlbum(db, 'Disco Tag Own Delete');
+      const owner = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_rmo' });
+      const recommender = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_rmr' });
+      const target = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_rmt' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Tag Own Delete',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id) values ('Grupo Tag Own Delete', $1) returning id`,
@@ -757,10 +697,13 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('lets only the review author delete review mentions', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'm9_dma');
-      const mentioned = await createThrowawayUser(db, 'm9_dmm');
-      const otherMember = await createThrowawayUser(db, 'm9_dmo');
-      const albumId = await createThrowawayAlbum(db, 'Disco Mention Delete');
+      const author = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_dma' });
+      const mentioned = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_dmm' });
+      const otherMember = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_dmo' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Mention Delete',
+      });
 
       const reviewRes = await db.query<{ id: string }>(
         `insert into public.reviews (user_id, album_id, score, body)
@@ -806,10 +749,13 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
 
   it('hides review mentions of a review the viewer cannot see', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'm9_hva');
-      const mentioned = await createThrowawayUser(db, 'm9_hvm');
-      const unratedViewer = await createThrowawayUser(db, 'm9_hvu');
-      const albumId = await createThrowawayAlbum(db, 'Disco Mention Hidden Viewer');
+      const author = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_hva' });
+      const mentioned = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_hvm' });
+      const unratedViewer = await createThrowawayUser(db, { prefix: 'm9', label: 'm9_hvu' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'm9',
+        label: 'Disco Mention Hidden Viewer',
+      });
 
       const groupRes = await db.query<{ id: string }>(
         `insert into public.groups (name, owner_id, rounds_enabled)
