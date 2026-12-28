@@ -30,29 +30,30 @@ async function devLoginAs(page: Page, displayName: string): Promise<void> {
 }
 
 test.describe.serial('Profile Top picker modals', () => {
-  test('Nina picks an album for her empty Top 4 slot via the album picker modal', async ({
+  test('Rafa picks an album for an empty Top 4 slot via the album picker modal', async ({
     page,
   }) => {
+    // Rafa, not Nina: m8g-top-albums rewrites and restores Nina's Top albums in parallel.
     test.setTimeout(120_000);
     const admin = createServiceClient();
 
-    const { data: nina } = await admin
+    const { data: rafa } = await admin
       .from('profiles')
       .select('id, top_albums_mode, top_albums_size')
-      .eq('username', 'nina')
+      .eq('username', 'rafa')
       .single();
-    expect(nina).toBeTruthy();
-    const ninaId = nina!.id;
+    expect(rafa).toBeTruthy();
+    const rafaId = rafa!.id;
 
     const { data: originalPins } = await admin
       .from('profile_top_albums')
       .select('position, album_id')
-      .eq('user_id', ninaId);
+      .eq('user_id', rafaId);
 
     const { data: reviewed } = await admin
       .from('reviews')
       .select('album_id, score, created_at, album:albums!reviews_album_id_fkey(id, title)')
-      .eq('user_id', ninaId)
+      .eq('user_id', rafaId)
       .order('score', { ascending: false })
       .order('created_at', { ascending: false });
 
@@ -65,10 +66,10 @@ test.describe.serial('Profile Top picker modals', () => {
     const unpinnedAlbumTitle = unpinnedRowData.album!.title;
 
     try {
-      await admin.from('profile_top_albums').delete().eq('user_id', ninaId);
+      await admin.from('profile_top_albums').delete().eq('user_id', rafaId);
       await admin.from('profile_top_albums').insert(
         pinnedIds.map((albumId, index) => ({
-          user_id: ninaId,
+          user_id: rafaId,
           album_id: albumId,
           position: index + 1,
         })),
@@ -76,10 +77,10 @@ test.describe.serial('Profile Top picker modals', () => {
       await admin
         .from('profiles')
         .update({ top_albums_mode: 'manual', top_albums_size: 4 })
-        .eq('id', ninaId);
+        .eq('id', rafaId);
 
-      await devLoginAs(page, 'Nina');
-      await page.goto('/u/nina');
+      await devLoginAs(page, 'Rafa');
+      await page.goto('/u/rafa');
 
       const top4List = page.getByRole('list', { name: 'Top 4 discos' });
       await expect(top4List).toBeVisible();
@@ -121,19 +122,19 @@ test.describe.serial('Profile Top picker modals', () => {
       await expect(top4List.getByRole('listitem')).toHaveCount(4);
       await expect(top4List.locator(`a[href="/album/${unpinnedAlbumId}"]`)).toBeVisible();
     } finally {
-      await admin.from('profile_top_albums').delete().eq('user_id', ninaId);
+      await admin.from('profile_top_albums').delete().eq('user_id', rafaId);
       if (originalPins && originalPins.length > 0) {
         await admin
           .from('profile_top_albums')
-          .insert(originalPins.map((pin) => ({ ...pin, user_id: ninaId })));
+          .insert(originalPins.map((pin) => ({ ...pin, user_id: rafaId })));
       }
       await admin
         .from('profiles')
         .update({
-          top_albums_mode: nina!.top_albums_mode,
-          top_albums_size: nina!.top_albums_size,
+          top_albums_mode: rafa!.top_albums_mode,
+          top_albums_size: rafa!.top_albums_size,
         })
-        .eq('id', ninaId);
+        .eq('id', rafaId);
     }
   });
 

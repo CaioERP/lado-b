@@ -42,7 +42,10 @@ test.describe
         await expect(markAllBtn).toBeHidden();
       }
       await rafaPage.goto('/');
-      const rafaBell = rafaPage.getByTestId('notifications-bell-desktop');
+      const rafaBell = rafaPage
+        .getByTestId('notifications-bell-desktop')
+        // While the shell streams, a hidden copy of the menu also exists in the page.
+        .filter({ visible: true });
       await expect(rafaBell).toHaveAttribute('data-unread-count', '0');
 
       // 2. Nina logs in, goes to Domingo de Disco -> closed Round 2 (Blonde).

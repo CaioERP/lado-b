@@ -69,6 +69,8 @@ test.describe.serial('Round close early and automatic 24h countdown when all mem
     browser,
     page,
   }) => {
+    // Three sessions and two rounds: a timeout here would leave the group open and hide its notes later.
+    test.setTimeout(180_000);
     const groupName = `Encerrar E2E ${Date.now().toString().slice(-6)}`;
     let createdGroupId: string | null = null;
     let groupDeleted = false;

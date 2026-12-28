@@ -273,7 +273,9 @@ test.describe
         name: 'Navegação principal',
       });
       await expect(sidebarNav.getByRole('link')).toHaveCount(6);
-      const notifLink = desktopPage.getByTestId('notifications-bell-desktop');
+      const notifLink = desktopPage
+        .getByTestId('notifications-bell-desktop')
+        .filter({ visible: true });
       await expect(notifLink).toBeVisible();
       const notifLabel = notifLink.locator('span').filter({ hasText: 'Notificações' }).first();
       const isClipped = await notifLabel.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
@@ -358,13 +360,14 @@ test.describe
     const visitorPage = await visitorCtx.newPage();
 
     try {
-      await devLoginAs(page, 'Nina');
-      await page.goto('/u/nina');
+      // Léo, not Nina: other specs rewrite Nina's Top albums while this one runs.
+      await devLoginAs(page, 'Léo');
+      await page.goto('/u/leo');
 
       const top4List = page.getByRole('list', { name: 'Top 4 discos' });
       await expect(top4List).toBeVisible();
 
-      // F29: Nina has 3 Top 4 albums -> 4th slot is dashed "Escolher 4º disco"
+      // F29: Léo has 3 Top 4 albums -> 4th slot is dashed "Escolher 4º disco"
       const emptySlot = top4List.getByTestId('top4-empty-slot');
       await expect(emptySlot).toBeVisible();
       const emptyButton = emptySlot.getByRole('button', { name: 'Escolher 4º disco' });
@@ -376,7 +379,7 @@ test.describe
       await expect(top4List.getByRole('button', { name: /Remover .* do Top 4/i })).toHaveCount(3);
 
       // Visitor does NOT see the dashed slot or Editar button
-      await visitorPage.goto('/u/nina');
+      await visitorPage.goto('/u/leo');
       const visitorTop4 = visitorPage.getByRole('list', { name: 'Top 4 discos' });
       await expect(visitorTop4).toBeVisible();
       await expect(visitorTop4.getByTestId('top4-empty-slot')).toHaveCount(0);
