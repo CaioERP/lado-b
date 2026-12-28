@@ -1,0 +1,108 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { cache } from 'react';
+import { getRoundSheetTracks } from '@/lib/data/albums';
+import { resolveReviewMentionsForBodies } from '@/lib/data/mentions';
+import { getRoundPageData, type RoundPageData } from '@/lib/data/rounds';
+import { getGroupReviewsSocial, getRoundPolemica } from '@/lib/data/social';
+import {
+  buildRoundView,
+  EMPTY_ROUND_VIEW_EXTRAS,
+  type RoundView,
+  type RoundViewExtras,
+} from '@/lib/domain/round-view';
+import type { Locale } from '@/lib/i18n/config';
+import type { Database } from '@/lib/supabase/database.types';
+
+interface LoadedRoundViewParts {
+  data: RoundPageData;
+  extras: RoundViewExtras;
+}
+
+const loadRoundViewParts = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    groupId: string,
+    roundNumber: number,
+    viewerId: string,
+  ): Promise<LoadedRoundViewParts | null> => {
+    const data = await getRoundPageData(supabase, groupId, roundNumber, viewerId);
+    if (!data) {
+      return null;
+    }
+
+    const { group, round, status, comparison } = data;
+    const canLoadSocial =
+      status.canSeeScores && comparison !== null && comparison.ratings.length > 0;
+
+    if (canLoadSocial) {
+      const [socialByReviewId, roundPolemica, resolvedMentions] = await Promise.all([
+        getGroupReviewsSocial(
+          supabase,
+          group.id,
+          comparison.ratings.map((item) => item.reviewId),
+          viewerId,
+        ),
+        round.state === 'closed' ? getRoundPolemica(supabase, round.id) : Promise.resolve(null),
+        resolveReviewMentionsForBodies(
+          supabase,
+          comparison.ratings.map((item) => item.body),
+        ),
+      ]);
+
+      return {
+        data,
+        extras: {
+          socialByReviewId,
+          roundPolemica,
+          resolvedMentions,
+          sheetTracks: null,
+        },
+      };
+    }
+
+    if (!status.canSeeScores && round.album) {
+      const sheetTracks = await getRoundSheetTracks(supabase, round.album.id, viewerId);
+      return {
+        data,
+        extras: {
+          ...EMPTY_ROUND_VIEW_EXTRAS,
+          sheetTracks,
+        },
+      };
+    }
+
+    return {
+      data,
+      extras: EMPTY_ROUND_VIEW_EXTRAS,
+    };
+  },
+);
+
+/**
+ * Loads and assembles the complete RoundView for the page and right rail.
+ * Data loading (`loadRoundViewParts`) is request-memoized via React `cache()` independently of
+ * `locale` and `ratingSheetRequested`, so `page.tsx` and `@rail` share a single fetch.
+ */
+export async function getRoundView(
+  supabase: SupabaseClient<Database>,
+  groupId: string,
+  roundNumber: number,
+  viewerId: string,
+  locale: Locale,
+  ratingSheetRequested: boolean,
+): Promise<RoundView | null> {
+  const parts = await loadRoundViewParts(supabase, groupId, roundNumber, viewerId);
+  if (!parts) {
+    return null;
+  }
+
+  return buildRoundView({
+    data: parts.data,
+    viewerId,
+    locale,
+    extras: parts.extras,
+    ratingSheetRequested,
+  });
+}
