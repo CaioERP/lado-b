@@ -88,9 +88,7 @@ export interface FeaturedRoundView {
 }
 
 /** Title status and the single button of the group page's round card. */
-export function resolveFeaturedRoundView(input: {
-  action: RoundViewerAction;
-}): FeaturedRoundView {
+export function resolveFeaturedRoundView(input: { action: RoundViewerAction }): FeaturedRoundView {
   switch (input.action) {
     case 'pick':
       return { status: 'your_pick', cta: 'pick', ctaIsPrimary: true };

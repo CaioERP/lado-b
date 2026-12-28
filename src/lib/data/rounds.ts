@@ -227,10 +227,7 @@ export function ensureGroupRoundsAdvanced(
 }
 
 export const getRoundProgress = cache(
-  async (
-    supabase: SupabaseClient<Database>,
-    roundId: string,
-  ): Promise<RoundProgressMember[]> => {
+  async (supabase: SupabaseClient<Database>, roundId: string): Promise<RoundProgressMember[]> => {
     if (!isUuid(roundId)) {
       return [];
     }
@@ -473,7 +470,9 @@ export const getRoundPageData = cache(
 
     const row = roundRes.data;
     const record = toRoundRecord(row);
-    const state = deriveRoundState(record);
+    // One clock for the whole load, so round.state and status.state cannot disagree.
+    const nowMs = Date.now();
+    const state = deriveRoundState(record, nowMs);
 
     let progress: RoundProgressMember[];
     let status: RoundStatus;
@@ -564,11 +563,11 @@ export const getRoundPageData = cache(
       progress = loadedProgress;
       const hasReviewed =
         progress.find((member) => member.userId === viewerId)?.hasReviewed ?? null;
-      status = resolveRoundStatus(record, {
-        userId: viewerId,
-        canManageGroup: viewerCanManage,
-        hasReviewed,
-      });
+      status = resolveRoundStatus(
+        record,
+        { userId: viewerId, canManageGroup: viewerCanManage, hasReviewed },
+        nowMs,
+      );
       tracks = tracksRes.data ?? [];
       comparison =
         loadedComparison.ratings.length === 0 && loadedComparison.memberCount === 0
@@ -602,11 +601,11 @@ export const getRoundPageData = cache(
       tracks = tracksRes.data ?? [];
       const hasReviewed =
         progress.find((member) => member.userId === viewerId)?.hasReviewed ?? null;
-      status = resolveRoundStatus(record, {
-        userId: viewerId,
-        canManageGroup: viewerCanManage,
-        hasReviewed,
-      });
+      status = resolveRoundStatus(
+        record,
+        { userId: viewerId, canManageGroup: viewerCanManage, hasReviewed },
+        nowMs,
+      );
 
       // Defense-in-depth: never even query scores or track ratings while an open round is blind for this viewer.
       if (status.canSeeScores && row.album) {
@@ -884,7 +883,10 @@ export const getViewerActiveRounds = cache(
       const record = toRoundRecord(row);
       const initialStatus = resolveRoundStatus(record, { userId: viewerId }, nowMs);
 
-      if ((initialStatus.state === 'open' && row.album !== null) || initialStatus.action === 'pick') {
+      if (
+        (initialStatus.state === 'open' && row.album !== null) ||
+        initialStatus.action === 'pick'
+      ) {
         candidates.push({ row, record, initialStatus });
       }
     }

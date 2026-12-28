@@ -134,7 +134,9 @@ export async function RoundRail({ supabase, groupId, roundNumber, viewerId }: Ro
                   <ol aria-label={t('railTracksListAria')} className="divide-y divide-linha">
                     {discTracks.map((track) => {
                       // Defense-in-depth: strictly suppress track averages and favorite badges while blind.
-                      const avg = status.canSeeScores ? (trackGroupAverages[track.id] ?? null) : null;
+                      const avg = status.canSeeScores
+                        ? (trackGroupAverages[track.id] ?? null)
+                        : null;
                       const isFavorite =
                         status.canSeeScores &&
                         favoriteTrack !== null &&

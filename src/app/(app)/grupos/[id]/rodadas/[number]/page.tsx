@@ -300,7 +300,9 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
               aria-label={t('roundAlbumAria')}
               data-testid="round-album-hero"
               data-compact={status.canSeeScores ? 'true' : 'false'}
-              className={status.canSeeScores ? 'flex items-center gap-3.5' : 'flex items-start gap-4'}
+              className={
+                status.canSeeScores ? 'flex items-center gap-3.5' : 'flex items-start gap-4'
+              }
             >
               <Link href={`/album/${round.album.id}`} className="shrink-0">
                 <Cover
@@ -326,7 +328,9 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
                 <p
                   className={
-                    status.canSeeScores ? 'truncate text-caption text-papel/90' : 'text-body text-papel/90'
+                    status.canSeeScores
+                      ? 'truncate text-caption text-papel/90'
+                      : 'text-body text-papel/90'
                   }
                 >
                   {round.album.artist}
@@ -411,7 +415,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
             <p className="max-w-[58ch] text-caption text-encarte">
               {t('awaitingPickHint', { count: group.roundDurationDays })}
             </p>
-            {isViewerPicker ? (
+            {status.action === 'pick' ? (
               <div>
                 <Link
                   href={`/buscar?grupo=${group.id}&rodada=${round.id}`}
