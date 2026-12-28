@@ -97,6 +97,7 @@ const search = {
     one: 'Ver mais 1',
     other: 'Ver mais {count}',
   },
+  suggestionsShowLess: 'Ver menos',
 } as const satisfies NamespaceCatalog;
 
 export default search;

@@ -72,17 +72,23 @@ function SuggestionSection({
       <h2 className="text-sub font-semibold text-papel">{heading}</h2>
       <List aria-label={heading}>{visible.map(renderRow)}</List>
       {overflow.length > 0 ? (
-        <details className="group">
+        <details className="group/more">
           <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption font-semibold text-encarte transition-colors hover:text-papel [&::-webkit-details-marker]:hidden">
-            <span>{t('suggestionsShowMore', { count: overflow.length })}</span>
+            <span className="group-open/more:hidden">
+              {t('suggestionsShowMore', { count: overflow.length })}
+            </span>
+            <span className="hidden group-open/more:inline">{t('suggestionsShowLess')}</span>
+            <span className="sr-only">: {heading}</span>
             <span
               aria-hidden="true"
-              className="inline-block transition-transform motion-reduce:transition-none group-open:rotate-180"
+              className="inline-block transition-transform motion-reduce:transition-none group-open/more:rotate-180"
             >
               ▾
             </span>
           </summary>
-          <List className="border-t border-linha">{overflow.map(renderRow)}</List>
+          <List aria-label={heading} className="border-t border-linha">
+            {overflow.map(renderRow)}
+          </List>
         </details>
       ) : null}
     </section>

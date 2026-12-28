@@ -97,6 +97,7 @@ const search = {
     one: 'Show 1 more',
     other: 'Show {count} more',
   },
+  suggestionsShowLess: 'Show less',
 } as const satisfies MessageShape<typeof ptSearch>;
 
 export default search;
