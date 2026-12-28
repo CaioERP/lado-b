@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createAccountAdminClient } from '@/lib/account/admin';
+import { createAccountAdminClient } from '@/lib/supabase/admin';
 import { matchesDeleteAccountConfirmation } from '@/lib/account/delete';
 import { requireActionUser } from '@/lib/actions/session';
 import { getTranslator } from '@/lib/i18n/messages';

@@ -9,11 +9,11 @@ import {
 import { isValidNotificationKind } from '@/lib/domain/social';
 import { normalizeLocale } from '@/lib/i18n/config';
 import {
-  createPushAdminClient,
   getVapidConfig,
   sendWebPushToSubscriptions,
   verifyPushDispatchBearer,
 } from '@/lib/push/server';
+import { createPushAdminClient } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

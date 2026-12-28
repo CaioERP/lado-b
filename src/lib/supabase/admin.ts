@@ -47,3 +47,29 @@ export function createCatalogAdminClient(): SupabaseClient<Database> | null {
 export function createAdminStatsClient(): SupabaseClient<Database> | null {
   return createServiceRoleClient();
 }
+
+/**
+ * Server-only Supabase admin client built with SUPABASE_SERVICE_ROLE_KEY.
+ *
+ * SECURITY BOUNDARY:
+ * - Strictly server-only (`import 'server-only'`). Never import in client code.
+ * - Used ONLY inside `deleteAccountAction` after verifying the signed-in user via `auth.getUser()`,
+ *   confirming their `@username`, and running `delete_own_account()`, to remove the `auth.users`
+ *   record (`auth.admin.deleteUser`) and best-effort clean up avatar objects.
+ */
+export function createAccountAdminClient(): SupabaseClient<Database> | null {
+  return createServiceRoleClient();
+}
+
+/**
+ * Server-only Supabase admin client built with SUPABASE_SERVICE_ROLE_KEY.
+ *
+ * SECURITY BOUNDARY:
+ * - Strictly server-only (`import 'server-only'`). Never import in client code.
+ * - Used ONLY by `/api/push/dispatch` (after verifying `PUSH_DISPATCH_SECRET`) to read a single
+ *   notification by ID, check its owner's push preferences/subscriptions, and clean up expired
+ *   push endpoints (404/410) or update `last_success_at`.
+ */
+export function createPushAdminClient(): SupabaseClient<Database> | null {
+  return createServiceRoleClient();
+}
