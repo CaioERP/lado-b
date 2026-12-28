@@ -49,53 +49,55 @@ async function getCatalogTranslator() {
   }
 }
 
-async function fetchDeezerJson(
-  path: string,
-  options?: { revalidateSeconds?: number },
-): Promise<DeezerResult<unknown>> {
-  const url = `${DEEZER_API_BASE}${path}`;
-  const t = await getCatalogTranslator();
+export interface DeezerCatalog {
+  searchDeezerAlbums(
+    rawQuery: string,
+    limit?: number,
+  ): Promise<DeezerResult<DeezerAlbumSearchItem[]>>;
+  searchDeezerArtists(
+    rawQuery: string,
+    limit?: number,
+  ): Promise<DeezerResult<DeezerArtistSearchItem[]>>;
+  fetchDeezerAlbumWithTracks(deezerId: number): Promise<DeezerResult<DeezerAlbumBundle>>;
+  fetchDeezerRelatedArtists(
+    artistId: number,
+    limit?: number,
+  ): Promise<DeezerResult<DeezerRelatedArtist[]>>;
+  fetchDeezerArtistAlbums(
+    artistId: number,
+    limit?: number,
+  ): Promise<DeezerResult<DeezerArtistAlbum[]>>;
+  fetchDeezerArtist(artistId: number): Promise<DeezerResult<DeezerArtist>>;
+  fetchDeezerArtistFans(artistId: number): Promise<DeezerResult<number>>;
+  fetchDeezerGenres(): Promise<DeezerResult<DeezerGenreEntry[]>>;
+  fetchDeezerAlbumSummary(deezerId: number): Promise<DeezerResult<DeezerAlbumSummary>>;
+  searchDeezerTracks(
+    rawQuery: string,
+    limit?: number,
+  ): Promise<DeezerResult<DeezerTrackSearchItem[]>>;
+}
 
-  try {
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(DEEZER_TIMEOUT_MS),
-      ...(options?.revalidateSeconds
-        ? { next: { revalidate: options.revalidateSeconds } }
-        : { cache: 'no-store' }),
-    });
+export function createDeezerCatalog(fetchImpl?: typeof fetch): DeezerCatalog {
+  async function fetchDeezerJson(
+    path: string,
+    options?: { revalidateSeconds?: number },
+  ): Promise<DeezerResult<unknown>> {
+    const url = `${DEEZER_API_BASE}${path}`;
+    const t = await getCatalogTranslator();
+    const activeFetch = fetchImpl ?? globalThis.fetch;
 
-    if (response.status === 404) {
-      return {
-        ok: false,
-        reason: 'not_found',
-        message: t('catalogAlbumNotFound'),
-      };
-    }
+    try {
+      const response = await activeFetch(url, {
+        headers: {
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(DEEZER_TIMEOUT_MS),
+        ...(options?.revalidateSeconds
+          ? { next: { revalidate: options.revalidateSeconds } }
+          : { cache: 'no-store' }),
+      });
 
-    if (response.status === 429) {
-      return {
-        ok: false,
-        reason: 'rate_limited',
-        message: t('catalogRateLimited'),
-      };
-    }
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        reason: 'upstream_error',
-        message: t('catalogFetchError'),
-      };
-    }
-
-    const payload: unknown = await response.json();
-    const apiError = extractDeezerError(payload);
-
-    if (apiError) {
-      if (apiError.code === DEEZER_NOT_FOUND_ERROR_CODE) {
+      if (response.status === 404) {
         return {
           ok: false,
           reason: 'not_found',
@@ -103,38 +105,339 @@ async function fetchDeezerJson(
         };
       }
 
-      if (apiError.code === DEEZER_QUOTA_ERROR_CODE) {
+      if (response.status === 429) {
         return {
           ok: false,
           reason: 'rate_limited',
-          message: t('catalogBusy'),
+          message: t('catalogRateLimited'),
+        };
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          reason: 'upstream_error',
+          message: t('catalogFetchError'),
+        };
+      }
+
+      const payload: unknown = await response.json();
+      const apiError = extractDeezerError(payload);
+
+      if (apiError) {
+        if (apiError.code === DEEZER_NOT_FOUND_ERROR_CODE) {
+          return {
+            ok: false,
+            reason: 'not_found',
+            message: t('catalogAlbumNotFound'),
+          };
+        }
+
+        if (apiError.code === DEEZER_QUOTA_ERROR_CODE) {
+          return {
+            ok: false,
+            reason: 'rate_limited',
+            message: t('catalogBusy'),
+          };
+        }
+
+        return {
+          ok: false,
+          reason: 'upstream_error',
+          message: t('catalogApiError'),
+        };
+      }
+
+      return { ok: true, data: payload };
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.name === 'TimeoutError' || error.name === 'AbortError')
+      ) {
+        return {
+          ok: false,
+          reason: 'timeout',
+          message: t('catalogTimeout'),
         };
       }
 
       return {
         ok: false,
         reason: 'upstream_error',
-        message: t('catalogApiError'),
+        message: t('catalogConnectError'),
       };
     }
-
-    return { ok: true, data: payload };
-  } catch (error) {
-    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-      return {
-        ok: false,
-        reason: 'timeout',
-        message: t('catalogTimeout'),
-      };
-    }
-
-    return {
-      ok: false,
-      reason: 'upstream_error',
-      message: t('catalogConnectError'),
-    };
   }
+
+  return {
+    async searchDeezerAlbums(rawQuery, limit = 15) {
+      const query = rawQuery.trim();
+      if (!query) {
+        return { ok: true, data: [] };
+      }
+
+      const boundedLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
+      const encodedQuery = encodeURIComponent(query);
+
+      const response = await fetchDeezerJson(
+        `/search/album?q=${encodedQuery}&limit=${boundedLimit}`,
+        {
+          revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
+        },
+      );
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerSearchResponse(response.data),
+      };
+    },
+
+    async searchDeezerArtists(rawQuery, limit = 5) {
+      const query = rawQuery.trim();
+      if (!query) {
+        return { ok: true, data: [] };
+      }
+
+      const boundedLimit = Math.min(10, Math.max(1, Math.trunc(limit)));
+      const encodedQuery = encodeURIComponent(query);
+
+      const response = await fetchDeezerJson(
+        `/search/artist?q=${encodedQuery}&limit=${boundedLimit}`,
+        {
+          revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
+        },
+      );
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerArtistSearchResponse(response.data),
+      };
+    },
+
+    async fetchDeezerAlbumWithTracks(deezerId) {
+      const t = await getCatalogTranslator();
+      if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidAlbumId'),
+        };
+      }
+
+      const [albumResult, tracksResult] = await Promise.all([
+        fetchDeezerJson(`/album/${deezerId}`),
+        fetchDeezerJson(`/album/${deezerId}/tracks?limit=500`),
+      ]);
+
+      if (!albumResult.ok) {
+        return albumResult;
+      }
+
+      const bundle = mapDeezerAlbumBundle(
+        albumResult.data,
+        tracksResult.ok ? tracksResult.data : null,
+      );
+
+      if (!bundle) {
+        return {
+          ok: false,
+          reason: 'not_found',
+          message: t('catalogAlbumNotFound'),
+        };
+      }
+
+      return { ok: true, data: bundle };
+    },
+
+    async fetchDeezerRelatedArtists(artistId, limit = 20) {
+      if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+        const t = await getCatalogTranslator();
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidArtistId'),
+        };
+      }
+
+      const boundedLimit = Math.min(50, Math.max(1, Math.trunc(limit)));
+      const response = await fetchDeezerJson(`/artist/${artistId}/related?limit=${boundedLimit}`, {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerRelatedArtists(response.data),
+      };
+    },
+
+    async fetchDeezerArtistAlbums(artistId, limit = 50) {
+      if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+        const t = await getCatalogTranslator();
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidArtistId'),
+        };
+      }
+
+      const boundedLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+      const response = await fetchDeezerJson(`/artist/${artistId}/albums?limit=${boundedLimit}`, {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerArtistAlbums(response.data),
+      };
+    },
+
+    async fetchDeezerArtist(artistId) {
+      if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+        const t = await getCatalogTranslator();
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidArtistId'),
+        };
+      }
+
+      const response = await fetchDeezerJson(`/artist/${artistId}`, {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+
+      if (!response.ok) {
+        return response;
+      }
+
+      const artist = mapDeezerArtist(response.data);
+      if (!artist) {
+        const t = await getCatalogTranslator();
+        return {
+          ok: false,
+          reason: 'not_found',
+          message: t('catalogArtistNotFound'),
+        };
+      }
+
+      return { ok: true, data: artist };
+    },
+
+    async fetchDeezerArtistFans(artistId) {
+      if (!Number.isSafeInteger(artistId) || artistId <= 0) {
+        const t = await getCatalogTranslator();
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidArtistId'),
+        };
+      }
+
+      const response = await fetchDeezerJson(`/artist/${artistId}`, {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+      if (!response.ok) {
+        return response;
+      }
+
+      const payload = response.data as { nb_fan?: unknown };
+      const fans = typeof payload.nb_fan === 'number' ? payload.nb_fan : Number(payload.nb_fan);
+      if (!Number.isFinite(fans) || fans < 0) {
+        const t = await getCatalogTranslator();
+        return { ok: false, reason: 'upstream_error', message: t('catalogUnexpectedResponse') };
+      }
+      return { ok: true, data: Math.round(fans) };
+    },
+
+    async fetchDeezerGenres() {
+      const response = await fetchDeezerJson('/genre', {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerGenres(response.data),
+      };
+    },
+
+    async fetchDeezerAlbumSummary(deezerId) {
+      const t = await getCatalogTranslator();
+      if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
+        return {
+          ok: false,
+          reason: 'invalid_input',
+          message: t('catalogInvalidAlbumId'),
+        };
+      }
+
+      const response = await fetchDeezerJson(`/album/${deezerId}`, {
+        revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
+      });
+
+      if (!response.ok) {
+        return response;
+      }
+
+      const summary = mapDeezerAlbumSummary(response.data);
+      if (!summary) {
+        return {
+          ok: false,
+          reason: 'not_found',
+          message: t('catalogAlbumNotFound'),
+        };
+      }
+
+      return { ok: true, data: summary };
+    },
+
+    async searchDeezerTracks(rawQuery, limit = 15) {
+      const query = rawQuery.trim();
+      if (!query) {
+        return { ok: true, data: [] };
+      }
+
+      const boundedLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
+      const encodedQuery = encodeURIComponent(query);
+
+      const response = await fetchDeezerJson(
+        `/search/track?q=${encodedQuery}&limit=${boundedLimit}`,
+        {
+          revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
+        },
+      );
+
+      if (!response.ok) {
+        return response;
+      }
+
+      return {
+        ok: true,
+        data: mapDeezerTrackSearchResponse(response.data),
+      };
+    },
+  };
 }
+
+const defaultCatalog = createDeezerCatalog();
 
 /**
  * Searches albums on Deezer in a single request (no per-result fan-out), cached briefly
@@ -144,26 +447,7 @@ export async function searchDeezerAlbums(
   rawQuery: string,
   limit = 15,
 ): Promise<DeezerResult<DeezerAlbumSearchItem[]>> {
-  const query = rawQuery.trim();
-  if (!query) {
-    return { ok: true, data: [] };
-  }
-
-  const boundedLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
-  const encodedQuery = encodeURIComponent(query);
-
-  const response = await fetchDeezerJson(`/search/album?q=${encodedQuery}&limit=${boundedLimit}`, {
-    revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerSearchResponse(response.data),
-  };
+  return defaultCatalog.searchDeezerAlbums(rawQuery, limit);
 }
 
 /**
@@ -174,26 +458,7 @@ export async function searchDeezerArtists(
   rawQuery: string,
   limit = 5,
 ): Promise<DeezerResult<DeezerArtistSearchItem[]>> {
-  const query = rawQuery.trim();
-  if (!query) {
-    return { ok: true, data: [] };
-  }
-
-  const boundedLimit = Math.min(10, Math.max(1, Math.trunc(limit)));
-  const encodedQuery = encodeURIComponent(query);
-
-  const response = await fetchDeezerJson(`/search/artist?q=${encodedQuery}&limit=${boundedLimit}`, {
-    revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerArtistSearchResponse(response.data),
-  };
+  return defaultCatalog.searchDeezerArtists(rawQuery, limit);
 }
 
 /**
@@ -203,35 +468,7 @@ export async function searchDeezerArtists(
 export async function fetchDeezerAlbumWithTracks(
   deezerId: number,
 ): Promise<DeezerResult<DeezerAlbumBundle>> {
-  const t = await getCatalogTranslator();
-  if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidAlbumId'),
-    };
-  }
-
-  const [albumResult, tracksResult] = await Promise.all([
-    fetchDeezerJson(`/album/${deezerId}`),
-    fetchDeezerJson(`/album/${deezerId}/tracks?limit=500`),
-  ]);
-
-  if (!albumResult.ok) {
-    return albumResult;
-  }
-
-  const bundle = mapDeezerAlbumBundle(albumResult.data, tracksResult.ok ? tracksResult.data : null);
-
-  if (!bundle) {
-    return {
-      ok: false,
-      reason: 'not_found',
-      message: t('catalogAlbumNotFound'),
-    };
-  }
-
-  return { ok: true, data: bundle };
+  return defaultCatalog.fetchDeezerAlbumWithTracks(deezerId);
 }
 
 /**
@@ -242,28 +479,7 @@ export async function fetchDeezerRelatedArtists(
   artistId: number,
   limit = 20,
 ): Promise<DeezerResult<DeezerRelatedArtist[]>> {
-  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
-    const t = await getCatalogTranslator();
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidArtistId'),
-    };
-  }
-
-  const boundedLimit = Math.min(50, Math.max(1, Math.trunc(limit)));
-  const response = await fetchDeezerJson(`/artist/${artistId}/related?limit=${boundedLimit}`, {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerRelatedArtists(response.data),
-  };
+  return defaultCatalog.fetchDeezerRelatedArtists(artistId, limit);
 }
 
 /**
@@ -274,28 +490,7 @@ export async function fetchDeezerArtistAlbums(
   artistId: number,
   limit = 50,
 ): Promise<DeezerResult<DeezerArtistAlbum[]>> {
-  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
-    const t = await getCatalogTranslator();
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidArtistId'),
-    };
-  }
-
-  const boundedLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
-  const response = await fetchDeezerJson(`/artist/${artistId}/albums?limit=${boundedLimit}`, {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerArtistAlbums(response.data),
-  };
+  return defaultCatalog.fetchDeezerArtistAlbums(artistId, limit);
 }
 
 /**
@@ -303,34 +498,7 @@ export async function fetchDeezerArtistAlbums(
  * cached for 7 days via Next's fetch cache.
  */
 export async function fetchDeezerArtist(artistId: number): Promise<DeezerResult<DeezerArtist>> {
-  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
-    const t = await getCatalogTranslator();
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidArtistId'),
-    };
-  }
-
-  const response = await fetchDeezerJson(`/artist/${artistId}`, {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  const artist = mapDeezerArtist(response.data);
-  if (!artist) {
-    const t = await getCatalogTranslator();
-    return {
-      ok: false,
-      reason: 'not_found',
-      message: t('catalogArtistNotFound'),
-    };
-  }
-
-  return { ok: true, data: artist };
+  return defaultCatalog.fetchDeezerArtist(artistId);
 }
 
 /**
@@ -338,47 +506,14 @@ export async function fetchDeezerArtist(artistId: number): Promise<DeezerResult<
  * Used to price friend recommendations, whose popularity isn't in the related-artists payload.
  */
 export async function fetchDeezerArtistFans(artistId: number): Promise<DeezerResult<number>> {
-  if (!Number.isSafeInteger(artistId) || artistId <= 0) {
-    const t = await getCatalogTranslator();
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidArtistId'),
-    };
-  }
-
-  const response = await fetchDeezerJson(`/artist/${artistId}`, {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-  if (!response.ok) {
-    return response;
-  }
-
-  const payload = response.data as { nb_fan?: unknown };
-  const fans = typeof payload.nb_fan === 'number' ? payload.nb_fan : Number(payload.nb_fan);
-  if (!Number.isFinite(fans) || fans < 0) {
-    const t = await getCatalogTranslator();
-    return { ok: false, reason: 'upstream_error', message: t('catalogUnexpectedResponse') };
-  }
-  return { ok: true, data: Math.round(fans) };
+  return defaultCatalog.fetchDeezerArtistFans(artistId);
 }
 
 /**
  * Fetches the Deezer top-level genre dictionary (`/genre`), cached for 7 days.
  */
 export async function fetchDeezerGenres(): Promise<DeezerResult<DeezerGenreEntry[]>> {
-  const response = await fetchDeezerJson('/genre', {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerGenres(response.data),
-  };
+  return defaultCatalog.fetchDeezerGenres();
 }
 
 /**
@@ -388,33 +523,7 @@ export async function fetchDeezerGenres(): Promise<DeezerResult<DeezerGenreEntry
 export async function fetchDeezerAlbumSummary(
   deezerId: number,
 ): Promise<DeezerResult<DeezerAlbumSummary>> {
-  const t = await getCatalogTranslator();
-  if (!Number.isSafeInteger(deezerId) || deezerId <= 0) {
-    return {
-      ok: false,
-      reason: 'invalid_input',
-      message: t('catalogInvalidAlbumId'),
-    };
-  }
-
-  const response = await fetchDeezerJson(`/album/${deezerId}`, {
-    revalidateSeconds: DEEZER_DISCOVERY_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  const summary = mapDeezerAlbumSummary(response.data);
-  if (!summary) {
-    return {
-      ok: false,
-      reason: 'not_found',
-      message: t('catalogAlbumNotFound'),
-    };
-  }
-
-  return { ok: true, data: summary };
+  return defaultCatalog.fetchDeezerAlbumSummary(deezerId);
 }
 
 /**
@@ -425,24 +534,5 @@ export async function searchDeezerTracks(
   rawQuery: string,
   limit = 15,
 ): Promise<DeezerResult<DeezerTrackSearchItem[]>> {
-  const query = rawQuery.trim();
-  if (!query) {
-    return { ok: true, data: [] };
-  }
-
-  const boundedLimit = Math.min(25, Math.max(1, Math.trunc(limit)));
-  const encodedQuery = encodeURIComponent(query);
-
-  const response = await fetchDeezerJson(`/search/track?q=${encodedQuery}&limit=${boundedLimit}`, {
-    revalidateSeconds: DEEZER_SEARCH_CACHE_SECONDS,
-  });
-
-  if (!response.ok) {
-    return response;
-  }
-
-  return {
-    ok: true,
-    data: mapDeezerTrackSearchResponse(response.data),
-  };
+  return defaultCatalog.searchDeezerTracks(rawQuery, limit);
 }

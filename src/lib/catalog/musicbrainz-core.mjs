@@ -579,15 +579,22 @@ function enqueueMusicBrainzRequest(task, options = {}) {
  *
  * @param {string} artist
  * @param {string} title
+ * @param {{
+ *   fetchImpl?: typeof fetch;
+ *   minIntervalMs?: number;
+ *   sleep?: (ms: number) => Promise<void>;
+ *   now?: () => number;
+ * }} [options]
  * @returns {Promise<MusicBrainzLookupStatusResult>}
  */
-export async function lookupMusicBrainzReleaseGroup(artist, title) {
+export async function lookupMusicBrainzReleaseGroup(artist, title, options = {}) {
   const cleanArtist = typeof artist === 'string' ? artist.trim() : '';
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
   if (!cleanArtist || !cleanTitle) {
     return { status: 'not_found' };
   }
 
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const query = buildReleaseGroupQuery(cleanArtist, cleanTitle);
   const params = new URLSearchParams({
     query,
@@ -597,46 +604,53 @@ export async function lookupMusicBrainzReleaseGroup(artist, title) {
   const url = `${MUSICBRAINZ_API_BASE}?${params.toString()}`;
 
   try {
-    return await enqueueMusicBrainzRequest(async () => {
-      const response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': MUSICBRAINZ_USER_AGENT,
-        },
-        signal: AbortSignal.timeout(MUSICBRAINZ_TIMEOUT_MS),
-        cache: 'no-store',
-      });
+    return await enqueueMusicBrainzRequest(
+      async () => {
+        const response = await fetchImpl(url, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': MUSICBRAINZ_USER_AGENT,
+          },
+          signal: AbortSignal.timeout(MUSICBRAINZ_TIMEOUT_MS),
+          cache: 'no-store',
+        });
 
-      if (!response.ok) {
-        return { status: 'error' };
-      }
+        if (!response.ok) {
+          return { status: 'error' };
+        }
 
-      /** @type {unknown} */
-      const payload = await response.json();
-      if (!payload || typeof payload !== 'object') {
-        return { status: 'error' };
-      }
+        /** @type {unknown} */
+        const payload = await response.json();
+        if (!payload || typeof payload !== 'object') {
+          return { status: 'error' };
+        }
 
-      const rawGroups = /** @type {Record<string, unknown>} */ (payload)['release-groups'];
-      if (!Array.isArray(rawGroups)) {
-        return { status: 'not_found' };
-      }
+        const rawGroups = /** @type {Record<string, unknown>} */ (payload)['release-groups'];
+        if (!Array.isArray(rawGroups)) {
+          return { status: 'not_found' };
+        }
 
-      const match = selectBestMusicBrainzReleaseGroup(
-        { artist: cleanArtist, title: cleanTitle },
-        rawGroups,
-      );
+        const match = selectBestMusicBrainzReleaseGroup(
+          { artist: cleanArtist, title: cleanTitle },
+          rawGroups,
+        );
 
-      if (!match) {
-        return { status: 'not_found' };
-      }
+        if (!match) {
+          return { status: 'not_found' };
+        }
 
-      return {
-        status: 'matched',
-        originalYear: match.originalYear,
-        releaseGroupId: match.releaseGroupId,
-      };
-    });
+        return {
+          status: 'matched',
+          originalYear: match.originalYear,
+          releaseGroupId: match.releaseGroupId,
+        };
+      },
+      {
+        minIntervalMs: options.minIntervalMs,
+        sleep: options.sleep,
+        now: options.now,
+      },
+    );
   } catch {
     return { status: 'error' };
   }
