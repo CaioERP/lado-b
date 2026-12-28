@@ -839,6 +839,18 @@ describe('round domain helpers', () => {
       ).toEqual({ kind: 'started', roundNumber: 2 });
     });
 
+    it('shows nothing when the next round could not be loaded', () => {
+      expect(
+        resolveNextRoundNotice({
+          state: 'closed',
+          viewerId: 'u1',
+          roundsEnabled: true,
+          nextRound: 'unknown',
+          predictedPicker: { userId: 'u2', displayName: 'Rafa' },
+        }),
+      ).toBeNull();
+    });
+
     it('returns predicted only when next round does not exist yet', () => {
       expect(
         resolveNextRoundNotice({

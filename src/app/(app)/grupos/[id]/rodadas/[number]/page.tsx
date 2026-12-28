@@ -138,6 +138,9 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
   const canModerate = canManageGroup(viewerRole);
   const ratedMembers = progress.filter((member) => member.hasReviewed);
   const pendingMembers = progress.filter((member) => !member.hasReviewed);
+  // Read from the pending list, so a failed progress load never tells someone they missed the round.
+  const viewerMissedDeadline =
+    round.state === 'closed' && pendingMembers.some((member) => member.userId === session.user.id);
   const isViewerPicker = round.picker?.id === session.user.id;
   const canCloseEarly = canCloseRoundEarly({
     state: round.state,
@@ -521,7 +524,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
         ) : (
           /* State 3: Revealed (open + viewer rated, OR closed) — static result immediately */
           <div className="space-y-6">
-            {round.state === 'closed' && !viewerHasReviewed && round.album ? (
+            {viewerMissedDeadline && round.album ? (
               <Surface
                 as="section"
                 aria-label={t('missedDeadlineAria')}

@@ -129,13 +129,19 @@ export interface RoundPageData {
   tracks: TrackRow[];
   /** Per-track group average scores strictly from current group members; empty whenever blind. */
   trackGroupAverages: Record<string, GroupTrackAverage>;
-  /** Real next round (`number + 1`) loaded only when the current round is closed. */
-  nextRound: {
-    number: number;
-    state: RoundState;
-    pickerId: string | null;
-    pickerName: string | null;
-  } | null;
+  /**
+   * Real next round (`number + 1`), loaded only when the current round is closed. `null` when it does
+   * not exist yet; `'unknown'` when the lookup failed, so nobody mistakes an error for "not created".
+   */
+  nextRound:
+    | {
+        number: number;
+        state: RoundState;
+        pickerId: string | null;
+        pickerName: string | null;
+      }
+    | 'unknown'
+    | null;
 }
 
 export interface OpenAlbumRoundLink {
@@ -543,7 +549,9 @@ export const getRoundPageData = cache(
       favoriteTrack = trackStats.favoriteTrack;
       trackGroupAverages = trackStats.trackGroupAverages;
 
-      if (!nextRoundRes.error && nextRoundRes.data) {
+      if (nextRoundRes.error) {
+        nextRound = 'unknown';
+      } else if (nextRoundRes.data) {
         const nextRow = nextRoundRes.data;
         nextRound = {
           number: nextRow.number,

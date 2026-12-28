@@ -39,7 +39,9 @@ function writeStorageRaw(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Best effort: blocked or full storage must not break the sheet.
+    // Blocked or full storage must not break the sheet. Drop the previous entry too, so a reload
+    // never brings back an older version of the text.
+    removeStorageKey(key);
   }
 }
 
@@ -72,6 +74,8 @@ export function useReviewDraft({
   const draft = state.key === storageKey ? state.draft : createReviewDraft(baseline);
 
   const loadedKeyRef = useRef<string | null>(null);
+  /** Draft as read from storage: rewriting it unedited would renew its expiry on every visit. */
+  const restoredDraftRef = useRef<ReviewDraft | null>(null);
   const dirtyWritesPausedRef = useRef(false);
   const pendingWriteRef = useRef<{
     key: string;
@@ -99,6 +103,7 @@ export function useReviewDraft({
       const restored = parseReviewDraft(raw, activeBaseline, Date.now());
       loadedKeyRef.current = activeKey;
 
+      restoredDraftRef.current = restored;
       if (restored) {
         setState({ key: activeKey, draft: restored });
       } else {
@@ -147,6 +152,10 @@ export function useReviewDraft({
     const activeKey = storageKey;
     const activeDraft = state.draft;
     const activeBaseline = baseline;
+
+    if (activeDraft === restoredDraftRef.current) {
+      return;
+    }
 
     if (!isReviewDraftDirty(activeDraft, activeBaseline)) {
       if (debounceTimerRef.current !== null) {

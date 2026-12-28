@@ -826,20 +826,24 @@ export type NextRoundNotice =
  * Resolves the post-round notice shown below a closed round's header.
  * Reads the real `number + 1` round first (so historical closed rounds never show a stale
  * rotation prediction) and falls back to `predictedPicker` only when the next round does not exist yet.
+ * When that lookup failed (`'unknown'`) there is no notice at all: the prediction could be wrong.
  */
 export function resolveNextRoundNotice(input: {
   state: RoundState;
   viewerId: string;
   roundsEnabled: boolean;
-  nextRound: {
-    number: number;
-    state: RoundState;
-    pickerId: string | null;
-    pickerName: string | null;
-  } | null;
+  nextRound:
+    | {
+        number: number;
+        state: RoundState;
+        pickerId: string | null;
+        pickerName: string | null;
+      }
+    | 'unknown'
+    | null;
   predictedPicker: { userId: string; displayName: string } | null;
 }): NextRoundNotice | null {
-  if (input.state !== 'closed' || !input.roundsEnabled) {
+  if (input.state !== 'closed' || !input.roundsEnabled || input.nextRound === 'unknown') {
     return null;
   }
 
