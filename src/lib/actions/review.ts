@@ -6,7 +6,6 @@ import { isUuid } from '@/lib/data/albums';
 import {
   diffMentionedUserIds,
   extractReviewMentionIds,
-  isMissingRelationError,
   sanitizeReviewMentionsWithValidTargets,
 } from '@/lib/domain/mentions';
 import {
@@ -145,43 +144,28 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     }
   }
 
-  // The server decides whether this is the first rating by asking the database; the client's
-  // `isEditing` is not trusted. If the lookup fails we assume it is NOT the first, so a transient
-  // error never empties someone's queue.
-  const { data: existingReview, error: existingReviewError } = await supabase
-    .from('reviews')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('album_id', input.albumId)
-    .maybeSingle();
-  const isFirstReview = !existingReviewError && existingReview === null;
+  // Saves the review and replaces its quick tags in one DB transaction under RLS.
+  const { data: savedRows, error: saveError } = await supabase.rpc('save_review', {
+    p_album_id: input.albumId,
+    p_score: score,
+    // supabase gen types marks nullable SQL parameters as non-null string.
+    p_body: persistedBody as string,
+    p_favorite_track_id: favoriteTrackId as string,
+    p_tags: tagsResult.value,
+  });
 
-  const { data: savedReview, error: upsertError } = await supabase
-    .from('reviews')
-    .upsert(
-      {
-        user_id: user.id,
-        album_id: input.albumId,
-        score,
-        body: persistedBody,
-        favorite_track_id: favoriteTrackId,
-      },
-      { onConflict: 'user_id,album_id' },
-    )
-    .select('id')
-    .single();
-
-  if (upsertError || !savedReview) {
+  const savedReview = Array.isArray(savedRows) ? savedRows[0] : null;
+  if (saveError || !savedReview) {
     return {
       ok: false,
-      error: mapReviewDbError(upsertError?.code, upsertError?.message ?? '', locale),
+      error: mapReviewDbError(saveError?.code, saveError?.message ?? '', locale),
     };
   }
 
   // Rating an album for the first time takes it out of the listen queue. Editing a rating leaves
   // the queue alone: saving a rated album again is how someone marks "quero reouvir". A failure
   // here is non-fatal, the review is already saved.
-  if (isFirstReview) {
+  if (savedReview.is_first) {
     await supabase
       .from('listen_queue')
       .delete()
@@ -189,37 +173,11 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
       .eq('album_id', input.albumId);
   }
 
-  // Sync quick tags for this review.
-  const { error: deleteTagsError } = await supabase
-    .from('review_tags')
-    .delete()
-    .eq('review_id', savedReview.id);
-
-  if (deleteTagsError) {
-    return { ok: false, error: t('errTagsUpdateFailed') };
-  }
-
-  if (tagsResult.value.length > 0) {
-    const { error: insertTagsError } = await supabase.from('review_tags').insert(
-      tagsResult.value.map((tag) => ({
-        review_id: savedReview.id,
-        tag,
-      })),
-    );
-
-    if (insertTagsError) {
-      return {
-        ok: false,
-        error: mapReviewDbError(insertTagsError.code, insertTagsError.message, locale),
-      };
-    }
-  }
-
-  // Sync @pessoa mentions for blind-safe notifications (graceful if migration not yet applied).
+  // Sync @pessoa mentions for blind-safe notifications (mention failures are intentionally ignored).
   const { data: existingMentions, error: existingMentionsError } = await supabase
     .from('review_mentions')
     .select('mentioned_user_id')
-    .eq('review_id', savedReview.id);
+    .eq('review_id', savedReview.review_id);
 
   if (!existingMentionsError) {
     const { toInsert, toDelete } = diffMentionedUserIds(
@@ -232,27 +190,18 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
       await supabase
         .from('review_mentions')
         .delete()
-        .eq('review_id', savedReview.id)
+        .eq('review_id', savedReview.review_id)
         .in('mentioned_user_id', toDelete);
     }
 
     if (toInsert.length > 0) {
-      const { error: insertMentionsError } = await supabase.from('review_mentions').insert(
+      await supabase.from('review_mentions').insert(
         toInsert.map((mentionedUserId) => ({
-          review_id: savedReview.id,
+          review_id: savedReview.review_id,
           mentioned_user_id: mentionedUserId,
         })),
       );
-      if (
-        insertMentionsError &&
-        !isMissingRelationError(insertMentionsError) &&
-        insertMentionsError.code !== '23505'
-      ) {
-        // Non-fatal: the review itself is already saved.
-      }
     }
-  } else if (!isMissingRelationError(existingMentionsError)) {
-    // Non-fatal: ignore transient mention lookup failure so the saved review still completes.
   }
 
   const { data: viewerProfile } = await supabase
@@ -268,7 +217,7 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
 
   return {
     ok: true,
-    reviewId: savedReview.id,
+    reviewId: savedReview.review_id,
     notice: input.isEditing ? t('noticeUpdated') : t('noticePublished'),
     savedBody: persistedBody,
   };
