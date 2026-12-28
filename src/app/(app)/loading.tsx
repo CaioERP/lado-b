@@ -7,50 +7,21 @@ export default function HomeLoading() {
   const t = useTranslations('common');
 
   return (
-    <SkeletonRegion label={t('loadingHome')} className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <Skeleton rounded="pill" className="h-10 w-10 shrink-0" />
-          <div className="min-w-0 space-y-2">
-            <Skeleton className="h-8 w-40 max-w-full" />
-            <Skeleton className="h-3.5 w-24" />
-          </div>
+    <SkeletonRegion label={t('loadingHome')} className="space-y-6">
+      <div className="flex items-center gap-2 border-b border-linha">
+        <div className="flex h-11 items-center px-3">
+          <Skeleton className="h-4 w-14" />
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Skeleton rounded="control" className="h-11 w-28" />
-          <Skeleton rounded="control" className="h-11 w-32" />
+        <div className="flex h-11 items-center px-3">
+          <Skeleton className="h-4 w-20" />
         </div>
       </div>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <Skeleton className="h-6 w-52 max-w-full" />
-          <Skeleton className="h-4 w-16 shrink-0" />
-        </div>
-
-        <div className="divide-y divide-linha">
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <div key={idx} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Skeleton rounded="cover" className="h-12 w-12 shrink-0" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-4 w-40 max-w-full" />
-                  <Skeleton className="h-3.5 w-28" />
-                  <Skeleton className="h-3.5 w-48 max-w-full" />
-                </div>
-              </div>
-              <Skeleton rounded="control" className="h-11 w-24 shrink-0" />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className="flex items-center gap-5 border-b border-linha pb-3">
-          <Skeleton className="h-5 w-12" />
-          <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-5 w-20" />
+        <div className="flex min-h-11 flex-wrap items-center gap-2">
+          <Skeleton rounded="pill" className="h-8 w-16" />
+          <Skeleton rounded="pill" className="h-8 w-20" />
+          <Skeleton rounded="pill" className="h-8 w-24" />
         </div>
 
         <div className="divide-y divide-linha">
