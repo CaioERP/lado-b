@@ -108,6 +108,8 @@ const rounds = {
   nextRoundViewAction: 'See round {number}',
   nextRoundPredictedSelf: 'Next: your turn',
   nextRoundPredictedOther: 'Next: {name}’s turn',
+  shareCardTitle: 'Round {number} · {groupName}',
+  shareCardText: "{groupName} listened to {albumTitle} in round {number}. Here's how it went:",
 
   // Domain helpers (src/lib/domain/round.ts)
   pickerTurnSelf: 'Your turn to pick',

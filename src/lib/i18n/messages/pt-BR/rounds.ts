@@ -106,6 +106,8 @@ const rounds = {
   nextRoundViewAction: 'Ver rodada {number}',
   nextRoundPredictedSelf: 'Próxima: sua vez',
   nextRoundPredictedOther: 'Próxima: vez de {name}',
+  shareCardTitle: 'Rodada {number} · {groupName}',
+  shareCardText: '{groupName} ouviu {albumTitle} na rodada {number}. Olha o resultado:',
 
   // Domain helpers (src/lib/domain/round.ts)
   pickerTurnSelf: 'Sua vez de escolher',
