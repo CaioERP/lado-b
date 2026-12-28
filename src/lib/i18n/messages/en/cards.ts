@@ -15,6 +15,7 @@ const cards = {
   errGroupNotFound: 'Group not found',
   errRetroUnavailable: 'Recap unavailable',
   errReviewNotFound: 'Review not found',
+  errRoundNotFound: 'Round not found',
   matchBadge: 'Taste match',
   matchYouAnd: 'You and {name}',
   matchGenreAffinityPrefix: 'Genre affinity',
@@ -40,6 +41,12 @@ const cards = {
   retroTopMatch: 'Top match of the period',
   reviewBadge: 'Review',
   reviewFavoriteTrack: 'Favorite track:',
+  roundBadge: 'Round {number}',
+  roundGroupAverage: 'group average',
+  roundRatedOfTotal: '{rated} of {total} rated',
+  roundOutlierHeading: 'Furthest from the group',
+  roundScoreRange: 'Scores from {min} to {max}',
+  roundUnanimous: 'Everyone gave it {score}',
 } as const satisfies MessageShape<typeof ptCards>;
 
 export default cards;

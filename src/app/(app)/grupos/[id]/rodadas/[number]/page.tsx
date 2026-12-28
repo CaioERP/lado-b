@@ -250,7 +250,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
     : null;
 
   const clientNamespaces = canSeeScores
-    ? (['rounds', 'reveal', 'social', 'review'] as const)
+    ? (['rounds', 'reveal', 'social', 'review', 'cards'] as const)
     : (['rounds', 'review', 'album'] as const);
 
   return (
@@ -543,11 +543,13 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
 
             {comparison && comparison.ratings.length > 0 ? (
               <RoundReveal
+                roundId={round.id}
                 roundNumber={round.number}
                 roundState={round.state}
                 groupId={group.id}
                 groupName={group.name}
                 albumId={round.album.id}
+                albumTitle={round.album.title}
                 viewerId={session.user.id}
                 canModerate={canModerate}
                 mean={comparison.mean}

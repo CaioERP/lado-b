@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
+import { ShareCardButton } from '@/components/cards/share-card-button';
 import { ReviewMentionText } from '@/components/reviews/review-mention-text';
 import { RoundPublishedNotice } from '@/components/rounds/round-published-notice';
 import { PolemicaBlock } from '@/components/social/polemica-block';
@@ -12,6 +13,7 @@ import { Score } from '@/components/ui/score';
 import { Surface } from '@/components/ui/surface';
 import { formatGroupScoreAriaLabel, type GroupScoreSummary } from '@/lib/domain/group-score';
 import type { ResolvedReviewMentions } from '@/lib/domain/mentions';
+import { buildCardDownloadFilename } from '@/lib/domain/retention';
 import { formatReviewDatePtBr, formatReviewTag, type ReviewQuickTag } from '@/lib/domain/review';
 import {
   formatMissingMembersLabel,
@@ -20,6 +22,7 @@ import {
   sortRoundReviewsDescending,
   type RoundState,
 } from '@/lib/domain/round';
+import { canShareRoundCard } from '@/lib/domain/round-card';
 import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle, type GroupFavoriteTrack } from '@/lib/domain/track-rating';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
@@ -46,11 +49,13 @@ export interface PendingMemberSummary {
 }
 
 interface RoundRevealProps {
+  roundId: string;
   roundNumber: number;
   roundState: RoundState;
   groupId: string;
   groupName: string;
   albumId?: string;
+  albumTitle: string;
   viewerId: string;
   canModerate: boolean;
   entries: readonly RoundRevealEntry[];
@@ -72,11 +77,13 @@ interface RoundRevealProps {
  * 2. Full reviews list immediately below, sorted highest score first with the viewer's review marked in Agulha.
  */
 export function RoundReveal({
+  roundId,
   roundNumber,
   roundState,
   groupId,
   groupName,
   albumId,
+  albumTitle,
   viewerId,
   canModerate,
   entries,
@@ -159,6 +166,7 @@ export function RoundReveal({
         as="section"
         aria-label={tSocial('groupScoreLabel')}
         data-testid="round-group-card"
+        data-round-id={roundId}
         className="space-y-4 border-contraponto/35"
       >
         <div
@@ -263,6 +271,23 @@ export function RoundReveal({
               size="sm"
               tone="contraponto"
               className="shrink-0"
+            />
+          </div>
+        ) : null}
+
+        {canShareRoundCard(roundState, ratingCount) ? (
+          <div className="flex justify-end border-t border-linha pt-3.5">
+            <ShareCardButton
+              cardUrl={`/api/cards/round/${roundId}`}
+              filename={buildCardDownloadFilename('rodada', `${groupName}-${roundNumber}`)}
+              shareTitle={tRounds('shareCardTitle', { number: roundNumber, groupName })}
+              shareText={tRounds('shareCardText', {
+                groupName,
+                albumTitle,
+                number: roundNumber,
+              })}
+              variant="secondary"
+              compactOnMobile
             />
           </div>
         ) : null}

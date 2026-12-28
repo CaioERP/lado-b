@@ -14,6 +14,7 @@ const cards = {
   errGroupNotFound: 'Grupo não encontrado',
   errRetroUnavailable: 'Retrospectiva indisponível',
   errReviewNotFound: 'Avaliação não encontrada',
+  errRoundNotFound: 'Rodada não encontrada',
   matchBadge: 'Match de gosto',
   matchYouAnd: 'Você e {name}',
   matchGenreAffinityPrefix: 'Afinidade de gênero',
@@ -39,6 +40,12 @@ const cards = {
   retroTopMatch: 'Maior sintonia no período',
   reviewBadge: 'Avaliação',
   reviewFavoriteTrack: 'Faixa favorita:',
+  roundBadge: 'Rodada {number}',
+  roundGroupAverage: 'média do grupo',
+  roundRatedOfTotal: '{rated} de {total} avaliaram',
+  roundOutlierHeading: 'Quem mais discordou',
+  roundScoreRange: 'Notas de {min} a {max}',
+  roundUnanimous: 'Todo mundo deu {score}',
 } as const satisfies NamespaceCatalog;
 
 export default cards;
