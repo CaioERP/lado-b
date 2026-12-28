@@ -854,6 +854,28 @@ describe.skipIf(!DB_URL)('M9 group_album_tags and review_mentions RLS and trigge
       );
       expect(viewerRows.rows).toHaveLength(0);
       await resetRole(db);
+
+      // Quem foi mencionado também ainda não avaliou: a menção fica oculta.
+      await impersonateAuthenticated(db, mentioned);
+      const mentionedRows = await db.query(
+        `select review_id from public.review_mentions where review_id = $1`,
+        [reviewId],
+      );
+      expect(mentionedRows.rows).toHaveLength(0);
+      await resetRole(db);
+
+      // Controle positivo: depois de avaliar, o mesmo leitor passa a ver a menção.
+      await db.query(`insert into public.reviews (user_id, album_id, score) values ($1, $2, 7.0)`, [
+        unratedViewer,
+        albumId,
+      ]);
+      await impersonateAuthenticated(db, unratedViewer);
+      const afterReviewRows = await db.query(
+        `select review_id from public.review_mentions where review_id = $1`,
+        [reviewId],
+      );
+      expect(afterReviewRows.rows).toHaveLength(1);
+      await resetRole(db);
     });
   });
 });

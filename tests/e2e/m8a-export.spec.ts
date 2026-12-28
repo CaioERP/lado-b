@@ -91,6 +91,9 @@ test('signed-in user exports their account JSON from /perfil/editar and sees del
   expect('preferences' in push).toBe(true);
   expect(Array.isArray(push.devices)).toBe(true);
 
+  expect('discovery_snapshot' in data).toBe(true);
+  expect(Array.isArray(data.group_invites_created)).toBe(true);
+
   expect(rawJson).not.toContain('"p256dh"');
   expect(rawJson).not.toContain('"endpoint"');
   expect(rawJson).not.toContain('"token"');

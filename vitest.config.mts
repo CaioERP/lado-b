@@ -26,6 +26,10 @@ export default defineConfig({
           include: ['tests/db/**/*.test.ts'],
           testTimeout: 30_000,
           hookTimeout: 30_000,
+          // Banco de dev compartilhado: poucos workers e timeout folgado evitam
+          // que um teste estoure o tempo sob carga. O vitest recusa projetos
+          // com maxWorkers diferentes no mesmo groupOrder, então o db roda
+          // depois do unit (que segue com os workers padrão).
           maxWorkers: 2,
           sequence: { groupOrder: 1 },
         },
