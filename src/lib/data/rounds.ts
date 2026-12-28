@@ -198,55 +198,70 @@ export interface RoundCardData {
   ratings: RoundCardRating[];
 }
 
+const advancedGroups = cache(() => new Map<string, Promise<void>>());
+
 /**
  * Lazy advancement entrypoint called on group and round page loads.
+ * Memoized per request by `groupId` so concurrent/repeated loaders run the RPC at most once.
  * Ignores errors for non-members (RLS will hide the group anyway).
  */
-export async function advanceGroupRounds(
+export function ensureGroupRoundsAdvanced(
   supabase: SupabaseClient<Database>,
   groupId: string,
 ): Promise<void> {
   if (!isUuid(groupId)) {
-    return;
+    return Promise.resolve();
   }
 
-  await supabase.rpc('advance_group_rounds', { group_id: groupId });
+  const byGroup = advancedGroups();
+  const existing = byGroup.get(groupId);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async () => {
+    await supabase.rpc('advance_group_rounds', { group_id: groupId });
+  })();
+  byGroup.set(groupId, promise);
+  return promise;
 }
 
-export async function getRoundProgress(
-  supabase: SupabaseClient<Database>,
-  roundId: string,
-): Promise<RoundProgressMember[]> {
-  if (!isUuid(roundId)) {
-    return [];
-  }
-
-  const { data, error } = await supabase.rpc('round_progress', { round_id: roundId });
-  if (error || !data) {
-    return [];
-  }
-
-  const items: RoundProgressMember[] = [];
-  for (const row of data) {
-    if (!row.username) {
-      continue;
+export const getRoundProgress = cache(
+  async (
+    supabase: SupabaseClient<Database>,
+    roundId: string,
+  ): Promise<RoundProgressMember[]> => {
+    if (!isUuid(roundId)) {
+      return [];
     }
-    items.push({
-      userId: row.user_id,
-      username: row.username,
-      displayName: row.display_name,
-      avatarUrl: row.avatar_url,
-      avatarColor: row.avatar_color,
-      rotationOrder: row.rotation_order,
-      hasReviewed: Boolean(row.has_reviewed),
-    });
-  }
 
-  return items;
-}
+    const { data, error } = await supabase.rpc('round_progress', { round_id: roundId });
+    if (error || !data) {
+      return [];
+    }
+
+    const items: RoundProgressMember[] = [];
+    for (const row of data) {
+      if (!row.username) {
+        continue;
+      }
+      items.push({
+        userId: row.user_id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url,
+        avatarColor: row.avatar_color,
+        rotationOrder: row.rotation_order,
+        hasReviewed: Boolean(row.has_reviewed),
+      });
+    }
+
+    return items;
+  },
+);
 
 /**
- * Advances the group's rounds lazily (unless already advanced in the current request)
+ * Advances the group's rounds lazily (at most once per group per request)
  * and loads the featured round block + full round history.
  */
 export async function getGroupRoundsOverview(
@@ -255,7 +270,6 @@ export async function getGroupRoundsOverview(
   viewerId: string,
   roundsEnabled: boolean,
   memberIds: readonly string[],
-  options?: { skipAdvance?: boolean },
 ): Promise<GroupRoundsOverview> {
   if (!isUuid(groupId)) {
     return {
@@ -268,9 +282,7 @@ export async function getGroupRoundsOverview(
     };
   }
 
-  if (!options?.skipAdvance) {
-    await advanceGroupRounds(supabase, groupId);
-  }
+  await ensureGroupRoundsAdvanced(supabase, groupId);
 
   const { data: rows, error } = await supabase
     .from('rounds')
@@ -429,7 +441,7 @@ export const getRoundPageData = cache(
     // `advance_group_rounds` never modifies `groups` or `group_members`, so those reads run in
     // parallel with lazy advancement; `rounds` waits until advancement settles.
     const [, group, membersRes] = await Promise.all([
-      advanceGroupRounds(supabase, groupId),
+      ensureGroupRoundsAdvanced(supabase, groupId),
       getGroupRow(supabase, groupId),
       supabase.from('group_members').select('user_id, role').eq('group_id', groupId),
     ]);
@@ -801,7 +813,7 @@ export async function getRoundPickContext(
     return null;
   }
 
-  await advanceGroupRounds(supabase, groupId);
+  await ensureGroupRoundsAdvanced(supabase, groupId);
 
   const { data, error } = await supabase
     .from('rounds')
