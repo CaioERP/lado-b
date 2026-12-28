@@ -69,8 +69,11 @@ test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)'
           .maybeSingle(),
         admin
           .from('albums')
-          .select('id, deezer_id, title, artist, year, original_year, cover_url')
+          .select(
+            'id, deezer_id, title, artist, year, original_year, cover_url, track_count, tracks!tracks_album_id_fkey(id)',
+          )
           .order('created_at', { ascending: true })
+          .limit(1, { referencedTable: 'tracks' })
           .limit(60),
       ],
     );
@@ -98,7 +101,13 @@ test.describe.serial('M8a /descobrir (synthetic snapshot, no live Deezer calls)'
     );
 
     const availableCatalogAlbums = (albumsRes.data ?? []).filter(
-      (album) => !usedAlbumIds.has(album.id) && album.deezer_id > 0,
+      // "Quero ouvir" reimporta da Deezer o disco que tem track_count > 0 mas
+      // nenhuma faixa salva (importOrGetAlbumByDeezerId); um disco sintético
+      // vazado por outro teste falharia ali. Só servem discos importáveis.
+      (album) =>
+        !usedAlbumIds.has(album.id) &&
+        album.deezer_id > 0 &&
+        (album.track_count === 0 || album.tracks.length > 0),
     );
     expect(availableCatalogAlbums.length).toBeGreaterThanOrEqual(5);
 
