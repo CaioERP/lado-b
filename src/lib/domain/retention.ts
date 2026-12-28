@@ -847,7 +847,7 @@ export function getReviewCardScoreFontSize(formattedScore: string): number {
 }
 
 export function buildCardDownloadFilename(
-  kind: 'review' | 'match' | 'retrospectiva',
+  kind: 'review' | 'match' | 'retrospectiva' | 'rodada',
   slug: string,
 ): string {
   const safeSlug = slug
