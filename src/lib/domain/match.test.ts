@@ -67,14 +67,16 @@ describe('match domain helpers', () => {
   });
 
   it('formats standard deviation into human dispersion labels using the polêmica threshold', () => {
-    expect(formatStdDev(null)).toBeNull();
-    expect(formatStdDev(-0.5)).toBeNull();
-    expect(formatStdDev(0)).toBe('notas parecidas');
-    expect(formatStdDev(0.85)).toBe('notas parecidas');
-    expect(formatStdDev(1.0)).toBe('notas variadas');
-    expect(formatStdDev(1.6)).toBe('notas variadas');
-    expect(formatStdDev(1.8)).toBe('grupo dividido');
-    expect(formatStdDev(2.5)).toBe('grupo dividido');
+    expect(formatStdDev(null, 2)).toBeNull();
+    expect(formatStdDev(-0.5, 2)).toBeNull();
+    expect(formatStdDev(0.5, 1)).toBeNull();
+    expect(formatStdDev(0, 2)).toBe('notas parecidas');
+    expect(formatStdDev(0.85, 2)).toBe('notas parecidas');
+    expect(formatStdDev(1.0, 2)).toBe('notas variadas');
+    expect(formatStdDev(1.6, 2)).toBe('notas variadas');
+    expect(formatStdDev(1.7999999999999998, 2)).toBe('grupo dividido');
+    expect(formatStdDev(1.8, 2)).toBe('grupo dividido');
+    expect(formatStdDev(2.5, 2)).toBe('grupo dividido');
   });
 
   it('maps scores to 0..100 axis percentages and stacks colliding dots cleanly', () => {
@@ -169,9 +171,9 @@ describe('match domain helpers', () => {
     expect(formatMeanAbsDiff(1.0, 'en')).toBe('avg. difference of 1.0 point');
     expect(formatMeanAbsDiff(2.45, 'en')).toBe('avg. difference of 2.5 points');
 
-    expect(formatStdDev(0.5, 'en')).toBe('similar scores');
-    expect(formatStdDev(1.2, 'en')).toBe('mixed scores');
-    expect(formatStdDev(2.0, 'en')).toBe('divided group');
+    expect(formatStdDev(0.5, 2, 'en')).toBe('similar scores');
+    expect(formatStdDev(1.2, 2, 'en')).toBe('mixed scores');
+    expect(formatStdDev(2.0, 2, 'en')).toBe('divided group');
   });
 
   it('parses home feed tabs and encodes/decodes cursors safely', () => {

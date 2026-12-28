@@ -1,4 +1,4 @@
-import { isRoundControversial } from '@/lib/domain/round';
+import { isRoundControversial } from '@/lib/domain/score-spread';
 import { formatScore, isValidScore } from '@/lib/domain/score';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';

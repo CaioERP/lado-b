@@ -20,10 +20,8 @@ import {
   formatTimeLeftPtBr,
   getRoundPreviewTracks,
   isPickerDeadlineExpired,
-  isRoundControversial,
   isRoundDetailRailPath,
   isScoreStrongDisagreement,
-  POLEMICA_STDDEV_THRESHOLD,
   resolveNextRoundNotice,
   resolveRoundScoreTone,
   REVEAL_CARD_DURATION_MS,
@@ -33,6 +31,7 @@ import {
   sortRoundReviewsDescending,
   summarizeGroupTrackAverages,
 } from './round';
+import { POLEMICA_STDDEV_THRESHOLD } from './score-spread';
 
 describe('round domain helpers', () => {
   const BASE_MS = Date.parse('2026-12-13T12:00:00.000Z');
@@ -217,14 +216,7 @@ describe('round domain helpers', () => {
     });
   });
 
-  describe('controversy and strong disagreement tone', () => {
-    it('flags controversy only with >= 3 ratings and high spread', () => {
-      expect(isRoundControversial(2, 3.0)).toBe(false);
-      expect(isRoundControversial(4, 1.2)).toBe(false);
-      expect(isRoundControversial(4, null)).toBe(false);
-      expect(isRoundControversial(4, 2.1)).toBe(true);
-    });
-
+  describe('strong disagreement tone', () => {
     it('flags individual strong disagreement using the exact polêmica threshold', () => {
       // Below min ratings (< 3): never conflict
       expect(isScoreStrongDisagreement(2.0, 6.0, 2)).toBe(false);

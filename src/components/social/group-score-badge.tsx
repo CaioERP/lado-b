@@ -2,8 +2,14 @@
 
 import { formatRatedProgress } from '@/lib/domain/group';
 import { formatGroupScoreAriaLabel, type GroupScoreSummary } from '@/lib/domain/group-score';
-import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
+import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
+
+const SOCIAL_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | 'stdDevDivided'> = {
+  similar: 'stdDevSimilar',
+  mixed: 'stdDevMixed',
+  divided: 'stdDevDivided',
+};
 
 export interface GroupScoreBadgeProps {
   groupScore: GroupScoreSummary;
@@ -31,14 +37,8 @@ export function GroupScoreBadge({
   const t = useTranslations('social');
 
   const ariaLabel = formatGroupScoreAriaLabel(groupScore.score, locale);
-  const stdDevText =
-    groupScore.stdDev !== null && Number.isFinite(groupScore.stdDev) && groupScore.stdDev >= 0
-      ? groupScore.stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
-        ? t('stdDevDivided')
-        : groupScore.stdDev < 1.0
-          ? t('stdDevSimilar')
-          : t('stdDevMixed')
-      : null;
+  const spread = classifyScoreSpread(groupScore.stdDev, groupScore.ratedCount);
+  const stdDevText = spread ? t(SOCIAL_SPREAD_KEYS[spread]) : null;
 
   if (variant === 'compact') {
     return (

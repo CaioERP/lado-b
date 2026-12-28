@@ -17,16 +17,22 @@ import { buildCardDownloadFilename } from '@/lib/domain/retention';
 import { formatReviewDatePtBr, formatReviewTag, type ReviewQuickTag } from '@/lib/domain/review';
 import {
   formatMissingMembersLabel,
-  POLEMICA_STDDEV_THRESHOLD,
   resolveRoundScoreTone,
   sortRoundReviewsDescending,
   type RoundState,
 } from '@/lib/domain/round';
+import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { canShareRoundCard } from '@/lib/domain/round-card';
 import type { PolemicaData, ReviewSocialData } from '@/lib/domain/social';
 import { formatTrackDisplayTitle, type GroupFavoriteTrack } from '@/lib/domain/track-rating';
 import { useLocale, useTranslations } from '@/lib/i18n/client';
 import { FaceRuler } from './face-ruler';
+
+const SOCIAL_SPREAD_KEYS: Record<ScoreSpread, 'stdDevSimilar' | 'stdDevMixed' | 'stdDevDivided'> = {
+  similar: 'stdDevSimilar',
+  mixed: 'stdDevMixed',
+  divided: 'stdDevDivided',
+};
 
 export interface RoundRevealEntry {
   reviewId: string;
@@ -141,14 +147,8 @@ export function RoundReveal({
   const missingLabel =
     roundState === 'open' ? formatMissingMembersLabel(pendingMembers, viewerId, locale) : null;
 
-  const stdDevText =
-    ratingCount >= 2 && stdDev !== null && Number.isFinite(stdDev) && stdDev >= 0
-      ? stdDev + 1e-9 >= POLEMICA_STDDEV_THRESHOLD
-        ? tSocial('stdDevDivided')
-        : stdDev < 1.0
-          ? tSocial('stdDevSimilar')
-          : tSocial('stdDevMixed')
-      : null;
+  const spread = classifyScoreSpread(stdDev, ratingCount);
+  const stdDevText = spread ? tSocial(SOCIAL_SPREAD_KEYS[spread]) : null;
 
   const isSingleScore = entries.length === 1;
   const isViewerOnlyScore = isSingleScore && entries[0]?.userId === viewerId;
