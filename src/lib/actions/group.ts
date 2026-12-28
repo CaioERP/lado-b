@@ -1,7 +1,9 @@
 'use server';
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { requireActionUser } from '@/lib/actions/session';
 import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
 import {
@@ -17,7 +19,7 @@ import { isMissingRelationError } from '@/lib/domain/mentions';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
+import type { Database } from '@/lib/supabase/database.types';
 
 export type GroupActionResult<T = undefined> =
   (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
@@ -85,43 +87,17 @@ function mapImportAlbumError(
   }
 }
 
-async function getAuthenticatedClient(locale: Locale) {
-  const tCommon = getTranslator(locale, 'common');
-  const tGroups = getTranslator(locale, 'groups');
-
-  const supabase = await createClient();
-  if (!supabase) {
-    return {
-      ok: false as const,
-      error: tCommon('serviceUnavailable'),
-    };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      ok: false as const,
-      error: tGroups('errSessionExpired'),
-    };
-  }
-
-  return { ok: true as const, supabase, user };
-}
-
 export async function createGroupAction(
   rawName: string,
 ): Promise<GroupActionResult<{ groupId: string }>> {
   const locale = await getLocale();
+  const t = getTranslator(locale, 'groups');
   const validation = validateGroupName(rawName, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -143,22 +119,15 @@ export async function acceptInviteAction(
 ): Promise<GroupActionResult<{ groupId: string; alreadyMember: boolean }>> {
   const locale = await getLocale();
   const tOnboarding = getTranslator(locale, 'onboarding');
-  const tCommon = getTranslator(locale, 'common');
 
   const cleanToken = token.trim();
   if (!cleanToken) {
     return { ok: false, error: getInviteErrorDescription('not_found', locale) };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, tOnboarding('inviteAuthExpired'));
   if (!auth.ok) {
-    return {
-      ok: false,
-      error:
-        auth.error === tCommon('serviceUnavailable')
-          ? tCommon('serviceUnavailable')
-          : tOnboarding('inviteAuthExpired'),
-    };
+    return auth;
   }
 
   const { data, error } = await auth.supabase.rpc('accept_invite', {
@@ -211,7 +180,7 @@ export async function createInviteAction(
     return { ok: false, error: configResult.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -265,7 +234,7 @@ export async function revokeInviteAction(
     return { ok: false, error: t('errInvalidInvite') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -309,7 +278,7 @@ export async function updateGroupSettingsAction(
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -357,7 +326,7 @@ export async function deleteGroupAction(
     return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -400,7 +369,7 @@ export async function leaveGroupAction(
     return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -429,7 +398,7 @@ export async function removeMemberAction(
     return { ok: false, error: t('errInvalidData') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -464,7 +433,7 @@ export async function setMemberRoleAction(
     return { ok: false, error: t('errInvalidRole') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -494,7 +463,7 @@ export async function transferOwnershipAction(
     return { ok: false, error: t('errInvalidData') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -515,7 +484,7 @@ export async function transferOwnershipAction(
 }
 
 async function saveGroupAlbumTags(
-  supabase: NonNullable<Awaited<ReturnType<typeof createClient>>>,
+  supabase: SupabaseClient<Database>,
   groupId: string,
   albumId: string,
   taggedBy: string,
@@ -583,7 +552,7 @@ export async function addAlbumToGroupAction(
     return { ok: false, error: noteResult.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -637,7 +606,7 @@ export async function addDeezerAlbumToGroupAction(
     return { ok: false, error: noteResult.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -703,7 +672,7 @@ export async function removeAlbumFromGroupAction(
     return { ok: false, error: t('errInvalidGroupOrAlbum') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }

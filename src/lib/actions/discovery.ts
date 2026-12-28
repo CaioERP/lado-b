@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
 import { isUuid } from '@/lib/data/albums';
 import {
@@ -17,7 +18,6 @@ import {
 } from '@/lib/domain/discovery';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type DiscoveryQueueActionResult =
   { ok: true; albumId: string; added: boolean } | { ok: false; error: string };
@@ -44,25 +44,16 @@ export async function addDiscoveryAlbumToQueueAction(
 ): Promise<DiscoveryQueueActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'discover');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!isPositiveSafeInt(deezerAlbumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errQueueAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errQueueAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   // Verify friend attribution strictly from the user's saved snapshot (never from client input).
   let recommendedBy: string | null = null;
@@ -114,7 +105,6 @@ export async function submitDiscoveryFeedbackAction(
 ): Promise<DiscoveryFeedbackActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'discover');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!isPositiveSafeInt(deezerAlbumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
@@ -132,19 +122,11 @@ export async function submitDiscoveryFeedbackAction(
     return { ok: false, error: t('errInvalidArtist') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errFeedbackAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errFeedbackAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   let resolvedArtistId: number | null = deezerArtistId ?? null;
   if (resolvedArtistId === null) {
@@ -193,21 +175,12 @@ export async function submitDiscoveryFeedbackAction(
 export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefreshActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'discover');
-  const tCommon = getTranslator(locale, 'common');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errRefreshAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errRefreshAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   const { data: snapshot } = await supabase
     .from('discovery_snapshots')
@@ -255,7 +228,6 @@ export async function undoDiscoveryFeedbackAction(
 ): Promise<DiscoveryFeedbackActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'discover');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!isPositiveSafeInt(deezerAlbumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
@@ -265,19 +237,11 @@ export async function undoDiscoveryFeedbackAction(
     return { ok: false, error: t('errInvalidAction') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errFeedbackAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errFeedbackAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('discovery_feedback')
@@ -308,23 +272,13 @@ export async function loadDiscoveryBatchAction(
 ): Promise<DiscoveryBatchActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'discover');
-  const tCommon = getTranslator(locale, 'common');
 
   const safeLevel = parseDiscoveryLevel(level);
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errRefreshAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errRefreshAuthRequired') };
-  }
-
-  const data = await loadDiscoveryPageData(supabase, user.id, safeLevel);
+  const data = await loadDiscoveryPageData(auth.supabase, auth.user.id, safeLevel);
   return { ok: true, data };
 }

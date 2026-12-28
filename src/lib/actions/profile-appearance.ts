@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import {
   bannerFileNameFromPath,
   BANNER_PHOTO_MAX_BYTES,
@@ -15,7 +16,6 @@ import {
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
-import { createClient } from '@/lib/supabase/server';
 
 export type ProfileAppearanceResult =
   { ok: true; username: string | null } | { ok: false; error: string; field?: AppearanceField };
@@ -122,20 +122,12 @@ export async function saveProfileAppearanceAction(
 ): Promise<ProfileAppearanceResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'profileLook');
-  const tCommon = getTranslator(locale, 'common');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return { ok: false, error: t('errSessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   const validation = validateAppearanceInput(input, user.id);
   if (!validation.ok) {
@@ -245,25 +237,17 @@ export async function saveProfileAppearanceAction(
 export async function setPinnedReviewAction(reviewId: string | null): Promise<PinReviewResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'profileLook');
-  const tCommon = getTranslator(locale, 'common');
   const failure = reviewId === null ? t('errUnpinFailed') : t('errPinFailed');
 
   if (reviewId !== null && !isUuidString(reviewId)) {
     return { ok: false, error: t('errInvalid') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return { ok: false, error: t('errSessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   if (reviewId !== null) {
     const { data: ownReview } = await supabase

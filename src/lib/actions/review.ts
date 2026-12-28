@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import {
   diffMentionedUserIds,
   extractReviewMentionIds,
@@ -16,7 +17,6 @@ import { parseScoreInput } from '@/lib/domain/score';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,7 +63,6 @@ function mapReviewDbError(code: string | undefined, message: string, locale: Loc
 export async function saveReviewAction(input: SaveReviewInput): Promise<SaveReviewResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!UUID_REGEX.test(input.albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
@@ -89,19 +88,11 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     return { ok: false, error: t('errInvalidFavoriteTrack') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errSaveSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errSaveSession') };
-  }
+  const { supabase, user } = auth;
 
   let persistedBody = bodyResult.value;
   let mentionedUserIds: string[] = [];
@@ -291,25 +282,16 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
 export async function deleteReviewAction(albumId: string): Promise<DeleteReviewResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!UUID_REGEX.test(albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errDeleteSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errDeleteSession') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('reviews')

@@ -2,13 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { requireActionUser } from '@/lib/actions/session';
 import { parseScoreInput } from '@/lib/domain/score';
 import { deriveViewerFavoriteTrack } from '@/lib/domain/track-rating';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
-import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -109,7 +109,6 @@ export async function saveTrackRatingAction(
 ): Promise<SaveTrackRatingResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'album');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
     return { ok: false, error: t('errInvalidTrack') };
@@ -120,19 +119,11 @@ export async function saveTrackRatingAction(
     return { ok: false, error: t('errScoreRange') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errTrackSaveSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errTrackSaveSession') };
-  }
+  const { supabase, user } = auth;
 
   const { error: upsertError } = await supabase.from('track_ratings').upsert(
     {
@@ -164,25 +155,16 @@ export async function deleteTrackRatingAction(
 ): Promise<DeleteTrackRatingResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'album');
-  const tCommon = getTranslator(locale, 'common');
 
   if (!UUID_REGEX.test(input.albumId) || !UUID_REGEX.test(input.trackId)) {
     return { ok: false, error: t('errInvalidTrack') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errTrackRemoveSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errTrackRemoveSession') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('track_ratings')

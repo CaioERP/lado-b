@@ -1,12 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import type { PinnableTrackOption } from '@/lib/domain/top-picker';
 import { isTopTracksMode, TOP_TRACKS_SIZE, type TopTracksMode } from '@/lib/domain/top-tracks';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,26 +14,17 @@ export type TopTrackActionResult = { ok: true } | { ok: false; error: string };
 
 export async function pinTopTrackAction(trackId: string): Promise<TopTrackActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
   if (!UUID_REGEX.test(trackId)) {
     return { ok: false, error: tProfile('errInvalidTrack') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTopTracksSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTopTracksSignIn') };
-  }
+  const { supabase, user } = auth;
 
   const [{ data: existingRating }, { data: currentTop }, { data: viewerProfile }] =
     await Promise.all([
@@ -101,26 +92,17 @@ export async function pinTopTrackAction(trackId: string): Promise<TopTrackAction
 
 export async function unpinTopTrackAction(trackId: string): Promise<TopTrackActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
   if (!UUID_REGEX.test(trackId)) {
     return { ok: false, error: tProfile('errInvalidTrack') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTopTracksSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTopTracksSignIn') };
-  }
+  const { supabase, user } = auth;
 
   const [{ data: existingRow }, { data: viewerProfile }] = await Promise.all([
     supabase
@@ -154,26 +136,17 @@ export async function unpinTopTrackAction(trackId: string): Promise<TopTrackActi
 
 export async function setTopTracksModeAction(mode: TopTracksMode): Promise<TopTrackActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
   if (!isTopTracksMode(mode)) {
     return { ok: false, error: tProfile('errTopTracksModeInvalid') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTopTracksSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTopTracksSignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { error: updateError } = await supabase
     .from('profiles')
@@ -201,22 +174,13 @@ export async function listPinnableTopTracksAction(): Promise<
   { ok: true; items: PinnableTrackOption[] } | { ok: false; error: string }
 > {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTopTracksSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTopTracksSignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { data, error } = await supabase
     .from('track_ratings')

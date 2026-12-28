@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const revalidatePath = vi.fn();
 const createClient = vi.fn();
 
+vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 vi.mock('@/lib/i18n/server', () => ({ getLocale: async () => 'pt-BR' }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: () => createClient() }));

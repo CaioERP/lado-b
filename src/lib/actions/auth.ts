@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { requireActionUser } from '@/lib/actions/session';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import {
   getAuthErrorMessages,
@@ -187,20 +188,11 @@ export async function updatePasswordAction(
   const authErrors = getAuthErrorMessages(locale);
   const tAuth = getTranslator(locale, 'auth');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { error: authErrors.serviceUnavailable };
+  const auth = await requireActionUser(locale, tAuth('errSessionExpiredPassword'));
+  if (!auth.ok) {
+    return { error: auth.error };
   }
-
-  // Mutating actions always verify the session server-side with getUser() (not getClaims()).
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { error: tAuth('errSessionExpiredPassword') };
-  }
+  const { supabase, user } = auth;
 
   const hasPassword = hasEmailPasswordIdentity(user);
 

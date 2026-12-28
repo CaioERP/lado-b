@@ -8,8 +8,8 @@ import {
   LOCALE_COOKIE_NAME,
   type Locale,
 } from '@/lib/i18n/config';
+import { getActionUser } from '@/lib/actions/session';
 import { getTranslations } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type SetLocaleActionResult = { ok: true; locale: Locale } | { ok: false; error: string };
 
@@ -28,15 +28,9 @@ export async function setLocaleAction(nextLocale: string): Promise<SetLocaleActi
 
   // For signed-in users, also persist the locale on `profiles.locale` (used by Web Push).
   try {
-    const supabase = await createClient();
-    if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        await supabase.from('profiles').update({ locale: nextLocale }).eq('id', user.id);
-      }
+    const auth = await getActionUser();
+    if (auth.ok) {
+      await auth.supabase.from('profiles').update({ locale: nextLocale }).eq('id', auth.user.id);
     }
   } catch {
     // Keep the cookie switch working even if the profile update fails transiently.

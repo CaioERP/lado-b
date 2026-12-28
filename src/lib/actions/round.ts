@@ -1,12 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type RoundActionResult<T = undefined> =
   (T extends undefined ? { ok: true } : { ok: true; data: T }) | { ok: false; error: string };
@@ -58,33 +58,6 @@ function mapImportAlbumError(
   }
 }
 
-async function getAuthenticatedClient(locale: Locale) {
-  const tCommon = getTranslator(locale, 'common');
-  const tRounds = getTranslator(locale, 'rounds');
-
-  const supabase = await createClient();
-  if (!supabase) {
-    return {
-      ok: false as const,
-      error: tCommon('serviceUnavailable'),
-    };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      ok: false as const,
-      error: tRounds('errSessionExpired'),
-    };
-  }
-
-  return { ok: true as const, supabase, user };
-}
-
 export async function startRoundsAction(
   groupId: string,
 ): Promise<RoundActionResult<{ roundId: string | null }>> {
@@ -95,7 +68,7 @@ export async function startRoundsAction(
     return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -121,7 +94,7 @@ export async function stopRoundsAction(groupId: string): Promise<RoundActionResu
     return { ok: false, error: t('errInvalidGroup') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -172,7 +145,7 @@ export async function closeRoundEarlyAction(
     return { ok: false, error: t('errInvalidRound') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -211,7 +184,7 @@ export async function pickDeezerAlbumForRoundAction(
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }

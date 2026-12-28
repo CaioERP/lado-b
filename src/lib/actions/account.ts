@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createAccountAdminClient } from '@/lib/account/admin';
 import { matchesDeleteAccountConfirmation } from '@/lib/account/delete';
+import { requireActionUser } from '@/lib/actions/session';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type DeleteAccountActionResult = { ok: false; error: string };
 
@@ -14,12 +14,11 @@ export async function deleteAccountAction(
   rawConfirmation: string,
 ): Promise<DeleteAccountActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('deleteSessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
 
   // Ensure the server-only admin client is available before touching any DB records.
@@ -31,14 +30,7 @@ export async function deleteAccountAction(
     };
   }
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('deleteSessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
