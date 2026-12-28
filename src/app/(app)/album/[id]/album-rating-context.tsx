@@ -16,6 +16,7 @@ import {
 } from '@/lib/domain/rating-sheet';
 import type { TrackRatingSummary, ViewerFavoriteTrack } from '@/lib/domain/track-rating';
 import { useTranslations } from '@/lib/i18n/client';
+import { markRoundPublished } from '@/lib/ui/round-published-flag';
 
 interface AlbumRatingContextValue {
   savedReview: AlbumReviewItem | null;
@@ -116,6 +117,7 @@ export function AlbumRatingProvider({
 
       if (!wasExisting && openRounds.length === 1) {
         const targetRound = openRounds[0]!;
+        markRoundPublished(targetRound.groupId, targetRound.roundNumber);
         router.push(`/grupos/${targetRound.groupId}/rodadas/${targetRound.roundNumber}`);
         return;
       }

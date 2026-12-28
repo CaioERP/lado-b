@@ -2,12 +2,13 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { RatingSheet } from '@/components/reviews/rating-sheet';
+import { RatingSheet, type RatingSheetPublishedResult } from '@/components/reviews/rating-sheet';
 import { Button } from '@/components/ui/button';
 import type { TrackRow } from '@/lib/data/albums';
 import { stripAvaliarFromSearch } from '@/lib/domain/rating-sheet';
 import type { TrackRatingSummary } from '@/lib/domain/track-rating';
 import { useTranslations } from '@/lib/i18n/client';
+import { markRoundPublished } from '@/lib/ui/round-published-flag';
 
 interface RoundRatingSheetProps {
   groupId: string;
@@ -55,7 +56,10 @@ export function RoundRatingSheet({
     }
   }
 
-  function handlePublished() {
+  function handlePublished(result: RatingSheetPublishedResult) {
+    if (!result.wasExisting) {
+      markRoundPublished(groupId, roundNumber);
+    }
     setOpen(false);
     if (typeof window !== 'undefined' && window.location.search.includes('avaliar=')) {
       const nextUrl = stripAvaliarFromSearch(cleanRoundPath, window.location.search);

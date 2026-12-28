@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
 import { ReviewMentionText } from '@/components/reviews/review-mention-text';
+import { RoundPublishedNotice } from '@/components/rounds/round-published-notice';
 import { PolemicaBlock } from '@/components/social/polemica-block';
 import { ReviewSocialBar } from '@/components/social/review-social-bar';
 import { Avatar } from '@/components/ui/avatar';
@@ -147,6 +148,12 @@ export function RoundReveal({
 
   return (
     <div data-testid="round-reveal" className="space-y-6">
+      <RoundPublishedNotice
+        key={`${groupId}-${roundNumber}`}
+        groupId={groupId}
+        roundNumber={roundNumber}
+      />
+
       {/* 1. Group summary card */}
       <Surface
         as="section"
