@@ -46,7 +46,7 @@ interface RawTrendingReviewRow {
   user_id: string;
   album_id: string;
   score: number;
-  body?: string | null;
+  body: string | null;
   created_at: string;
   author: {
     id: string;
@@ -107,34 +107,17 @@ function mapRawTrendingRows(rows: readonly RawTrendingReviewRow[]): TrendingRevi
 /**
  * Fetches reviews from the rolling 7-day window strictly through the viewer's RLS-scoped
  * Supabase client so open blind-round reviews hidden by `review_visible_to` are never counted.
+ * Request-memoized so trending, home preview, and right rail share one query per request.
  */
-async function fetchWeeklyReviews(
+const fetchWeeklyReviews = cache(async function fetchWeeklyReviews(
   supabase: SupabaseClient<Database>,
-  includeBody: boolean,
 ): Promise<TrendingReviewInput[]> {
   const since = getWindowSinceIso();
-
-  if (includeBody) {
-    const { data, error } = await supabase
-      .from('reviews')
-      .select(
-        'id, user_id, album_id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
-      )
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(WEEKLY_REVIEWS_LIMIT);
-
-    if (error || !data) {
-      return [];
-    }
-
-    return mapRawTrendingRows(data);
-  }
 
   const { data, error } = await supabase
     .from('reviews')
     .select(
-      'id, user_id, album_id, score, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
+      'id, user_id, album_id, score, body, created_at, author:profiles!reviews_user_id_fkey(id, username, display_name, avatar_url, avatar_color), album:albums!reviews_album_id_fkey(id, title, artist, year, original_year, cover_url)',
     )
     .gte('created_at', since)
     .order('created_at', { ascending: false })
@@ -145,7 +128,7 @@ async function fetchWeeklyReviews(
   }
 
   return mapRawTrendingRows(data);
-}
+});
 
 const TRENDING_REVIEWER_CANDIDATES_LIMIT = 36;
 
@@ -154,7 +137,7 @@ export const getTrendingPageData = cache(async function getTrendingPageData(
   viewerId: string,
   sort: TrendingSort,
 ): Promise<TrendingPageData> {
-  const rows = await fetchWeeklyReviews(supabase, true);
+  const rows = await fetchWeeklyReviews(supabase);
 
   const rankedAlbums = rankTrendingAlbums(rows, {
     sort,
@@ -233,7 +216,7 @@ export async function getHomeTrendingPreview(
   supabase: SupabaseClient<Database>,
   viewerId: string,
 ): Promise<HomeTrendingPreview> {
-  const rows = await fetchWeeklyReviews(supabase, false);
+  const rows = await fetchWeeklyReviews(supabase);
   const items = rankTrendingAlbums(rows, {
     sort: 'avaliados',
     limit: HOME_TRENDING_LIMIT,
@@ -254,13 +237,13 @@ export interface TrendingRailData {
 
 /**
  * Desktop right rail: top albums of the week plus active reviewers to follow.
- * Request-memoized: the home rail and the default rail both render on the server.
+ * Request-memoized and shares the `fetchWeeklyReviews` query with page loaders in the same request.
  */
 export const getTrendingRailData = cache(async function getTrendingRailData(
   supabase: SupabaseClient<Database>,
   viewerId: string,
 ): Promise<TrendingRailData> {
-  const rows = await fetchWeeklyReviews(supabase, false);
+  const rows = await fetchWeeklyReviews(supabase);
   const albums = rankTrendingAlbums(rows, {
     sort: 'avaliados',
     limit: RAIL_ALBUMS_LIMIT,

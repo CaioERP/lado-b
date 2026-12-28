@@ -109,6 +109,7 @@ export function MatchHighlight({
           src={item.coverUrl}
           alt=""
           size="full"
+          sizes="(min-width: 640px) 216px, 136px"
           seed={`${item.artist}-${item.title}`}
           className="transition-opacity group-hover:opacity-90"
         />

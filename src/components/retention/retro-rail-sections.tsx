@@ -170,6 +170,7 @@ export function RetroPolemicaSection({
             src={polemica.albumCoverUrl}
             alt=""
             size="full"
+            sizes="96px"
             seed={`${polemica.albumArtist}-${polemica.albumTitle}`}
           />
         </Link>

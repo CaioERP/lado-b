@@ -272,6 +272,7 @@ export function TopAlbumsSection({
                   src={item.coverUrl}
                   alt=""
                   size="full"
+                  sizes="(min-width: 640px) 165px, calc(50vw - 28px)"
                   seed={`${item.artist}-${item.title}`}
                 />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-vinil/95 via-vinil/80 to-transparent px-2.5 pb-2 pt-10">

@@ -42,6 +42,7 @@ export function RetroRoundsGrid({ groupId, rounds, locale }: RetroRoundsGridProp
                 src={round.coverUrl}
                 alt=""
                 size="full"
+                sizes="(min-width: 640px) 160px, calc(50vw - 26px)"
                 seed={`${round.artist}-${round.title}`}
                 className="transition-opacity group-hover:opacity-90"
               />

@@ -3,6 +3,7 @@ import { getCachedPersonalRetrospective } from '@/lib/data/retention';
 import { getRetroRpcRefTime, parseRetroPeriod, parseRetroRef } from '@/lib/domain/retention';
 import { getLocale } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +12,13 @@ interface RetrospectivaRailPageProps {
 }
 
 export default async function RetrospectivaRailPage({ searchParams }: RetrospectivaRailPageProps) {
-  const [identity, query, locale] = await Promise.all([
+  const [identity, isPhone, query, locale] = await Promise.all([
     getSessionIdentity(),
+    isPhoneRequest(),
     searchParams,
     getLocale(),
   ]);
-  if (!identity) {
+  if (!identity || isPhone) {
     return null;
   }
 

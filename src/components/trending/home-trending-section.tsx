@@ -47,6 +47,7 @@ export async function HomeTrendingSection({ preview }: HomeTrendingSectionProps)
                 src={item.album.coverUrl}
                 alt=""
                 size="full"
+                sizes="(min-width: 640px) 125px, calc(20vw - 14px)"
                 seed={`${item.album.artist}-${item.album.title}`}
               />
               <span

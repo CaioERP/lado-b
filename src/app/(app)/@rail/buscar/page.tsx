@@ -11,6 +11,7 @@ import { getTrendingRailData, type TrendingRailData } from '@/lib/data/trending'
 import { normalizeUnifiedSearchQuery } from '@/lib/domain/search';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,8 +27,12 @@ function firstParam(value: string | string[] | undefined): string {
 }
 
 export default async function BuscarRailPage({ searchParams }: BuscarRailPageProps) {
-  const [session, params] = await Promise.all([getSessionIdentity(), searchParams]);
-  if (!session) {
+  const [session, isPhone, params] = await Promise.all([
+    getSessionIdentity(),
+    isPhoneRequest(),
+    searchParams,
+  ]);
+  if (!session || isPhone) {
     return null;
   }
 

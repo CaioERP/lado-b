@@ -50,6 +50,7 @@ function ShelfGrid({ items, onSelect, onQueue }: ShelfGridProps) {
                   src={c.coverUrl}
                   alt=""
                   size="full"
+                  sizes="(min-width: 768px) 160px, calc(33vw - 21px)"
                   seed={`${c.artistName}-${c.title}`}
                   className="transition-opacity group-hover:opacity-90"
                 />

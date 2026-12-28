@@ -7,6 +7,7 @@ import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,12 +16,13 @@ interface ArtistRailPageProps {
 }
 
 export default async function ArtistRailPage({ params }: ArtistRailPageProps) {
-  const [{ id: rawId }, session, locale] = await Promise.all([
+  const [{ id: rawId }, session, isPhone, locale] = await Promise.all([
     params,
     getSessionIdentity(),
+    isPhoneRequest(),
     getLocale(),
   ]);
-  if (!session) {
+  if (!session || isPhone) {
     return null;
   }
 

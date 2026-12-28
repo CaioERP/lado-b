@@ -45,6 +45,7 @@ export function SearchAlbumTile({
             src={coverUrl}
             alt=""
             size="full"
+            sizes="(min-width: 768px) 125px, calc(33vw - 21px)"
             seed={`${artist}-${title}`}
             className="transition-opacity group-hover:opacity-90"
           />

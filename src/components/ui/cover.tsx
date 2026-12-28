@@ -1,15 +1,25 @@
 import { getCoverPlaceholderTone } from '@/lib/ui/cover';
+import { coverSrcSet } from '@/lib/ui/cover-image';
 
 export type CoverSize = 'xs' | 'sm' | 'md' | 'lg' | 'full';
 
-export interface CoverProps {
+type CoverBaseProps = {
   src?: string | null;
   alt: string;
-  size?: CoverSize;
   seed?: string;
   loading?: 'lazy' | 'eager';
   className?: string;
-}
+};
+
+export type CoverProps =
+  | (CoverBaseProps & {
+      size?: Exclude<CoverSize, 'full'>;
+      sizes?: never;
+    })
+  | (CoverBaseProps & {
+      size: 'full';
+      sizes: string;
+    });
 
 const sizeClasses: Record<CoverSize, string> = {
   xs: 'h-10 w-10',
@@ -19,10 +29,18 @@ const sizeClasses: Record<CoverSize, string> = {
   full: 'w-full aspect-square',
 };
 
+const fixedSizes: Record<Exclude<CoverSize, 'full'>, string> = {
+  xs: '40px',
+  sm: '48px',
+  md: '64px',
+  lg: '(min-width: 640px) 144px, 112px',
+};
+
 export function Cover({
   src,
   alt,
   size = 'md',
+  sizes,
   seed,
   loading = 'lazy',
   className = '',
@@ -37,9 +55,14 @@ export function Cover({
     .join(' ');
 
   if (normalizedSrc) {
+    const srcSet = coverSrcSet(normalizedSrc);
+    const resolvedSizes = size === 'full' ? sizes : fixedSizes[size];
+
     return (
       <div className={frameClass}>
         <img
+          sizes={srcSet ? resolvedSizes : undefined}
+          srcSet={srcSet}
           src={normalizedSrc}
           alt={alt}
           loading={loading}

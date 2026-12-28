@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { RoundRail, RoundRailSkeleton } from '@/components/rounds/round-rail';
 import { isUuid } from '@/lib/data/albums';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,9 +22,13 @@ function parseRoundNumber(raw: string): number | null {
 }
 
 export default async function RoundRailPage({ params }: RoundRailPageProps) {
-  const [session, { id, number }] = await Promise.all([getSessionIdentity(), params]);
+  const [session, isPhone, { id, number }] = await Promise.all([
+    getSessionIdentity(),
+    isPhoneRequest(),
+    params,
+  ]);
   const roundNumber = parseRoundNumber(number);
-  if (!session || !isUuid(id) || roundNumber === null) {
+  if (!session || isPhone || !isUuid(id) || roundNumber === null) {
     return null;
   }
 
