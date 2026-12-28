@@ -39,7 +39,7 @@ test('signed-in user exports their account JSON from /perfil/editar and sees del
   const rawJson = await fs.readFile(filePath!, 'utf8');
   const data = JSON.parse(rawJson) as Record<string, unknown>;
 
-  expect(data.schema_version).toBe(1);
+  expect(data.schema_version).toBe(2);
   expect(typeof data.exported_at).toBe('string');
 
   const profile = data.profile as Record<string, unknown>;
@@ -75,6 +75,25 @@ test('signed-in user exports their account JSON from /perfil/editar and sees del
   expect(Array.isArray(data.comments)).toBe(true);
   expect(Array.isArray(data.reactions)).toBe(true);
   expect(Array.isArray(data.round_picks)).toBe(true);
+  expect(Array.isArray(data.group_albums)).toBe(true);
+
+  const albumTags = data.album_tags as Record<string, unknown>;
+  expect(Array.isArray(albumTags.given)).toBe(true);
+  expect(Array.isArray(albumTags.received)).toBe(true);
+
+  const mentions = data.mentions as Record<string, unknown>;
+  expect(Array.isArray(mentions.made)).toBe(true);
+  expect(Array.isArray(mentions.received)).toBe(true);
+
+  expect(Array.isArray(data.notifications)).toBe(true);
+
+  const push = data.push as Record<string, unknown>;
+  expect('preferences' in push).toBe(true);
+  expect(Array.isArray(push.devices)).toBe(true);
+
+  expect(rawJson).not.toContain('"p256dh"');
+  expect(rawJson).not.toContain('"endpoint"');
+  expect(rawJson).not.toContain('"token"');
 
   // Verify the destructive confirmation dialog gates submission on typing @nina (without submitting!).
   await page.getByRole('button', { name: 'Excluir conta' }).click();

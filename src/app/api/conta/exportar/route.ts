@@ -6,6 +6,13 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
+function firstRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) {
+    return value[0] ?? null;
+  }
+  return value ?? null;
+}
+
 export async function GET() {
   const [locale, supabase] = await Promise.all([getLocale(), createClient()]);
   const tCommon = getTranslator(locale, 'common');
@@ -40,11 +47,19 @@ export async function GET() {
     reactionsRes,
     roundPicksRes,
     discoveryFeedbackRes,
+    groupAlbumsRes,
+    albumTagsGivenRes,
+    albumTagsReceivedRes,
+    mentionsMadeRes,
+    mentionsReceivedRes,
+    notificationsRes,
+    pushPreferencesRes,
+    pushDevicesRes,
   ] = await Promise.all([
     supabase
       .from('profiles')
       .select(
-        'id, username, display_name, bio, avatar_url, avatar_color, top_albums_size, top_tracks_mode, created_at, updated_at',
+        'id, username, display_name, bio, avatar_url, avatar_color, locale, is_public, top_albums_size, top_albums_mode, top_tracks_mode, section_order, hidden_sections, pinned_review_id, now_playing_album_id, now_playing_set_at, banner_mode, banner_pattern, banner_color, banner_album_id, banner_photo_path, created_at, updated_at',
       )
       .eq('id', user.id)
       .maybeSingle(),
@@ -124,6 +139,56 @@ export async function GET() {
       .select('deezer_album_id, deezer_artist_id, kind, created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('group_albums')
+      .select(
+        'note, added_at, group:groups!group_albums_group_id_fkey(id, name), album:albums!group_albums_album_id_fkey(id, deezer_id, title, artist, year, original_year)',
+      )
+      .eq('added_by', user.id)
+      .order('added_at', { ascending: false }),
+    supabase
+      .from('group_album_tags')
+      .select(
+        'created_at, group_album:group_albums!group_album_tags_group_album_fkey(group:groups!group_albums_group_id_fkey(id, name), album:albums!group_albums_album_id_fkey(id, deezer_id, title, artist, year, original_year)), member:group_members!group_album_tags_member_fkey(profile:profiles!group_members_user_id_fkey(username, display_name))',
+      )
+      .eq('tagged_by', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('group_album_tags')
+      .select(
+        'created_at, group_album:group_albums!group_album_tags_group_album_fkey(group:groups!group_albums_group_id_fkey(id, name), album:albums!group_albums_album_id_fkey(id, deezer_id, title, artist, year, original_year)), tagged_by_profile:profiles!group_album_tags_tagged_by_fkey(username, display_name)',
+      )
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('review_mentions')
+      .select(
+        'created_at, review:reviews!review_mentions_review_id_fkey!inner(id, user_id, album:albums!reviews_album_id_fkey(id, deezer_id, title, artist, year, original_year)), mentioned_user:profiles!review_mentions_mentioned_user_id_fkey(username, display_name)',
+      )
+      .eq('review.user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('review_mentions')
+      .select(
+        'created_at, notified_at, review:reviews!review_mentions_review_id_fkey(id, album:albums!reviews_album_id_fkey(id, deezer_id, title, artist, year, original_year), author:profiles!reviews_user_id_fkey(username, display_name))',
+      )
+      .eq('mentioned_user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('notifications')
+      .select('kind, payload, created_at, read_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('push_preferences')
+      .select('disabled_kinds, updated_at')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    supabase
+      .from('push_subscriptions')
+      .select('user_agent, created_at, last_success_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
   ]);
 
   const queryErrors = [
@@ -140,6 +205,14 @@ export async function GET() {
     reactionsRes.error,
     roundPicksRes.error,
     discoveryFeedbackRes.error,
+    groupAlbumsRes.error,
+    albumTagsGivenRes.error,
+    albumTagsReceivedRes.error,
+    mentionsMadeRes.error,
+    mentionsReceivedRes.error,
+    notificationsRes.error,
+    pushPreferencesRes.error,
+    pushDevicesRes.error,
   ].filter(Boolean);
 
   if (queryErrors.length > 0) {
@@ -163,6 +236,48 @@ export async function GET() {
     reactions: reactionsRes.data ?? [],
     roundPicks: roundPicksRes.data ?? [],
     discoveryFeedback: discoveryFeedbackRes.data ?? [],
+    groupAlbums: groupAlbumsRes.data ?? [],
+    albumTagsGiven: (albumTagsGivenRes.data ?? []).map((row) => {
+      const groupAlbum = firstRelation(row.group_album);
+      const member = firstRelation(row.member);
+      return {
+        created_at: row.created_at,
+        group: firstRelation(groupAlbum?.group),
+        album: firstRelation(groupAlbum?.album),
+        person: firstRelation(member?.profile),
+      };
+    }),
+    albumTagsReceived: (albumTagsReceivedRes.data ?? []).map((row) => {
+      const groupAlbum = firstRelation(row.group_album);
+      return {
+        created_at: row.created_at,
+        group: firstRelation(groupAlbum?.group),
+        album: firstRelation(groupAlbum?.album),
+        person: firstRelation(row.tagged_by_profile),
+      };
+    }),
+    mentionsMade: (mentionsMadeRes.data ?? []).map((row) => {
+      const review = firstRelation(row.review);
+      return {
+        created_at: row.created_at,
+        review_id: review?.id ?? null,
+        album: firstRelation(review?.album),
+        mentioned_user: firstRelation(row.mentioned_user),
+      };
+    }),
+    mentionsReceived: (mentionsReceivedRes.data ?? []).map((row) => {
+      const review = firstRelation(row.review);
+      return {
+        created_at: row.created_at,
+        notified_at: row.notified_at,
+        review_id: review?.id ?? null,
+        album: firstRelation(review?.album),
+        author: firstRelation(review?.author),
+      };
+    }),
+    notifications: notificationsRes.data ?? [],
+    pushPreferences: pushPreferencesRes.data ?? null,
+    pushDevices: pushDevicesRes.data ?? [],
   });
 
   const filename = buildExportFilename(profileRes.data?.username, now);
