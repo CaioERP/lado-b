@@ -31,6 +31,7 @@
 ### Task 1: Idioma fora do rodapé
 
 **Files:**
+
 - Modify: `src/app/(app)/layout.tsx` (só o bloco da conta), `src/app/(app)/u/[username]/page.tsx`, `src/components/app/app-footer.tsx`,
   `src/components/app/visitor-shell.tsx`, `src/app/login/page.tsx`, `src/app/conheca/page.tsx`, `src/components/app/language-switch-link.tsx` (só o comentário),
   `docs/ROADMAP.md` (linha "Trocar" do M8f)
@@ -45,9 +46,9 @@
     "Sair"; trocar para inglês e voltar; `document.documentElement.scrollWidth <= 375`; em `/u/leo`, `profile-account-bar` com `toHaveCount(0)`.
 - [ ] **Step 2:** Barra lateral: `LanguageSwitchLink` entre "Privacidade e termos" e "Sair", com as classes do link de privacidade e alinhado à esquerda.
 - [ ] **Step 3:** Próprio perfil: antes de `ProfileBanner`, linha `lg:hidden` alinhada à direita, `data-testid="profile-account-bar"`, com `LanguageSwitchLink` e o form
-  `/auth/signout` (texto `shell.signOut`). Discreta: `text-caption text-encarte`, sem caixa, puxada para cima para não abrir um vão acima do banner.
+      `/auth/signout` (texto `shell.signOut`). Discreta: `text-caption text-encarte`, sem caixa, puxada para cima para não abrir um vão acima do banner.
 - [ ] **Step 4:** Visitante e landing: no cabeçalho, imediatamente antes do "Entrar" (na landing, também antes de "Abrir o app"). Login: canto superior direito da tela, sem
-  tirar o cartão do centro nem cobri-lo em telas baixas.
+      tirar o cartão do centro nem cobri-lo em telas baixas.
 - [ ] **Step 5:** Remover o botão dos quatro rodapés. Buscar em `src` e `docs` textos que digam que a troca fica no rodapé e corrigir.
 - [ ] **Step 6:** `pnpm lint && pnpm typecheck && pnpm test:unit` → PASS. Commit `Idioma: botão no menu, no perfil e no topo`
 
@@ -56,35 +57,38 @@
 **Files:** Modify `src/app/(app)/loading.tsx`
 
 - [ ] **Step 1:** Mesmo ritmo da home (`space-y-6`): barra de duas abas com `border-b border-linha` e `h-11`; três filtros em pílula; quatro itens de feed com
-  o desenho de `src/components/home/home-feed.tsx` (o bloco de feed atual do esqueleto já serve). Sem saudação, botões ou rodadas.
+      o desenho de `src/components/home/home-feed.tsx` (o bloco de feed atual do esqueleto já serve). Sem saudação, botões ou rodadas.
 - [ ] **Step 2:** `pnpm lint && pnpm typecheck` → PASS. Commit `Início: esqueleto igual à tela atual`
 
 ### Task 3: Tela de erro
 
 **Files:**
+
 - Create: `src/components/app/error-screen.tsx`, `src/app/error.tsx`, `src/app/(app)/error.tsx`, `src/app/(app)/@rail/error.tsx`
 - Modify: `src/lib/i18n/messages/pt-BR/common.ts`, `src/lib/i18n/messages/en/common.ts`
 
 **Interfaces:**
+
 - Produces: `ErrorScreen({ error, retry, variant }: { error: unknown; retry: () => void; variant: 'page' | 'inline' })`. Os arquivos `error.tsx` recebem
   `{ error: unknown; retry: () => void }` do Next (nesta versão é `retry`, não `reset`).
 
 - [ ] **Step 1:** Textos:
 
-| Chave | pt-BR | en |
-|---|---|---|
-| `errorTitle` | Algo deu errado | Something went wrong |
+| Chave              | pt-BR                                                            | en                                                      |
+| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| `errorTitle`       | Algo deu errado                                                  | Something went wrong                                    |
 | `errorDescription` | Não foi possível carregar esta tela. Tente de novo em instantes. | This screen could not be loaded. Try again in a moment. |
-| `errorRetry` | Tentar de novo | Try again |
+| `errorRetry`       | Tentar de novo                                                   | Try again                                               |
 
-  O segundo botão reaproveita `notFoundBackHome`.
+O segundo botão reaproveita `notFoundBackHome`.
+
 - [ ] **Step 2:** `ErrorScreen` segue `src/app/not-found.tsx`. `page`: `<main>` de tela cheia com `Wordmark`. `inline`: só o conteúdo, sem `<main>` nem `Wordmark`, porque
-  a casca já os tem. `console.error(error)` em `useEffect`; nunca mostrar `error.message`. "Tentar de novo" é o botão principal; "Voltar ao início" é um
-  `<a href="/">`, que recarrega tudo.
+      a casca já os tem. `console.error(error)` em `useEffect`; nunca mostrar `error.message`. "Tentar de novo" é o botão principal; "Voltar ao início" é um
+      `<a href="/">`, que recarrega tudo.
 - [ ] **Step 3:** `src/app/error.tsx` usa `page`; `src/app/(app)/error.tsx` usa `inline`; `@rail/error.tsx` devolve `null` e registra o erro no console.
 - [ ] **Step 4: Provar.** Com um `throw` temporário, conferir em `next dev`: numa página do app, a casca e o menu continuam e "Tentar de novo" recupera a tela
-  depois de tirar o `throw`; numa página de `@rail`, a página fica inteira e a coluna some; em `/conheca`, aparece a tela cheia. Tirar os `throw` e conferir com
-  `git diff`. Sem `.env.local` no worktree, dizer no relatório o que não deu para provar.
+      depois de tirar o `throw`; numa página de `@rail`, a página fica inteira e a coluna some; em `/conheca`, aparece a tela cheia. Tirar os `throw` e conferir com
+      `git diff`. Sem `.env.local` no worktree, dizer no relatório o que não deu para provar.
 - [ ] **Step 5:** `pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build` → PASS. Commit `Erro: tela própria com tentar de novo`
 
 ## Pronto quando
