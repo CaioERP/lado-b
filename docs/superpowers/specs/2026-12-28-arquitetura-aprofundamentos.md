@@ -10,8 +10,8 @@ Origem: revisão `improve-codebase-architecture` de 28/12. Sete candidatos: regr
 | 1 | B `2026-12-28-arq-b-rotas-da-coluna.md` | 04 tabela de rotas da coluna direita | — |
 | 1 | C `2026-12-28-arq-c-protocolo-das-actions.md` | 06 protocolo das server actions | — |
 | 1 | D `2026-12-28-arq-d-estado-da-rodada.md` | 01 dono do estado da Rodada | — |
-| 2 | E (escrito depois do D) | 02 view da página da Rodada + parte de rounds do 07 | D, A |
-| 3 | F (escrito depois do D e A) | 05 view da página do disco + parte de disco do 07 | D, A |
+| 2 | E `2026-12-28-arq-e-view-da-rodada.md` | 02 view da página da Rodada + parte de rounds do 07 | D, A |
+| 3 | F `2026-12-28-arq-f-view-do-disco.md` | 05 view da página do disco + parte de disco do 07 | D, A |
 
 Os quatro planos da onda 1 tocam arquivos majoritariamente disjuntos. Sobreposições conhecidas (resolver no merge, não evitar): A e D editam `src/lib/domain/round.ts` (A remove `isRoundControversial` e constantes de polêmica; D remove `canCloseRoundEarly`); B remove `isRoundDetailRailPath` de `round.ts`, `isGroupDetailRailPath` de `group-page.ts` e `isNotificationsRailPath` de `notifications.ts`.
 
