@@ -36,6 +36,11 @@ export function queueToggleReducer(
       if (event.base === state.base) {
         return state;
       }
+      if (state.pending && state.before !== null) {
+        // An optimistic call is in flight: keep showing its target, and roll back to the newer
+        // server value if it fails.
+        return { ...state, base: event.base, before: event.base };
+      }
       return {
         ...state,
         base: event.base,

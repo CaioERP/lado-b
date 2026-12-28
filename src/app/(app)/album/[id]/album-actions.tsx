@@ -146,7 +146,7 @@ export function AlbumActions({
     const next = !inQueue;
     runQueue(next, () => toggleListenQueueAction(albumId, next), {
       onSuccess: (result) => {
-        setNotice(result.inQueue ? t('addedToQueue') : t('removedFromQueue'));
+        setNotice((result.inQueue ?? next) ? t('addedToQueue') : t('removedFromQueue'));
       },
       onFailure: setError,
     });

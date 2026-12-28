@@ -75,4 +75,49 @@ describe('queueToggleReducer', () => {
     expect(isInQueue(failedRemove)).toBe(true);
     expect(failedRemove.pending).toBe(false);
   });
+
+  it('rolls an optimistic add back to false', () => {
+    let state = initialQueueToggleState(false);
+    state = queueToggleReducer(state, { type: 'start', target: true, optimistic: true });
+    expect(isInQueue(state)).toBe(true);
+    state = queueToggleReducer(state, { type: 'failure' });
+    expect(isInQueue(state)).toBe(false);
+  });
+
+  it('rolls an optimistic toggle back to a previously confirmed value', () => {
+    let state = initialQueueToggleState(true);
+    state = queueToggleReducer(state, { type: 'start', target: false, optimistic: true });
+    state = queueToggleReducer(state, { type: 'success', inQueue: false });
+    state = queueToggleReducer(state, { type: 'start', target: true, optimistic: true });
+    state = queueToggleReducer(state, { type: 'failure' });
+    expect(isInQueue(state)).toBe(false);
+  });
+
+  it('trusts the server answer over the optimistic target on success', () => {
+    let state = initialQueueToggleState(false);
+    state = queueToggleReducer(state, { type: 'start', target: true, optimistic: true });
+    state = queueToggleReducer(state, { type: 'success', inQueue: false });
+    expect(isInQueue(state)).toBe(false);
+  });
+
+  it('keeps the optimistic target when the server value changes mid-call', () => {
+    let state = initialQueueToggleState(true);
+    state = queueToggleReducer(state, { type: 'start', target: false, optimistic: true });
+    state = queueToggleReducer(state, { type: 'success', inQueue: false });
+    state = queueToggleReducer(state, { type: 'start', target: true, optimistic: true });
+
+    state = queueToggleReducer(state, { type: 'sync', base: false });
+    expect(isInQueue(state)).toBe(true);
+
+    state = queueToggleReducer(state, { type: 'failure' });
+    expect(isInQueue(state)).toBe(false);
+  });
+
+  it('drops the local value when the server value changes during a non optimistic call', () => {
+    let state = initialQueueToggleState(false);
+    state = queueToggleReducer(state, { type: 'start', target: true, optimistic: false });
+    state = queueToggleReducer(state, { type: 'sync', base: true });
+    expect(isInQueue(state)).toBe(true);
+    expect(state.pending).toBe(true);
+  });
 });

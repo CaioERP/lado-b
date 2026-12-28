@@ -59,21 +59,27 @@ export function useListenQueue(
     dispatch({ type: 'start', target, optimistic });
 
     startTransition(async () => {
+      let result: ListenQueueRunResult;
       try {
-        const result = await action();
-        if (!result.ok) {
-          dispatch({ type: 'failure' });
-          callbacks?.onFailure?.(result.error);
-          return;
-        }
-
-        dispatch({ type: 'success', inQueue: result.inQueue ?? target });
-        callbacks?.onSuccess?.(result);
-      } catch {
+        result = await action();
+      } catch (error) {
+        // Roll back, then let the error reach the route error boundary as it did before this hook.
         dispatch({ type: 'failure' });
+        throw error;
       } finally {
         inFlightRef.current = false;
       }
+
+      // Callbacks run before the dispatch so refs they set (focus targets) are in place when the
+      // state change renders, without relying on update batching.
+      if (!result.ok) {
+        callbacks?.onFailure?.(result.error);
+        dispatch({ type: 'failure' });
+        return;
+      }
+
+      callbacks?.onSuccess?.(result);
+      dispatch({ type: 'success', inQueue: result.inQueue ?? target });
     });
   }
 
