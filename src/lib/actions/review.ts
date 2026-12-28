@@ -1,10 +1,11 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidateAfterReviewChange } from '@/lib/actions/revalidate';
+import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import {
   diffMentionedUserIds,
   extractReviewMentionIds,
-  isMissingRelationError,
   sanitizeReviewMentionsWithValidTargets,
 } from '@/lib/domain/mentions';
 import {
@@ -16,9 +17,6 @@ import { parseScoreInput } from '@/lib/domain/score';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SaveReviewInput {
   albumId: string;
@@ -63,9 +61,8 @@ function mapReviewDbError(code: string | undefined, message: string, locale: Loc
 export async function saveReviewAction(input: SaveReviewInput): Promise<SaveReviewResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
-  const tCommon = getTranslator(locale, 'common');
 
-  if (!UUID_REGEX.test(input.albumId)) {
+  if (!isUuid(input.albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
@@ -85,23 +82,15 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   }
 
   const favoriteTrackId = input.favoriteTrackId?.trim() || null;
-  if (favoriteTrackId && !UUID_REGEX.test(favoriteTrackId)) {
+  if (favoriteTrackId && !isUuid(favoriteTrackId)) {
     return { ok: false, error: t('errInvalidFavoriteTrack') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errSaveSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errSaveSession') };
-  }
+  const { supabase, user } = auth;
 
   let persistedBody = bodyResult.value;
   let mentionedUserIds: string[] = [];
@@ -155,43 +144,28 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     }
   }
 
-  // The server decides whether this is the first rating by asking the database; the client's
-  // `isEditing` is not trusted. If the lookup fails we assume it is NOT the first, so a transient
-  // error never empties someone's queue.
-  const { data: existingReview, error: existingReviewError } = await supabase
-    .from('reviews')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('album_id', input.albumId)
-    .maybeSingle();
-  const isFirstReview = !existingReviewError && existingReview === null;
+  // Saves the review and replaces its quick tags in one DB transaction under RLS.
+  const { data: savedRows, error: saveError } = await supabase.rpc('save_review', {
+    p_album_id: input.albumId,
+    p_score: score,
+    // supabase gen types marks nullable SQL parameters as non-null string.
+    p_body: persistedBody as string,
+    p_favorite_track_id: favoriteTrackId as string,
+    p_tags: tagsResult.value,
+  });
 
-  const { data: savedReview, error: upsertError } = await supabase
-    .from('reviews')
-    .upsert(
-      {
-        user_id: user.id,
-        album_id: input.albumId,
-        score,
-        body: persistedBody,
-        favorite_track_id: favoriteTrackId,
-      },
-      { onConflict: 'user_id,album_id' },
-    )
-    .select('id')
-    .single();
-
-  if (upsertError || !savedReview) {
+  const savedReview = Array.isArray(savedRows) ? savedRows[0] : null;
+  if (saveError || !savedReview) {
     return {
       ok: false,
-      error: mapReviewDbError(upsertError?.code, upsertError?.message ?? '', locale),
+      error: mapReviewDbError(saveError?.code, saveError?.message ?? '', locale),
     };
   }
 
   // Rating an album for the first time takes it out of the listen queue. Editing a rating leaves
   // the queue alone: saving a rated album again is how someone marks "quero reouvir". A failure
   // here is non-fatal, the review is already saved.
-  if (isFirstReview) {
+  if (savedReview.is_first) {
     await supabase
       .from('listen_queue')
       .delete()
@@ -199,37 +173,11 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
       .eq('album_id', input.albumId);
   }
 
-  // Sync quick tags for this review.
-  const { error: deleteTagsError } = await supabase
-    .from('review_tags')
-    .delete()
-    .eq('review_id', savedReview.id);
-
-  if (deleteTagsError) {
-    return { ok: false, error: t('errTagsUpdateFailed') };
-  }
-
-  if (tagsResult.value.length > 0) {
-    const { error: insertTagsError } = await supabase.from('review_tags').insert(
-      tagsResult.value.map((tag) => ({
-        review_id: savedReview.id,
-        tag,
-      })),
-    );
-
-    if (insertTagsError) {
-      return {
-        ok: false,
-        error: mapReviewDbError(insertTagsError.code, insertTagsError.message, locale),
-      };
-    }
-  }
-
-  // Sync @pessoa mentions for blind-safe notifications (graceful if migration not yet applied).
+  // Sync @pessoa mentions for blind-safe notifications (mention failures are intentionally ignored).
   const { data: existingMentions, error: existingMentionsError } = await supabase
     .from('review_mentions')
     .select('mentioned_user_id')
-    .eq('review_id', savedReview.id);
+    .eq('review_id', savedReview.review_id);
 
   if (!existingMentionsError) {
     const { toInsert, toDelete } = diffMentionedUserIds(
@@ -242,27 +190,18 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
       await supabase
         .from('review_mentions')
         .delete()
-        .eq('review_id', savedReview.id)
+        .eq('review_id', savedReview.review_id)
         .in('mentioned_user_id', toDelete);
     }
 
     if (toInsert.length > 0) {
-      const { error: insertMentionsError } = await supabase.from('review_mentions').insert(
+      await supabase.from('review_mentions').insert(
         toInsert.map((mentionedUserId) => ({
-          review_id: savedReview.id,
+          review_id: savedReview.review_id,
           mentioned_user_id: mentionedUserId,
         })),
       );
-      if (
-        insertMentionsError &&
-        !isMissingRelationError(insertMentionsError) &&
-        insertMentionsError.code !== '23505'
-      ) {
-        // Non-fatal: the review itself is already saved.
-      }
     }
-  } else if (!isMissingRelationError(existingMentionsError)) {
-    // Non-fatal: ignore transient mention lookup failure so the saved review still completes.
   }
 
   const { data: viewerProfile } = await supabase
@@ -271,18 +210,14 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/');
-  revalidatePath(`/album/${input.albumId}`);
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/grupos', 'layout');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterReviewChange({
+    albumId: input.albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return {
     ok: true,
-    reviewId: savedReview.id,
+    reviewId: savedReview.review_id,
     notice: input.isEditing ? t('noticeUpdated') : t('noticePublished'),
     savedBody: persistedBody,
   };
@@ -291,25 +226,16 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
 export async function deleteReviewAction(albumId: string): Promise<DeleteReviewResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'review');
-  const tCommon = getTranslator(locale, 'common');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errDeleteSession'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errDeleteSession') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('reviews')
@@ -330,14 +256,10 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/');
-  revalidatePath(`/album/${albumId}`);
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/grupos', 'layout');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterReviewChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, notice: t('noticeDeleted') };
 }

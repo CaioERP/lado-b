@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireActionUser } from '@/lib/actions/session';
 import {
   buildTestPushMessage,
   MAX_PUSH_SUBSCRIPTIONS_PER_USER,
@@ -14,7 +15,6 @@ import type { NotificationKind } from '@/lib/domain/social';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { getVapidConfig, sendWebPushToSubscriptions } from '@/lib/push/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type SavePushSubscriptionResult =
   { ok: true; subscriptionCount: number } | { ok: false; error: string };
@@ -58,26 +58,17 @@ export async function savePushSubscription(
 ): Promise<SavePushSubscriptionResult> {
   const locale = await getLocale();
   const tPush = getTranslator(locale, 'push');
-  const tCommon = getTranslator(locale, 'common');
 
   const validation = validatePushSubscriptionInput(input, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const authResult = await requireActionUser(locale, tPush('errSessionExpiredEnable'));
+  if (!authResult.ok) {
+    return authResult;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tPush('errSessionExpiredEnable') };
-  }
+  const { supabase, user } = authResult;
 
   const { endpoint, p256dh, auth, userAgent } = validation.value;
 
@@ -151,29 +142,17 @@ export async function deletePushSubscription(
 ): Promise<DeletePushSubscriptionResult> {
   const locale = await getLocale();
   const tPush = getTranslator(locale, 'push');
-  const tCommon = getTranslator(locale, 'common');
 
   const validation = validatePushEndpoint(rawEndpoint, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tPush('errSessionExpiredDisable'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      ok: false,
-      error: tPush('errSessionExpiredDisable'),
-    };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('push_subscriptions')
@@ -202,26 +181,17 @@ export async function updatePushPreferences(
 ): Promise<UpdatePushPreferencesResult> {
   const locale = await getLocale();
   const tPush = getTranslator(locale, 'push');
-  const tCommon = getTranslator(locale, 'common');
 
   const validation = validateDisabledKinds(disabledKinds, locale);
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tPush('errSessionExpiredPrefs'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tPush('errSessionExpiredPrefs') };
-  }
+  const { supabase, user } = auth;
 
   const { error: upsertError } = await supabase.from('push_preferences').upsert(
     {
@@ -245,21 +215,12 @@ export async function updatePushPreferences(
 export async function sendTestPush(): Promise<SendTestPushResult> {
   const locale = await getLocale();
   const tPush = getTranslator(locale, 'push');
-  const tCommon = getTranslator(locale, 'common');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tPush('errSessionExpiredTest'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tPush('errSessionExpiredTest') };
-  }
+  const { supabase, user } = auth;
 
   const waitSeconds = checkAndRecordTestPushRateLimit(user.id);
   if (waitSeconds > 0) {

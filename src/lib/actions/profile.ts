@@ -2,7 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import {
+  revalidateAfterAvatarChange,
+  revalidateAfterFollowChange,
+  revalidateAfterTopAlbumsSettingChange,
+} from '@/lib/actions/revalidate';
+import { getActionUser, requireActionUser } from '@/lib/actions/session';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
+import { isUuid } from '@/lib/data/albums';
 import {
   extractAvatarStoragePath,
   isValidAvatarUrlForUser,
@@ -21,7 +28,6 @@ import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
 import { getSupabaseEnv } from '@/lib/supabase/env';
-import { createClient } from '@/lib/supabase/server';
 
 export interface OnboardingActionState {
   error?: string;
@@ -45,8 +51,6 @@ export type ProfileVisibilityActionResult =
   { ok: true; isPublic: boolean } | { ok: false; error: string };
 export type TopAlbumsModeActionResult =
   { ok: true; mode: TopAlbumsMode } | { ok: false; error: string };
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function mapProfileSaveError(code: string | undefined, message: string, locale: Locale): string {
   const tOnboarding = getTranslator(locale, 'onboarding');
@@ -87,19 +91,14 @@ export async function completeOnboardingAction(
   const locale = await getLocale();
   const tCommon = getTranslator(locale, 'common');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { error: tCommon('serviceUnavailable') };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  const auth = await getActionUser();
+  if (!auth.ok) {
+    if (auth.reason === 'unavailable') {
+      return { error: tCommon('serviceUnavailable') };
+    }
     redirect('/login');
   }
+  const { supabase, user } = auth;
 
   const rawUsername = String(formData.get('username') ?? '');
   const nextPath = sanitizeNextPath(String(formData.get('next') ?? ''));
@@ -151,19 +150,14 @@ export async function updateProfileAction(
   const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { error: tCommon('serviceUnavailable') };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  const auth = await getActionUser();
+  if (!auth.ok) {
+    if (auth.reason === 'unavailable') {
+      return { error: tCommon('serviceUnavailable') };
+    }
     redirect('/login');
   }
+  const { supabase, user } = auth;
 
   const displayNameResult = validateDisplayName(String(formData.get('display_name') ?? ''), locale);
   const usernameResult = validateUsername(String(formData.get('username') ?? ''), locale);
@@ -274,20 +268,15 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
   const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
-  const supabase = await createClient();
+  const auth = await requireActionUser(locale, tProfile('errAvatarSessionExpired'));
+  if (!auth.ok) {
+    return auth;
+  }
   const env = getSupabaseEnv();
-  if (!supabase || !env) {
+  if (!env) {
     return { ok: false, error: tCommon('serviceUnavailable') };
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errAvatarSessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   if (!isValidAvatarUrlForUser(publicUrl, env.url, user.id)) {
     return { ok: false, error: tProfile('errAvatarUrlInvalid') };
@@ -316,33 +305,20 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
     await supabase.storage.from('avatars').remove([previousPath]);
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/perfil/editar');
-  if (currentProfile?.username) {
-    revalidatePath(`/u/${currentProfile.username}`);
-  }
+  revalidateAfterAvatarChange(currentProfile?.username ?? null);
 
   return { ok: true, avatarUrl: publicUrl };
 }
 
 export async function removeAvatarAction(): Promise<AvatarActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errAvatarRemoveSessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errAvatarRemoveSessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   const { data: currentProfile } = await supabase
     .from('profiles')
@@ -365,11 +341,7 @@ export async function removeAvatarAction(): Promise<AvatarActionResult> {
     await supabase.storage.from('avatars').remove([previousPath]);
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/perfil/editar');
-  if (currentProfile?.username) {
-    revalidatePath(`/u/${currentProfile.username}`);
-  }
+  revalidateAfterAvatarChange(currentProfile?.username ?? null);
 
   return { ok: true, avatarUrl: null };
 }
@@ -379,26 +351,17 @@ export async function followUserAction(
   targetUsername: string,
 ): Promise<SimpleActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(targetUserId)) {
+  if (!isUuid(targetUserId)) {
     return { ok: false, error: tProfile('errInvalidProfile') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errFollowSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errFollowSignIn') };
-  }
+  const { supabase, user } = auth;
 
   if (user.id === targetUserId) {
     return { ok: false, error: tProfile('errFollowSelf') };
@@ -420,16 +383,10 @@ export async function followUserAction(
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/u/${targetUsername}`);
-  revalidatePath(`/u/${targetUsername}/seguidores`);
-  revalidatePath('/buscar');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-    revalidatePath(`/u/${viewerProfile.username}/seguidores`);
-    revalidatePath(`/u/${viewerProfile.username}/seguindo`);
-  }
+  revalidateAfterFollowChange({
+    targetUsername,
+    viewerUsername: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }
@@ -439,26 +396,17 @@ export async function unfollowUserAction(
   targetUsername: string,
 ): Promise<SimpleActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(targetUserId)) {
+  if (!isUuid(targetUserId)) {
     return { ok: false, error: tProfile('errInvalidProfile') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errUnfollowSignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errUnfollowSignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('follows')
@@ -476,16 +424,10 @@ export async function unfollowUserAction(
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/u/${targetUsername}`);
-  revalidatePath(`/u/${targetUsername}/seguidores`);
-  revalidatePath('/buscar');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-    revalidatePath(`/u/${viewerProfile.username}/seguidores`);
-    revalidatePath(`/u/${viewerProfile.username}/seguindo`);
-  }
+  revalidateAfterFollowChange({
+    targetUsername,
+    viewerUsername: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }
@@ -494,26 +436,17 @@ export async function updateProfileVisibilityAction(
   isPublic: boolean,
 ): Promise<ProfileVisibilityActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
   if (typeof isPublic !== 'boolean') {
     return { ok: false, error: tProfile('errVisibilityInvalid') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errVisibilitySessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errVisibilitySessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   const { data: updated, error: updateError } = await supabase
     .from('profiles')
@@ -541,7 +474,6 @@ export async function updateTopAlbumsModeAction(
   mode: TopAlbumsMode,
 ): Promise<TopAlbumsModeActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profileEdit');
 
   const validation = validateTopAlbumsMode(mode, locale);
@@ -549,19 +481,11 @@ export async function updateTopAlbumsModeAction(
     return { ok: false, error: validation.error };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTop4SessionExpired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTop4SessionExpired') };
-  }
+  const { supabase, user } = auth;
 
   const { data: updated, error: updateError } = await supabase
     .from('profiles')
@@ -577,10 +501,7 @@ export async function updateTopAlbumsModeAction(
     };
   }
 
-  revalidatePath('/perfil/editar');
-  if (updated.username) {
-    revalidatePath(`/u/${updated.username}`);
-  }
+  revalidateAfterTopAlbumsSettingChange(updated.username ?? null);
 
   return { ok: true, mode: resolveTopAlbumsMode(updated.top_albums_mode) };
 }

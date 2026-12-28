@@ -1,40 +1,33 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import {
+  revalidateAfterTopAlbumsSettingChange,
+  revalidateAfterTopPinChange,
+} from '@/lib/actions/revalidate';
+import { requireActionUser } from '@/lib/actions/session';
+import { isUuid } from '@/lib/data/albums';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { isTopAlbumsSize, resolveTopAlbumsSize } from '@/lib/domain/top-albums';
 import type { PinnableAlbumOption } from '@/lib/domain/top-picker';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TopAlbumActionResult =
   { ok: true; position: number | null } | { ok: false; error: string };
 
 export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: tProfile('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTop4SignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTop4SignIn') };
-  }
+  const { supabase, user } = auth;
 
   const [{ data: existingReview }, { data: currentTop }, { data: viewerProfile }] =
     await Promise.all([
@@ -96,36 +89,27 @@ export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumAction
     return { ok: false, error: tProfile('errTop4PinFailed') };
   }
 
-  revalidatePath(`/album/${albumId}`);
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, position: freePosition };
 }
 
 export async function unpinTopAlbumAction(albumId: string): Promise<TopAlbumActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: tProfile('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTop4SignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTop4SignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { error: deleteError } = await supabase
     .from('profile_top_albums')
@@ -143,36 +127,27 @@ export async function unpinTopAlbumAction(albumId: string): Promise<TopAlbumActi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/album/${albumId}`);
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, position: null };
 }
 
 export async function setTopAlbumsSizeAction(size: number): Promise<TopAlbumActionResult> {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
   if (!isTopAlbumsSize(size)) {
     return { ok: false, error: tProfile('errTopSizeInvalid') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTop4SignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTop4SignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { error: updateError } = await supabase
     .from('profiles')
@@ -189,10 +164,7 @@ export async function setTopAlbumsSizeAction(size: number): Promise<TopAlbumActi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/perfil/editar');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopAlbumsSettingChange(viewerProfile?.username ?? null);
 
   return { ok: true, position: null };
 }
@@ -201,22 +173,13 @@ export async function listPinnableTopAlbumsAction(): Promise<
   { ok: true; items: PinnableAlbumOption[] } | { ok: false; error: string }
 > {
   const locale = await getLocale();
-  const tCommon = getTranslator(locale, 'common');
   const tProfile = getTranslator(locale, 'profile');
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, tProfile('errTop4SignIn'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: tProfile('errTop4SignIn') };
-  }
+  const { supabase, user } = auth;
 
   const { data, error } = await supabase
     .from('reviews')

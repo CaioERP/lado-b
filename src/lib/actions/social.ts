@@ -1,6 +1,10 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import {
+  revalidateAfterNotificationsRead,
+  revalidateAfterReviewSocialChange,
+} from '@/lib/actions/revalidate';
+import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import {
   getNotificationsActivityPage,
@@ -15,58 +19,12 @@ import {
   type ReactionKind,
   type ReviewCommentItem,
 } from '@/lib/domain/social';
-import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
 
 export type SocialActionResult<T = undefined> =
   | (T extends undefined ? { ok: true; notice?: string } : { ok: true; data: T; notice?: string })
   | { ok: false; error: string };
-
-interface RevalidationContext {
-  groupId: string;
-  albumId?: string;
-  roundNumber?: number;
-}
-
-async function getAuthenticatedClient(locale: Locale) {
-  const tCommon = getTranslator(locale, 'common');
-  const tSocial = getTranslator(locale, 'social');
-
-  const supabase = await createClient();
-  if (!supabase) {
-    return {
-      ok: false as const,
-      error: tCommon('serviceUnavailable'),
-    };
-  }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return {
-      ok: false as const,
-      error: tSocial('errSessionExpired'),
-    };
-  }
-
-  return { ok: true as const, supabase, user };
-}
-
-function revalidateSocialPaths(ctx: RevalidationContext): void {
-  revalidatePath(`/grupos/${ctx.groupId}`);
-  if (ctx.roundNumber !== undefined) {
-    revalidatePath(`/grupos/${ctx.groupId}/rodadas/${ctx.roundNumber}`);
-  }
-  if (ctx.albumId) {
-    revalidatePath(`/album/${ctx.albumId}`);
-  }
-  revalidatePath('/notificacoes');
-}
 
 export async function toggleReactionAction(input: {
   groupId: string;
@@ -86,7 +44,7 @@ export async function toggleReactionAction(input: {
     return { ok: false, error: t('errInvalidReaction') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -117,7 +75,7 @@ export async function toggleReactionAction(input: {
       return { ok: false, error: t('errReactionRemoveFailed') };
     }
 
-    revalidateSocialPaths(input);
+    revalidateAfterReviewSocialChange(input);
     return { ok: true, data: { reacted: false } };
   }
 
@@ -130,7 +88,7 @@ export async function toggleReactionAction(input: {
 
   if (insertError) {
     if (insertError.code === '23505') {
-      revalidateSocialPaths(input);
+      revalidateAfterReviewSocialChange(input);
       return { ok: true, data: { reacted: true } };
     }
     if (insertError.code === '42501') {
@@ -142,7 +100,7 @@ export async function toggleReactionAction(input: {
     return { ok: false, error: t('errReactionSaveFailed') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
   return { ok: true, data: { reacted: true } };
 }
 
@@ -165,7 +123,7 @@ export async function createCommentAction(input: {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -193,7 +151,7 @@ export async function createCommentAction(input: {
     return { ok: false, error: t('errCommentPublishFailed') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
 
   return {
     ok: true,
@@ -235,7 +193,7 @@ export async function editCommentAction(input: {
     return { ok: false, error: validation.error };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -257,7 +215,7 @@ export async function editCommentAction(input: {
     return { ok: false, error: t('errCommentEditOwnOnly') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
 
   return {
     ok: true,
@@ -282,7 +240,7 @@ export async function deleteCommentAction(input: {
     return { ok: false, error: t('errInvalidComment') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, t('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -303,7 +261,7 @@ export async function deleteCommentAction(input: {
     return { ok: false, error: t('errCommentDeleteUnauthorized') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
   return { ok: true, notice: t('commentDeletedNotice') };
 }
 
@@ -318,13 +276,14 @@ export async function markNotificationsReadAction(
 ): Promise<SocialActionResult> {
   const locale = await getLocale();
   const tNotif = getTranslator(locale, 'notifications');
+  const tSocial = getTranslator(locale, 'social');
 
   const validIds = Array.from(new Set(notificationIds.filter((id) => isUuid(id)))).slice(0, 100);
   if (validIds.length === 0) {
     return { ok: false, error: tNotif('errInvalidNotification') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, tSocial('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -340,8 +299,7 @@ export async function markNotificationsReadAction(
     return { ok: false, error: tNotif('errMarkReadFailed') };
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/notificacoes');
+  revalidateAfterNotificationsRead();
   return { ok: true };
 }
 
@@ -350,6 +308,7 @@ export async function markAllNotificationsReadAction(options?: {
 }): Promise<SocialActionResult> {
   const locale = await getLocale();
   const tNotif = getTranslator(locale, 'notifications');
+  const tSocial = getTranslator(locale, 'social');
 
   const requestedKinds = options?.kinds;
   let validKinds: NotificationKind[] | null = null;
@@ -365,7 +324,7 @@ export async function markAllNotificationsReadAction(options?: {
     validKinds = filtered;
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, tSocial('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }
@@ -386,8 +345,7 @@ export async function markAllNotificationsReadAction(options?: {
     return { ok: false, error: tNotif('errMarkAllReadFailed') };
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/notificacoes');
+  revalidateAfterNotificationsRead();
   return { ok: true, notice: tNotif('allMarkedReadNotice') };
 }
 
@@ -396,6 +354,7 @@ export async function loadMoreNotificationsAction(
 ): Promise<SocialActionResult<NotificationsActivityPage>> {
   const locale = await getLocale();
   const tNotif = getTranslator(locale, 'notifications');
+  const tSocial = getTranslator(locale, 'social');
 
   if (!cursor || !isUuid(cursor.id)) {
     return { ok: false, error: tNotif('errLoadMoreFailed') };
@@ -413,7 +372,7 @@ export async function loadMoreNotificationsAction(
     return { ok: false, error: tNotif('errLoadMoreFailed') };
   }
 
-  const auth = await getAuthenticatedClient(locale);
+  const auth = await requireActionUser(locale, tSocial('errSessionExpired'));
   if (!auth.ok) {
     return auth;
   }

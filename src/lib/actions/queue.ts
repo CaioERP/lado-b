@@ -1,27 +1,15 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { insertListenQueueRow } from '@/lib/actions/queue-insert';
+import { revalidateAfterQueueChange } from '@/lib/actions/revalidate';
+import { requireActionUser } from '@/lib/actions/session';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
+import { isUuid } from '@/lib/data/albums';
 import { getTranslator } from '@/lib/i18n/messages';
 import { getLocale } from '@/lib/i18n/server';
-import { createClient } from '@/lib/supabase/server';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type QueueActionResult = { ok: true; inQueue: boolean } | { ok: false; error: string };
 export type DeezerQueueActionResult = { ok: true; albumId: string } | { ok: false; error: string };
-
-function revalidateQueueViews(albumId: string) {
-  revalidatePath('/');
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/descobrir');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  revalidatePath('/match/[username]', 'page');
-  revalidatePath(`/album/${albumId}`);
-}
 
 export async function toggleListenQueueAction(
   albumId: string,
@@ -30,29 +18,20 @@ export async function toggleListenQueueAction(
 ): Promise<QueueActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'queue');
-  const tCommon = getTranslator(locale, 'common');
 
-  if (!UUID_REGEX.test(albumId)) {
+  if (!isUuid(albumId)) {
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  if (recommendedBy !== undefined && recommendedBy !== null && !UUID_REGEX.test(recommendedBy)) {
+  if (recommendedBy !== undefined && recommendedBy !== null && !isUuid(recommendedBy)) {
     return { ok: false, error: t('errInvalidRecommendation') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   if (nextInQueue) {
     const insertResult = await insertListenQueueRow(supabase, {
@@ -75,7 +54,7 @@ export async function toggleListenQueueAction(
     }
   }
 
-  revalidateQueueViews(albumId);
+  revalidateAfterQueueChange(albumId);
 
   return { ok: true, inQueue: nextInQueue };
 }
@@ -89,7 +68,6 @@ export async function addDeezerAlbumToQueueAction(
 ): Promise<DeezerQueueActionResult> {
   const locale = await getLocale();
   const t = getTranslator(locale, 'queue');
-  const tCommon = getTranslator(locale, 'common');
 
   if (
     typeof deezerAlbumId !== 'number' ||
@@ -99,19 +77,11 @@ export async function addDeezerAlbumToQueueAction(
     return { ok: false, error: t('errInvalidAlbum') };
   }
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return { ok: false, error: tCommon('serviceUnavailable') };
+  const auth = await requireActionUser(locale, t('errAuthRequired'));
+  if (!auth.ok) {
+    return auth;
   }
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: t('errAuthRequired') };
-  }
+  const { supabase, user } = auth;
 
   const result = await importAndQueueDeezerAlbum(supabase, {
     userId: user.id,
@@ -124,7 +94,7 @@ export async function addDeezerAlbumToQueueAction(
     };
   }
 
-  revalidateQueueViews(result.albumId);
+  revalidateAfterQueueChange(result.albumId);
 
   return { ok: true, albumId: result.albumId };
 }

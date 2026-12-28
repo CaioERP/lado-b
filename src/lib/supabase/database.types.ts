@@ -2037,6 +2037,19 @@ export type Database = {
           username: string;
         }[];
       };
+      save_review: {
+        Args: {
+          p_album_id: string;
+          p_body: string;
+          p_favorite_track_id: string;
+          p_score: number;
+          p_tags: string[];
+        };
+        Returns: {
+          is_first: boolean;
+          review_id: string;
+        }[];
+      };
       search_profiles: {
         Args: { max_results?: number; search_query: string };
         Returns: {

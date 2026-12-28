@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const revalidatePath = vi.fn();
 const createClient = vi.fn();
 
+vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 vi.mock('@/lib/i18n/server', () => ({ getLocale: async () => 'pt-BR' }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: () => createClient() }));
@@ -19,33 +20,27 @@ interface QueryState {
   filters: Record<string, unknown>;
 }
 
+interface RpcCall {
+  fn: string;
+  args: Record<string, unknown>;
+}
+
 interface FakeOptions {
-  /** Whether the viewer already rated the album. */
-  existingReview: boolean;
-  /** Make the "already rated?" lookup fail. */
-  lookupFails?: boolean;
+  /** Whether the DB reports this as the viewer's first rating on the album. */
+  isFirst: boolean;
+  /** Make the `save_review` RPC return an error. */
+  rpcFails?: boolean;
+  /** Make the `save_review` RPC return an empty result set. */
+  rpcEmpty?: boolean;
   /** Make the queue delete fail. */
   queueDeleteFails?: boolean;
-  /** Make the review upsert fail. */
-  upsertFails?: boolean;
 }
 
 function makeSupabase(options: FakeOptions) {
   const queries: QueryState[] = [];
+  const rpcCalls: RpcCall[] = [];
 
   const resolve = (state: QueryState) => {
-    if (state.table === 'reviews' && state.op === 'select') {
-      if (options.lookupFails) {
-        return { data: null, error: { message: 'boom' } };
-      }
-      return { data: options.existingReview ? { id: REVIEW_ID } : null, error: null };
-    }
-    if (state.table === 'reviews' && state.op === 'upsert') {
-      if (options.upsertFails) {
-        return { data: null, error: { code: 'XX000', message: 'boom' } };
-      }
-      return { data: { id: REVIEW_ID }, error: null };
-    }
     if (state.table === 'listen_queue' && state.op === 'delete') {
       return { data: null, error: options.queueDeleteFails ? { message: 'boom' } : null };
     }
@@ -84,12 +79,27 @@ function makeSupabase(options: FakeOptions) {
     return query;
   };
 
+  const rpc = (fn: string, args: Record<string, unknown>) => {
+    rpcCalls.push({ fn, args });
+    if (options.rpcFails) {
+      return Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } });
+    }
+    if (options.rpcEmpty) {
+      return Promise.resolve({ data: [], error: null });
+    }
+    return Promise.resolve({
+      data: [{ review_id: REVIEW_ID, is_first: options.isFirst }],
+      error: null,
+    });
+  };
+
   createClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: USER_ID } }, error: null }) },
     from,
+    rpc,
   });
 
-  return { queries };
+  return { queries, rpcCalls };
 }
 
 const input = {
@@ -112,11 +122,23 @@ describe('saveReviewAction and the listen queue', () => {
   });
 
   it('removes the album from the viewer queue on the first rating', async () => {
-    const { queries } = makeSupabase({ existingReview: false });
+    const { queries, rpcCalls } = makeSupabase({ isFirst: true });
 
     const result = await saveReviewAction(input);
 
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, reviewId: REVIEW_ID });
+    expect(rpcCalls).toEqual([
+      {
+        fn: 'save_review',
+        args: {
+          p_album_id: ALBUM_ID,
+          p_score: 9,
+          p_body: null,
+          p_favorite_track_id: null,
+          p_tags: [],
+        },
+      },
+    ]);
     expect(queueDeletes(queries)).toEqual([
       {
         table: 'listen_queue',
@@ -127,7 +149,7 @@ describe('saveReviewAction and the listen queue', () => {
   });
 
   it('keeps the queue when an existing rating is edited', async () => {
-    const { queries } = makeSupabase({ existingReview: true });
+    const { queries } = makeSupabase({ isFirst: false });
 
     const result = await saveReviewAction({ ...input, isEditing: true });
 
@@ -136,26 +158,26 @@ describe('saveReviewAction and the listen queue', () => {
   });
 
   it('does not trust the client isEditing flag', async () => {
-    const { queries } = makeSupabase({ existingReview: false });
+    const { queries } = makeSupabase({ isFirst: true });
     await saveReviewAction({ ...input, isEditing: true });
     expect(queueDeletes(queries)).toHaveLength(1);
 
-    const second = makeSupabase({ existingReview: true });
+    const second = makeSupabase({ isFirst: false });
     await saveReviewAction({ ...input, isEditing: false });
     expect(queueDeletes(second.queries)).toHaveLength(0);
   });
 
-  it('keeps the queue when the "already rated?" lookup fails', async () => {
-    const { queries } = makeSupabase({ existingReview: false, lookupFails: true });
+  it('keeps the queue when the RPC returns no rows', async () => {
+    const { queries } = makeSupabase({ isFirst: false, rpcEmpty: true });
 
     const result = await saveReviewAction(input);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
     expect(queueDeletes(queries)).toHaveLength(0);
   });
 
-  it('keeps the queue when the rating itself fails to save', async () => {
-    const { queries } = makeSupabase({ existingReview: false, upsertFails: true });
+  it('keeps the queue when the save_review RPC fails', async () => {
+    const { queries } = makeSupabase({ isFirst: false, rpcFails: true });
 
     const result = await saveReviewAction(input);
 
@@ -164,7 +186,7 @@ describe('saveReviewAction and the listen queue', () => {
   });
 
   it('still reports the rating as saved when removing from the queue fails', async () => {
-    const { queries } = makeSupabase({ existingReview: false, queueDeleteFails: true });
+    const { queries } = makeSupabase({ isFirst: true, queueDeleteFails: true });
 
     const result = await saveReviewAction(input);
 
