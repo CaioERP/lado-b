@@ -90,6 +90,14 @@ const search = {
   membersRatedOne: '{name} already rated',
   membersRatedList: '{initial} and {last} already rated',
   membersRatedOverflow: '{first}, {second}, and {rest} more already rated',
+  suggestionsQueueHeading: 'From your queue',
+  suggestionsIndicationsHeading: 'Group suggestions',
+  suggestedByName: 'Suggested by {name}',
+  suggestionsShowMore: {
+    one: 'Show 1 more',
+    other: 'Show {count} more',
+  },
+  suggestionsShowLess: 'Show less',
 } as const satisfies MessageShape<typeof ptSearch>;
 
 export default search;

@@ -90,6 +90,14 @@ const search = {
   membersRatedOne: '{name} já avaliou',
   membersRatedList: '{initial} e {last} já avaliaram',
   membersRatedOverflow: '{first}, {second} e mais {rest} já avaliaram',
+  suggestionsQueueHeading: 'Da sua fila',
+  suggestionsIndicationsHeading: 'Indicações do grupo',
+  suggestedByName: 'Indicado por {name}',
+  suggestionsShowMore: {
+    one: 'Ver mais 1',
+    other: 'Ver mais {count}',
+  },
+  suggestionsShowLess: 'Ver menos',
 } as const satisfies NamespaceCatalog;
 
 export default search;
