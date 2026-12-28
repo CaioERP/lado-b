@@ -58,6 +58,7 @@ export function RetroWall({ period, items, showAllHref, locale }: RetroWallProps
                 src={item.coverUrl}
                 alt=""
                 size="full"
+                sizes="(min-width: 640px) 160px, calc(33vw - 21px)"
                 seed={`${item.artist}-${item.title}`}
                 className="transition-opacity group-hover:opacity-90"
               />

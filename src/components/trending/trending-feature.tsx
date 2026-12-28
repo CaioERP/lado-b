@@ -46,6 +46,7 @@ export function TrendingFeature({
           src={item.album.coverUrl}
           alt=""
           size="full"
+          sizes="(min-width: 768px) 260px, calc(100vw - 40px)"
           seed={`${item.album.artist}-${item.album.title}`}
         />
       </Link>

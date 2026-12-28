@@ -36,6 +36,7 @@ export function MatchAgreements({ agreements, targetName, locale }: MatchAgreeme
                 src={item.coverUrl}
                 alt=""
                 size="full"
+                sizes="(min-width: 768px) 125px, calc(33vw - 21px)"
                 seed={`${item.artist}-${item.title}`}
                 className="transition-opacity group-hover:opacity-90"
               />

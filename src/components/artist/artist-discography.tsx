@@ -183,6 +183,7 @@ export function ArtistDiscography({
                         src={album.coverUrl}
                         alt=""
                         size="full"
+                        sizes="(min-width: 1024px) 160px, (min-width: 640px) 216px, calc(50vw - 28px)"
                         seed={`${artistName}-${album.title}`}
                         className="transition-opacity group-hover:opacity-90"
                       />

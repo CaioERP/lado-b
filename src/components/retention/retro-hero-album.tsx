@@ -60,6 +60,7 @@ export function RetroHeroAlbum({ mode, period, album, groupId, locale }: RetroHe
           src={album.coverUrl}
           alt=""
           size="full"
+          sizes="(min-width: 640px) 288px, calc(100vw - 40px)"
           loading="eager"
           seed={`${album.artist}-${album.title}`}
         />

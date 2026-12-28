@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { resolveGroupCover, type GroupCoverCandidates } from '@/lib/domain/groups-list';
+import { coverSrcSet } from '@/lib/ui/cover-image';
 
 interface GroupCardHeroProps {
   groupName: string;
@@ -11,6 +12,11 @@ interface GroupCardHeroProps {
   /** Full-width single-group layout keeps the ~96px cover height on desktop too. */
   singleCard?: boolean;
 }
+
+const FULL_WIDTH_SIZES = '(min-width: 640px) 332px, calc(100vw - 40px)';
+const FULL_WIDTH_SINGLE_SIZES = '(min-width: 768px) 680px, calc(100vw - 40px)';
+const HALF_WIDTH_SIZES = '(min-width: 640px) 166px, calc(50vw - 20px)';
+const HALF_WIDTH_SINGLE_SIZES = '(min-width: 768px) 340px, calc(50vw - 20px)';
 
 /**
  * Top cover strip of a group card with automatic fallback on image load errors:
@@ -37,6 +43,8 @@ export function GroupCardHero({
   );
 
   const heightClass = singleCard ? 'h-24' : 'h-24 sm:h-20';
+  const fullSizes = singleCard ? FULL_WIDTH_SINGLE_SIZES : FULL_WIDTH_SIZES;
+  const halfSizes = singleCard ? HALF_WIDTH_SINGLE_SIZES : HALF_WIDTH_SIZES;
   const titleLink = (
     <h2 className="display-condensed line-clamp-2 text-sub text-papel">
       <Link
@@ -70,14 +78,17 @@ export function GroupCardHero({
         className={`relative col-start-1 row-start-1 ${heightClass} overflow-hidden rounded-t-[9px] bg-capa`}
       >
         {resolved.kind === 'mosaic' ? (
-          <MosaicCover urls={resolved.urls} onImageError={handleImageError} />
+          <MosaicCover
+            urls={resolved.urls}
+            fullSizes={fullSizes}
+            halfSizes={halfSizes}
+            onImageError={handleImageError}
+          />
         ) : (
-          <img
-            src={resolved.url}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onError={() => handleImageError(resolved.url)}
+          <HeroImg
+            url={resolved.url}
+            sizes={fullSizes}
+            onImageError={handleImageError}
             className={[
               'block h-full w-full object-cover',
               resolved.dimmed ? 'opacity-50' : '',
@@ -96,22 +107,51 @@ export function GroupCardHero({
   );
 }
 
+function HeroImg({
+  url,
+  sizes,
+  onImageError,
+  className,
+}: {
+  url: string;
+  sizes: string;
+  onImageError: (url: string) => void;
+  className: string;
+}) {
+  const srcSet = coverSrcSet(url);
+
+  return (
+    <img
+      sizes={srcSet ? sizes : undefined}
+      srcSet={srcSet}
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => onImageError(url)}
+      className={className}
+    />
+  );
+}
+
 function MosaicCover({
   urls,
+  fullSizes,
+  halfSizes,
   onImageError,
 }: {
   urls: readonly string[];
+  fullSizes: string;
+  halfSizes: string;
   onImageError: (url: string) => void;
 }) {
   if (urls.length === 1) {
     const url = urls[0]!;
     return (
-      <img
-        src={url}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        onError={() => onImageError(url)}
+      <HeroImg
+        url={url}
+        sizes={fullSizes}
+        onImageError={onImageError}
         className="block h-full w-full object-cover opacity-50"
       />
     );
@@ -121,13 +161,11 @@ function MosaicCover({
     return (
       <div className="grid h-full w-full grid-cols-2 gap-px bg-vinil">
         {urls.map((url) => (
-          <img
+          <HeroImg
             key={url}
-            src={url}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onError={() => onImageError(url)}
+            url={url}
+            sizes={halfSizes}
+            onImageError={onImageError}
             className="block h-full w-full object-cover opacity-50"
           />
         ))}
@@ -139,13 +177,11 @@ function MosaicCover({
     return (
       <div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-px bg-vinil">
         {urls.map((url, index) => (
-          <img
+          <HeroImg
             key={url}
-            src={url}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            onError={() => onImageError(url)}
+            url={url}
+            sizes={halfSizes}
+            onImageError={onImageError}
             className={[
               'block h-full w-full object-cover opacity-50',
               index === 0 ? 'row-span-2' : '',
@@ -161,13 +197,11 @@ function MosaicCover({
   return (
     <div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-px bg-vinil">
       {urls.slice(0, 4).map((url) => (
-        <img
+        <HeroImg
           key={url}
-          src={url}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => onImageError(url)}
+          url={url}
+          sizes={halfSizes}
+          onImageError={onImageError}
           className="block h-full w-full object-cover opacity-50"
         />
       ))}

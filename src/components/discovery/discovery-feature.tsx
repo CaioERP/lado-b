@@ -46,7 +46,13 @@ export function DiscoveryFeature({
         aria-hidden="true"
         className="block w-full rounded-cover transition-opacity hover:opacity-90"
       >
-        <Cover src={c.coverUrl} alt="" size="full" seed={`${c.artistName}-${c.title}`} />
+        <Cover
+          src={c.coverUrl}
+          alt=""
+          size="full"
+          sizes="(min-width: 768px) 260px, calc(100vw - 40px)"
+          seed={`${c.artistName}-${c.title}`}
+        />
       </Link>
 
       <div className="min-w-0 space-y-4">
