@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { revalidateAfterRoundScheduleChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
@@ -81,8 +82,7 @@ export async function startRoundsAction(
     return { ok: false, error: mapRoundMutationError(error.message, locale) };
   }
 
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/grupos/${groupId}/configuracoes`);
+  revalidateAfterRoundScheduleChange(groupId);
   return { ok: true, data: { roundId: data ?? null } };
 }
 
@@ -107,8 +107,7 @@ export async function stopRoundsAction(groupId: string): Promise<RoundActionResu
     return { ok: false, error: mapRoundMutationError(error.message, locale) };
   }
 
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/grupos/${groupId}/configuracoes`);
+  revalidateAfterRoundScheduleChange(groupId);
   return { ok: true };
 }
 

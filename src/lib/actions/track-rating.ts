@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { revalidateAfterTrackRatingChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import { parseScoreInput } from '@/lib/domain/score';
@@ -143,8 +143,7 @@ export async function saveTrackRatingAction(
 
   await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId);
 
-  revalidatePath(`/album/${input.albumId}`);
-  revalidatePath('/grupos', 'layout');
+  revalidateAfterTrackRatingChange(input.albumId);
 
   return { ok: true, score };
 }
@@ -184,8 +183,7 @@ export async function deleteTrackRatingAction(
 
   await syncReviewFavoriteTrackFromRatings(supabase, user.id, input.albumId, input.trackId);
 
-  revalidatePath(`/album/${input.albumId}`);
-  revalidatePath('/grupos', 'layout');
+  revalidateAfterTrackRatingChange(input.albumId);
 
   return { ok: true };
 }

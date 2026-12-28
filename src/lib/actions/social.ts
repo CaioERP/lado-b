@@ -1,6 +1,9 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import {
+  revalidateAfterNotificationsRead,
+  revalidateAfterReviewSocialChange,
+} from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import {
@@ -22,23 +25,6 @@ import { getLocale } from '@/lib/i18n/server';
 export type SocialActionResult<T = undefined> =
   | (T extends undefined ? { ok: true; notice?: string } : { ok: true; data: T; notice?: string })
   | { ok: false; error: string };
-
-interface RevalidationContext {
-  groupId: string;
-  albumId?: string;
-  roundNumber?: number;
-}
-
-function revalidateSocialPaths(ctx: RevalidationContext): void {
-  revalidatePath(`/grupos/${ctx.groupId}`);
-  if (ctx.roundNumber !== undefined) {
-    revalidatePath(`/grupos/${ctx.groupId}/rodadas/${ctx.roundNumber}`);
-  }
-  if (ctx.albumId) {
-    revalidatePath(`/album/${ctx.albumId}`);
-  }
-  revalidatePath('/notificacoes');
-}
 
 export async function toggleReactionAction(input: {
   groupId: string;
@@ -89,7 +75,7 @@ export async function toggleReactionAction(input: {
       return { ok: false, error: t('errReactionRemoveFailed') };
     }
 
-    revalidateSocialPaths(input);
+    revalidateAfterReviewSocialChange(input);
     return { ok: true, data: { reacted: false } };
   }
 
@@ -102,7 +88,7 @@ export async function toggleReactionAction(input: {
 
   if (insertError) {
     if (insertError.code === '23505') {
-      revalidateSocialPaths(input);
+      revalidateAfterReviewSocialChange(input);
       return { ok: true, data: { reacted: true } };
     }
     if (insertError.code === '42501') {
@@ -114,7 +100,7 @@ export async function toggleReactionAction(input: {
     return { ok: false, error: t('errReactionSaveFailed') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
   return { ok: true, data: { reacted: true } };
 }
 
@@ -165,7 +151,7 @@ export async function createCommentAction(input: {
     return { ok: false, error: t('errCommentPublishFailed') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
 
   return {
     ok: true,
@@ -229,7 +215,7 @@ export async function editCommentAction(input: {
     return { ok: false, error: t('errCommentEditOwnOnly') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
 
   return {
     ok: true,
@@ -275,7 +261,7 @@ export async function deleteCommentAction(input: {
     return { ok: false, error: t('errCommentDeleteUnauthorized') };
   }
 
-  revalidateSocialPaths(input);
+  revalidateAfterReviewSocialChange(input);
   return { ok: true, notice: t('commentDeletedNotice') };
 }
 
@@ -313,8 +299,7 @@ export async function markNotificationsReadAction(
     return { ok: false, error: tNotif('errMarkReadFailed') };
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/notificacoes');
+  revalidateAfterNotificationsRead();
   return { ok: true };
 }
 
@@ -360,8 +345,7 @@ export async function markAllNotificationsReadAction(options?: {
     return { ok: false, error: tNotif('errMarkAllReadFailed') };
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/notificacoes');
+  revalidateAfterNotificationsRead();
   return { ok: true, notice: tNotif('allMarkedReadNotice') };
 }
 

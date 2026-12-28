@@ -1,7 +1,7 @@
 'use server';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { revalidatePath } from 'next/cache';
+import { revalidateAfterProfileAppearanceChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import {
   bannerFileNameFromPath,
@@ -225,10 +225,7 @@ export async function saveProfileAppearanceAction(
   // The previous banner file (replaced or removed) and any abandoned upload go away.
   await removeStaleBannerFiles(supabase, user.id, values.bannerPhotoPath);
 
-  revalidatePath('/perfil/personalizar');
-  if (current.username) {
-    revalidatePath(`/u/${current.username}`);
-  }
+  revalidateAfterProfileAppearanceChange(current.username ?? null);
 
   return { ok: true, username: current.username ?? null };
 }
@@ -272,10 +269,7 @@ export async function setPinnedReviewAction(reviewId: string | null): Promise<Pi
     return { ok: false, error: failure };
   }
 
-  revalidatePath('/perfil/personalizar');
-  if (updated.username) {
-    revalidatePath(`/u/${updated.username}`);
-  }
+  revalidateAfterProfileAppearanceChange(updated.username ?? null);
 
   return { ok: true, pinnedReviewId: updated.pinned_review_id };
 }

@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { insertListenQueueRow } from '@/lib/actions/queue-insert';
+import { revalidateAfterQueueChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
 import { isUuid } from '@/lib/data/albums';
@@ -10,17 +10,6 @@ import { getLocale } from '@/lib/i18n/server';
 
 export type QueueActionResult = { ok: true; inQueue: boolean } | { ok: false; error: string };
 export type DeezerQueueActionResult = { ok: true; albumId: string } | { ok: false; error: string };
-
-function revalidateQueueViews(albumId: string) {
-  revalidatePath('/');
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/descobrir');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  revalidatePath('/match/[username]', 'page');
-  revalidatePath(`/album/${albumId}`);
-}
 
 export async function toggleListenQueueAction(
   albumId: string,
@@ -65,7 +54,7 @@ export async function toggleListenQueueAction(
     }
   }
 
-  revalidateQueueViews(albumId);
+  revalidateAfterQueueChange(albumId);
 
   return { ok: true, inQueue: nextInQueue };
 }
@@ -105,7 +94,7 @@ export async function addDeezerAlbumToQueueAction(
     };
   }
 
-  revalidateQueueViews(result.albumId);
+  revalidateAfterQueueChange(result.albumId);
 
   return { ok: true, albumId: result.albumId };
 }

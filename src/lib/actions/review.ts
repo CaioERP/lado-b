@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidateAfterReviewChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import {
@@ -261,14 +261,10 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/');
-  revalidatePath(`/album/${input.albumId}`);
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/grupos', 'layout');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterReviewChange({
+    albumId: input.albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return {
     ok: true,
@@ -311,14 +307,10 @@ export async function deleteReviewAction(albumId: string): Promise<DeleteReviewR
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/');
-  revalidatePath(`/album/${albumId}`);
-  revalidatePath('/buscar');
-  revalidatePath('/fila');
-  revalidatePath('/grupos', 'layout');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterReviewChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, notice: t('noticeDeleted') };
 }

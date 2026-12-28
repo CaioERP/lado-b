@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { revalidateAfterTopPinChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import type { PinnableTrackOption } from '@/lib/domain/top-picker';
@@ -81,10 +82,10 @@ export async function pinTopTrackAction(trackId: string): Promise<TopTrackAction
     await supabase.from('profiles').update({ top_tracks_mode: 'manual' }).eq('id', user.id);
   }
 
-  revalidatePath(`/album/${existingRating.album_id}`);
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId: existingRating.album_id,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }
@@ -123,12 +124,10 @@ export async function unpinTopTrackAction(trackId: string): Promise<TopTrackActi
     return { ok: false, error: tProfile('errTopTracksUnpinFailed') };
   }
 
-  if (existingRow?.album_id) {
-    revalidatePath(`/album/${existingRow.album_id}`);
-  }
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId: existingRow?.album_id ?? null,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }

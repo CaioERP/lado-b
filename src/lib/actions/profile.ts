@@ -2,6 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import {
+  revalidateAfterAvatarChange,
+  revalidateAfterFollowChange,
+  revalidateAfterTopAlbumsSettingChange,
+} from '@/lib/actions/revalidate';
 import { getActionUser, requireActionUser } from '@/lib/actions/session';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { isUuid } from '@/lib/data/albums';
@@ -300,11 +305,7 @@ export async function updateAvatarUrlAction(publicUrl: string): Promise<AvatarAc
     await supabase.storage.from('avatars').remove([previousPath]);
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/perfil/editar');
-  if (currentProfile?.username) {
-    revalidatePath(`/u/${currentProfile.username}`);
-  }
+  revalidateAfterAvatarChange(currentProfile?.username ?? null);
 
   return { ok: true, avatarUrl: publicUrl };
 }
@@ -340,11 +341,7 @@ export async function removeAvatarAction(): Promise<AvatarActionResult> {
     await supabase.storage.from('avatars').remove([previousPath]);
   }
 
-  revalidatePath('/', 'layout');
-  revalidatePath('/perfil/editar');
-  if (currentProfile?.username) {
-    revalidatePath(`/u/${currentProfile.username}`);
-  }
+  revalidateAfterAvatarChange(currentProfile?.username ?? null);
 
   return { ok: true, avatarUrl: null };
 }
@@ -386,16 +383,10 @@ export async function followUserAction(
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/u/${targetUsername}`);
-  revalidatePath(`/u/${targetUsername}/seguidores`);
-  revalidatePath('/buscar');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-    revalidatePath(`/u/${viewerProfile.username}/seguidores`);
-    revalidatePath(`/u/${viewerProfile.username}/seguindo`);
-  }
+  revalidateAfterFollowChange({
+    targetUsername,
+    viewerUsername: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }
@@ -433,16 +424,10 @@ export async function unfollowUserAction(
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/u/${targetUsername}`);
-  revalidatePath(`/u/${targetUsername}/seguidores`);
-  revalidatePath('/buscar');
-  revalidatePath('/em-alta');
-  revalidatePath('/notificacoes');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-    revalidatePath(`/u/${viewerProfile.username}/seguidores`);
-    revalidatePath(`/u/${viewerProfile.username}/seguindo`);
-  }
+  revalidateAfterFollowChange({
+    targetUsername,
+    viewerUsername: viewerProfile?.username ?? null,
+  });
 
   return { ok: true };
 }
@@ -516,10 +501,7 @@ export async function updateTopAlbumsModeAction(
     };
   }
 
-  revalidatePath('/perfil/editar');
-  if (updated.username) {
-    revalidatePath(`/u/${updated.username}`);
-  }
+  revalidateAfterTopAlbumsSettingChange(updated.username ?? null);
 
   return { ok: true, mode: resolveTopAlbumsMode(updated.top_albums_mode) };
 }

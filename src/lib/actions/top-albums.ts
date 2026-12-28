@@ -1,6 +1,9 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import {
+  revalidateAfterTopAlbumsSettingChange,
+  revalidateAfterTopPinChange,
+} from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { isUuid } from '@/lib/data/albums';
 import { resolveAlbumYear } from '@/lib/domain/album';
@@ -86,10 +89,10 @@ export async function pinTopAlbumAction(albumId: string): Promise<TopAlbumAction
     return { ok: false, error: tProfile('errTop4PinFailed') };
   }
 
-  revalidatePath(`/album/${albumId}`);
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, position: freePosition };
 }
@@ -124,10 +127,10 @@ export async function unpinTopAlbumAction(albumId: string): Promise<TopAlbumActi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath(`/album/${albumId}`);
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopPinChange({
+    albumId,
+    username: viewerProfile?.username ?? null,
+  });
 
   return { ok: true, position: null };
 }
@@ -161,10 +164,7 @@ export async function setTopAlbumsSizeAction(size: number): Promise<TopAlbumActi
     .eq('id', user.id)
     .maybeSingle();
 
-  revalidatePath('/perfil/editar');
-  if (viewerProfile?.username) {
-    revalidatePath(`/u/${viewerProfile.username}`);
-  }
+  revalidateAfterTopAlbumsSettingChange(viewerProfile?.username ?? null);
 
   return { ok: true, position: null };
 }

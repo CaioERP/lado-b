@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { revalidateAfterDiscoveryChange } from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { importAndQueueDeezerAlbum } from '@/lib/catalog/queue-deezer-album';
 import { isUuid } from '@/lib/data/albums';
@@ -162,8 +163,7 @@ export async function submitDiscoveryFeedbackAction(
     };
   }
 
-  revalidatePath('/descobrir');
-  revalidatePath('/');
+  revalidateAfterDiscoveryChange();
 
   return { ok: true };
 }
@@ -212,8 +212,7 @@ export async function refreshDiscoverySnapshotAction(): Promise<DiscoveryRefresh
     };
   }
 
-  revalidatePath('/descobrir');
-  revalidatePath('/');
+  revalidateAfterDiscoveryChange();
 
   return { ok: true, computedAt: result.computedAt };
 }
@@ -257,8 +256,7 @@ export async function undoDiscoveryFeedbackAction(
     };
   }
 
-  revalidatePath('/descobrir');
-  revalidatePath('/');
+  revalidateAfterDiscoveryChange();
 
   return { ok: true };
 }

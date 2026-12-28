@@ -3,6 +3,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import {
+  revalidateAfterGroupAlbumAdded,
+  revalidateAfterGroupMembershipChange,
+  revalidateAfterGroupSettingsChange,
+} from '@/lib/actions/revalidate';
 import { requireActionUser } from '@/lib/actions/session';
 import { importOrGetAlbumByDeezerId, type ImportAlbumResult } from '@/lib/catalog/import-album';
 import { isUuid } from '@/lib/data/albums';
@@ -152,8 +157,7 @@ export async function acceptInviteAction(
     return { ok: false, error: tOnboarding('inviteAcceptJoinError') };
   }
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${row.group_id}`);
+  revalidateAfterGroupMembershipChange(row.group_id);
   return {
     ok: true,
     data: {
@@ -301,9 +305,7 @@ export async function updateGroupSettingsAction(
     };
   }
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/grupos/${groupId}/configuracoes`);
+  revalidateAfterGroupSettingsChange(groupId);
 
   return {
     ok: true,
@@ -382,8 +384,7 @@ export async function leaveGroupAction(
     return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
+  revalidateAfterGroupMembershipChange(groupId);
   return { ok: true, data: { groupDeleted: Boolean(data) } };
 }
 
@@ -412,8 +413,7 @@ export async function removeMemberAction(
     return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
+  revalidateAfterGroupMembershipChange(groupId);
   return { ok: true };
 }
 
@@ -477,9 +477,7 @@ export async function transferOwnershipAction(
     return { ok: false, error: mapGroupMutationError(error.message, locale) };
   }
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/grupos/${groupId}/configuracoes`);
+  revalidateAfterGroupSettingsChange(groupId);
   return { ok: true };
 }
 
@@ -576,10 +574,7 @@ export async function addAlbumToGroupAction(
 
   await saveGroupAlbumTags(auth.supabase, groupId, albumId, auth.user.id, rawTaggedUserIds);
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/album/${albumId}`);
-  revalidatePath('/buscar');
+  revalidateAfterGroupAlbumAdded(groupId, albumId);
 
   return { ok: true, data: { alreadyInGroup: false } };
 }
@@ -653,10 +648,7 @@ export async function addDeezerAlbumToGroupAction(
     rawTaggedUserIds,
   );
 
-  revalidatePath('/grupos');
-  revalidatePath(`/grupos/${groupId}`);
-  revalidatePath(`/album/${importResult.albumId}`);
-  revalidatePath('/buscar');
+  revalidateAfterGroupAlbumAdded(groupId, importResult.albumId);
 
   return { ok: true, data: { albumId: importResult.albumId, alreadyInGroup: false } };
 }
