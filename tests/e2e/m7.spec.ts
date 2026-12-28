@@ -98,6 +98,7 @@ test.describe
     browser,
     page,
   }) => {
+    test.setTimeout(180_000);
     const ninaContext = await browser.newContext();
     const ninaPage = await ninaContext.newPage();
     const theoContext = await browser.newContext();
@@ -181,6 +182,14 @@ test.describe
       expect(round1CardRes.headers()['content-type']).toContain('image/png');
       const round1PngBytes = await round1CardRes.body();
       expect(round1PngBytes.subarray(0, 4).toString('hex')).toBe('89504e47');
+
+      // Malformed id -> 404; signed out -> 401, like the other cards.
+      const malformedRes = await page.request.get('/api/cards/round/nao-e-uuid');
+      expect(malformedRes.status()).toBe(404);
+      const signedOutContext = await browser.newContext();
+      const signedOutRes = await signedOutContext.request.get(`/api/cards/round/${round1Id}`);
+      expect(signedOutRes.status()).toBe(401);
+      await signedOutContext.close();
 
       const matchCardRes = await page.request.get('/api/cards/match/rafa');
       expect(matchCardRes.status()).toBe(200);
@@ -274,8 +283,8 @@ test.describe
           .locator('dialog[open]')
           .getByRole('button', { name: 'Confirmar exclusão' })
           .click();
-        tempGroupDeleted = true;
         await expect(page).toHaveURL(/\/grupos$/);
+        tempGroupDeleted = true;
       } finally {
         if (tempGroupId && !tempGroupDeleted) {
           try {
