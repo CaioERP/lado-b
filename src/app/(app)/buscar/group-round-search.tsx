@@ -4,7 +4,6 @@ import { SearchControls } from '@/components/search/search-controls';
 import { SearchPendingProvider } from '@/components/search/search-pending-context';
 import { SearchResultsShell } from '@/components/search/search-results-shell';
 import { SearchRetryButton } from '@/components/search/search-retry-button';
-import { Cover } from '@/components/ui/cover';
 import { List } from '@/components/ui/list-row';
 import { searchDeezerAlbums } from '@/lib/catalog/deezer';
 import type { DeezerAlbumSearchItem } from '@/lib/catalog/deezer-types';
@@ -14,6 +13,7 @@ import {
   getGroupMemberOptions,
   type GroupSearchContext,
 } from '@/lib/data/groups';
+import { getRoundPickSuggestions } from '@/lib/data/round-suggestions';
 import {
   getMembersWhoRatedByDeezerIds,
   getRoundPickContext,
@@ -21,14 +21,16 @@ import {
 } from '@/lib/data/rounds';
 import { resolveAlbumYear } from '@/lib/domain/album';
 import { formatMembersAlreadyRatedLabel, formatTimeLeftPtBr } from '@/lib/domain/round';
-import { formatScore } from '@/lib/domain/score';
+import type { RoundSuggestion } from '@/lib/domain/round-suggestions';
 import { buildSearchHref } from '@/lib/domain/search';
 import type { Locale } from '@/lib/i18n/config';
 import { getTranslator } from '@/lib/i18n/messages';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import type { Database } from '@/lib/supabase/database.types';
 import { GroupAddAlbumButton } from './group-add-album-button';
+import { GroupAlbumRow } from './group-album-row';
 import { RoundPickAlbumButton } from './round-pick-album-button';
+import { RoundPickSuggestions } from './round-pick-suggestions';
 
 interface GroupRoundSearchViewProps {
   supabase: SupabaseClient<Database>;
@@ -65,6 +67,10 @@ export async function GroupRoundSearchView({
   let existingDeezerIds = new Set<number>();
   let membersWhoRated = new Map<number, string[]>();
   let albumErrorMessage: string | null = null;
+  let suggestions: { queue: RoundSuggestion[]; indications: RoundSuggestion[] } = {
+    queue: [],
+    indications: [],
+  };
 
   if (searchRes) {
     if (!searchRes.ok) {
@@ -85,7 +91,22 @@ export async function GroupRoundSearchView({
         membersWhoRated = ratedByMembers;
       }
     }
+  } else if (!query && roundPickContext) {
+    suggestions = await getRoundPickSuggestions(supabase, roundPickContext.groupId, viewerId);
+    const suggestedDeezerIds = Array.from(
+      new Set([...suggestions.queue, ...suggestions.indications].map((item) => item.deezerId)),
+    );
+    if (suggestedDeezerIds.length > 0) {
+      membersWhoRated = await getMembersWhoRatedByDeezerIds(
+        supabase,
+        roundPickContext.groupId,
+        viewerId,
+        suggestedDeezerIds,
+      );
+    }
   }
+
+  const hasSuggestions = suggestions.queue.length > 0 || suggestions.indications.length > 0;
 
   const groupContext: GroupSearchContext = {
     id: groupRow.id,
@@ -157,9 +178,24 @@ export async function GroupRoundSearchView({
             announcement={announcement}
           >
             {!query ? (
-              <section className="border-t border-linha pt-6">
-                <p className="max-w-[55ch] text-body text-encarte">{t('emptyAlbumsPrompt')}</p>
-              </section>
+              hasSuggestions && roundPickContext ? (
+                <div className="space-y-6">
+                  <section className="border-t border-linha pt-6">
+                    <p className="max-w-[55ch] text-body text-encarte">{t('emptyAlbumsPrompt')}</p>
+                  </section>
+                  <RoundPickSuggestions
+                    queue={suggestions.queue}
+                    indications={suggestions.indications}
+                    roundPickContext={roundPickContext}
+                    membersWhoRated={membersWhoRated}
+                    locale={locale}
+                  />
+                </div>
+              ) : (
+                <section className="border-t border-linha pt-6">
+                  <p className="max-w-[55ch] text-body text-encarte">{t('emptyAlbumsPrompt')}</p>
+                </section>
+              )
             ) : albumErrorMessage ? (
               <section className="space-y-3 border-t border-linha pt-6">
                 <p role="alert" className="text-body text-atrito">
@@ -192,9 +228,6 @@ export async function GroupRoundSearchView({
                       originalYear: match?.originalYear,
                       year: album.year,
                     });
-                    const href = match?.albumId
-                      ? `/album/${match.albumId}`
-                      : `/album/deezer/${album.deezerId}`;
                     const alreadyInGroup = groupContext.existingDeezerIds.has(album.deezerId);
                     const membersRatedLabel = roundPickContext
                       ? formatMembersAlreadyRatedLabel(
@@ -204,65 +237,41 @@ export async function GroupRoundSearchView({
                       : null;
 
                     return (
-                      <li
+                      <GroupAlbumRow
                         key={album.deezerId}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3"
-                      >
-                        <Link
-                          href={href}
-                          className="group flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control"
-                        >
-                          <Cover
-                            src={album.coverUrl}
-                            alt=""
-                            size="sm"
-                            seed={`${album.artist}-${album.title}`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-body font-semibold text-papel group-hover:text-agulha">
-                              {album.title}
-                            </p>
-                            <p className="truncate text-caption text-encarte">{album.artist}</p>
-                            {displayYear ? (
-                              <p className="text-caption tabular-nums text-encarte">
-                                {displayYear}
-                              </p>
-                            ) : null}
-                            {match && match.score !== null ? (
-                              <p className="mt-0.5 text-caption font-semibold tabular-nums text-agulha">
-                                {t('alreadyRated', { score: formatScore(match.score) })}
-                              </p>
-                            ) : null}
-                            {membersRatedLabel ? (
-                              <p className="mt-0.5 text-caption text-encarte">
-                                {membersRatedLabel}
-                              </p>
-                            ) : null}
-                          </div>
-                        </Link>
-
-                        {roundPickContext ? (
-                          <RoundPickAlbumButton
-                            groupId={roundPickContext.groupId}
-                            groupName={roundPickContext.groupName}
-                            roundId={roundPickContext.roundId}
-                            roundNumber={roundPickContext.roundNumber}
-                            deezerId={album.deezerId}
-                            albumTitle={album.title}
-                            albumArtist={album.artist}
-                            membersRatedLabel={membersRatedLabel}
-                          />
-                        ) : (
-                          <GroupAddAlbumButton
-                            groupId={groupContext.id}
-                            groupName={groupContext.name}
-                            deezerId={album.deezerId}
-                            albumTitle={album.title}
-                            initiallyInGroup={alreadyInGroup}
-                            members={groupContext.members}
-                          />
-                        )}
-                      </li>
+                        albumId={match?.albumId ?? null}
+                        deezerId={album.deezerId}
+                        title={album.title}
+                        artist={album.artist}
+                        year={displayYear}
+                        coverUrl={album.coverUrl}
+                        viewerScore={match?.score ?? null}
+                        membersRatedLabel={membersRatedLabel}
+                        locale={locale}
+                        action={
+                          roundPickContext ? (
+                            <RoundPickAlbumButton
+                              groupId={roundPickContext.groupId}
+                              groupName={roundPickContext.groupName}
+                              roundId={roundPickContext.roundId}
+                              roundNumber={roundPickContext.roundNumber}
+                              deezerId={album.deezerId}
+                              albumTitle={album.title}
+                              albumArtist={album.artist}
+                              membersRatedLabel={membersRatedLabel}
+                            />
+                          ) : (
+                            <GroupAddAlbumButton
+                              groupId={groupContext.id}
+                              groupName={groupContext.name}
+                              deezerId={album.deezerId}
+                              albumTitle={album.title}
+                              initiallyInGroup={alreadyInGroup}
+                              members={groupContext.members}
+                            />
+                          )
+                        }
+                      />
                     );
                   })}
                 </List>
