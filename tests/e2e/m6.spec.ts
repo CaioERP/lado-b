@@ -105,17 +105,21 @@ test.describe
         .first();
       await expect(commentNotifLink).toBeVisible();
       const notifHref = await commentNotifLink.getAttribute('href');
-      expect(notifHref).toMatch(new RegExp(`^${domingoHref}/rodadas/2`));
+      expect(notifHref).toMatch(new RegExp(`^${domingoHref}/rodadas/2#conversa-`));
 
-      // Clicking the notification navigates to Round 2 and shows Nina's comment.
+      // Clicking the notification navigates to Round 2 (#conversa-<id>) and opens the comments panel automatically.
       await commentNotifLink.click();
-      await expect(rafaPage).toHaveURL(new RegExp(`${domingoHref}/rodadas/2`));
+      await expect(rafaPage).toHaveURL(new RegExp(`${domingoHref}/rodadas/2#conversa-`));
       await scrollRevealIntoView(rafaPage, { skip: true });
       const rafaOnRoundItem = rafaPage
         .getByRole('list', { name: 'Avaliações da Rodada 2' })
         .locator('> li')
         .filter({ hasText: '@rafa' });
-      await rafaOnRoundItem.getByTestId('review-comments-toggle').click();
+      await expect(rafaOnRoundItem.getByTestId('review-comments-toggle')).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      await expect(rafaOnRoundItem.getByTestId('review-comments-panel')).toBeVisible();
       await expect(rafaOnRoundItem.getByText(commentBody)).toBeVisible();
 
       // Clean up Rafa's unread notifications from this test run.

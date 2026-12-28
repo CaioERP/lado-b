@@ -357,12 +357,21 @@ function readBoolean(payload: NotificationPayloadRecord, key: string): boolean {
   return payload[key] === true;
 }
 
-function buildReviewGroupHref(payload: NotificationPayloadRecord): string {
+export function buildReviewConversationAnchor(reviewId: string): string {
+  return `conversa-${reviewId}`;
+}
+
+function buildReviewGroupHref(
+  payload: NotificationPayloadRecord,
+  options?: { openConversation?: boolean },
+): string {
   const groupId = readString(payload, 'group_id');
   const albumId = readString(payload, 'album_id');
   const reviewId = readString(payload, 'review_id');
   const roundNumber = readPositiveInt(payload, 'round_number');
-  const anchor = reviewId ? `#review-${reviewId}` : '';
+  const anchor = reviewId
+    ? `#${options?.openConversation ? buildReviewConversationAnchor(reviewId) : `review-${reviewId}`}`
+    : '';
 
   if (groupId && roundNumber !== null) {
     return `/grupos/${groupId}/rodadas/${roundNumber}${anchor}`;
@@ -575,7 +584,7 @@ export function renderNotification(
 
       return {
         text,
-        href: buildReviewGroupHref(payload),
+        href: buildReviewGroupHref(payload, { openConversation: true }),
         iconKind: 'comment',
       };
     }

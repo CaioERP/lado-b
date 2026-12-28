@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildReviewConversationAnchor,
   COMMENT_BODY_MAX_LENGTH,
   emptyReactionSummaries,
   formatCommentCountLabel,
@@ -421,7 +422,7 @@ describe('notification rendering (pt-BR)', () => {
       round_number: 2,
     });
     expect(toAuthor.text).toBe('Nina comentou na sua avaliação de Blonde');
-    expect(toAuthor.href).toBe('/grupos/g-1/rodadas/2#review-rev-1');
+    expect(toAuthor.href).toBe('/grupos/g-1/rodadas/2#conversa-rev-1');
 
     const toThreadPeer = renderNotification('comment', {
       actor_display_name: 'Bia',
@@ -433,7 +434,8 @@ describe('notification rendering (pt-BR)', () => {
       review_id: 'rev-1',
     });
     expect(toThreadPeer.text).toBe('Bia também comentou na avaliação de Rafa sobre Blonde');
-    expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#review-rev-1');
+    expect(toThreadPeer.href).toBe('/album/alb-1?grupo=g-2#conversa-rev-1');
+    expect(buildReviewConversationAnchor('rev-1')).toBe('conversa-rev-1');
   });
 
   it('renders group_album_tag in pt-BR and en linking to Indicações tab', () => {

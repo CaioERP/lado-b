@@ -24,6 +24,7 @@ import {
 } from '@/lib/actions/social';
 import { formatReviewDatePtBr } from '@/lib/domain/review';
 import {
+  buildReviewConversationAnchor,
   COMMENT_BODY_MAX_LENGTH,
   formatCommentCountLabel,
   formatReactionPeople,
@@ -254,12 +255,40 @@ export function ReviewSocialBar({
 
   const pickerContainerRef = useRef<HTMLDivElement>(null);
   const pickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  const conversationAnchor = buildReviewConversationAnchor(reviewId);
 
   const [reactions, setReactions] = useState<ReviewReactionSummary[]>(initialSocial.reactions);
   const [comments, setComments] = useState<ReviewCommentItem[]>(initialSocial.comments);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [peopleSheetOpen, setPeopleSheetOpen] = useState(false);
+
+  useEffect(() => {
+    const targetHash = `#${conversationAnchor}`;
+
+    function openConversationFromHash() {
+      if (window.location.hash !== targetHash) {
+        return;
+      }
+      setCommentsOpen(true);
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.requestAnimationFrame(() => {
+        barRef.current?.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      });
+    }
+
+    const frame = window.requestAnimationFrame(openConversationFromHash);
+    window.addEventListener('hashchange', openConversationFromHash);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('hashchange', openConversationFromHash);
+    };
+  }, [conversationAnchor]);
 
   useEffect(() => {
     if (!pickerOpen) {
@@ -456,6 +485,8 @@ export function ReviewSocialBar({
 
   return (
     <div
+      ref={barRef}
+      id={conversationAnchor}
       data-testid="review-social-bar"
       data-group-id={groupId}
       data-review-id={reviewId}
