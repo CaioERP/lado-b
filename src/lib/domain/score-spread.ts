@@ -43,8 +43,6 @@ export function classifyScoreSpread(
  */
 export function isRoundControversial(ratingCount: number, stdDev: number | null): boolean {
   return (
-    Number.isFinite(ratingCount) &&
-    ratingCount >= POLEMICA_MIN_RATINGS &&
-    classifyScoreSpread(stdDev, ratingCount) === 'divided'
+    ratingCount >= POLEMICA_MIN_RATINGS && classifyScoreSpread(stdDev, ratingCount) === 'divided'
   );
 }

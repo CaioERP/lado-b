@@ -40,6 +40,16 @@ const CASES: Array<[string, RightRailKind, RightRailContent]> = [
   ['/retrospectiva/extra', 'people', 'people'],
   ['/descobrir', 'people', 'people'],
   ['/fila', 'people', 'people'],
+  ['/album/123e4567-e89b-12d3-a456-426614174000/', 'context', 'people'],
+  ['/album/x/algo', 'people', 'people'],
+  ['/album/deezer', 'people', 'people'],
+  ['/artista/1/', 'context', 'slot'],
+  ['/match/x/', 'context', 'slot'],
+  ['/buscar/', 'context', 'slot'],
+  ['/grupos/x/retrospectiva/', 'context', 'slot'],
+  ['/grupos/x/rodadas/1/', 'context', 'slot'],
+  ['/u/', 'people', 'people'],
+  ['/u/x/seguindo', 'people', 'people'],
 ];
 
 describe('resolveRightRailRoute', () => {

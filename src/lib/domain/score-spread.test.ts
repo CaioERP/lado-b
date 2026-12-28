@@ -37,6 +37,14 @@ describe('score-spread domain helpers', () => {
     it('treats floating point values just under 1.8 as divided', () => {
       expect(classifyScoreSpread(1.7999999999999998, 2)).toBe('divided');
     });
+
+    it('keeps the float tolerance tight and rejects non-finite counts', () => {
+      expect(classifyScoreSpread(1.8 - 1e-8, 3)).toBe('mixed');
+      expect(classifyScoreSpread(1.0 - 1e-12, 2)).toBe('similar');
+      expect(classifyScoreSpread(1.8, 1)).toBeNull();
+      expect(classifyScoreSpread(1, Number.NaN)).toBeNull();
+      expect(classifyScoreSpread(1, Number.POSITIVE_INFINITY)).toBeNull();
+    });
   });
 
   describe('isRoundControversial', () => {
@@ -46,6 +54,8 @@ describe('score-spread domain helpers', () => {
       expect(isRoundControversial(4, null)).toBe(false);
       expect(isRoundControversial(4, 2.1)).toBe(true);
       expect(isRoundControversial(3, 1.7999999999999998)).toBe(true);
+      expect(isRoundControversial(3, 1.8)).toBe(true);
+      expect(isRoundControversial(Number.NaN, 2.1)).toBe(false);
     });
   });
 });

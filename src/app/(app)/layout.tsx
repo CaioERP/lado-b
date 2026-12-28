@@ -202,7 +202,7 @@ export default async function AppShellLayout({
         {children}
       </main>
 
-      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, who to follow elsewhere */}
+      {/* Desktop right rail (xl+): which content each route gets is decided by resolveRightRailRoute (src/lib/ui/right-rail-routes.ts) */}
       <RightRail
         labels={{
           home: t('homeRailAria'),
