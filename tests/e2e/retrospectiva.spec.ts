@@ -59,9 +59,14 @@ test.describe('Retrospectiva rework', () => {
     // Ano: starts at current year with Próximo disabled
     await page.goto('/retrospectiva?periodo=ano');
     const stepNav = page.getByRole('navigation', { name: 'Navegar entre períodos' });
+    // The disabled arrow keeps role="link" + aria-disabled for screen readers.
+    const enabledNextLink = stepNav.getByRole('link', {
+      name: 'Próximo período',
+      disabled: false,
+    });
     const prevLink = stepNav.getByRole('link', { name: 'Período anterior' });
     await expect(prevLink).toBeVisible();
-    await expect(stepNav.getByRole('link', { name: 'Próximo período' })).toHaveCount(0);
+    await expect(enabledNextLink).toHaveCount(0);
     await expect(
       stepNav.locator('[aria-label="Próximo período"][aria-disabled="true"]'),
     ).toBeVisible();
@@ -90,7 +95,7 @@ test.describe('Retrospectiva rework', () => {
 
     await nextLink.click();
     await expect(page).toHaveURL('/retrospectiva?periodo=ano');
-    await expect(stepNav.getByRole('link', { name: 'Próximo período' })).toHaveCount(0);
+    await expect(enabledNextLink).toHaveCount(0);
 
     // Mês: go back one month and return
     await page
@@ -115,15 +120,15 @@ test.describe('Retrospectiva rework', () => {
     await page.goto('/retrospectiva?periodo=ano&em=2099');
     await expect(page.getByRole('heading', { name: 'Sua retrospectiva' })).toBeVisible();
     await expect(stepNav.locator('span.text-caption')).toHaveText(currentYear);
-    await expect(stepNav.getByRole('link', { name: 'Próximo período' })).toHaveCount(0);
+    await expect(enabledNextLink).toHaveCount(0);
 
     await page.goto('/retrospectiva?periodo=mes&em=invalido');
     await expect(page.getByRole('heading', { name: 'Sua retrospectiva' })).toBeVisible();
-    await expect(stepNav.getByRole('link', { name: 'Próximo período' })).toHaveCount(0);
+    await expect(enabledNextLink).toHaveCount(0);
 
     await page.goto('/retrospectiva?periodo=semana&em=2019-12-31');
     await expect(page.getByRole('heading', { name: 'Sua retrospectiva' })).toBeVisible();
-    await expect(stepNav.getByRole('link', { name: 'Próximo período' })).toHaveCount(0);
+    await expect(enabledNextLink).toHaveCount(0);
   });
 
   test('group retrospective closed rounds open the matching round page and keeps 1440px rail accessible without duplicate headings', async ({
