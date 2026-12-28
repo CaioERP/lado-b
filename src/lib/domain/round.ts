@@ -488,16 +488,6 @@ export function formatClosedEarlyByLabel(
   return t('closedEarlyGeneric');
 }
 
-const ROUND_DETAIL_RAIL_PATH_RE = /^\/grupos\/[^/]+\/rodadas\/[1-9]\d*\/?$/;
-
-/** True only on `/grupos/[id]/rodadas/[number]` (with a positive integer round number). */
-export function isRoundDetailRailPath(pathname: string | null | undefined): boolean {
-  if (!pathname) {
-    return false;
-  }
-  return ROUND_DETAIL_RAIL_PATH_RE.test(pathname);
-}
-
 /**
  * Formats the compact state chip rendered in the round hero:
  * - awaiting_pick: "esperando escolha" / "awaiting pick"
