@@ -29,6 +29,7 @@ import { getViewerActiveRounds } from '@/lib/data/rounds';
 import { getUnreadNotificationCount } from '@/lib/data/social';
 import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,10 +75,11 @@ export default async function AppShellLayout({
     return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
-  const [session, unreadNotifications, activeRounds, t, tTrending] = await Promise.all([
+  const [session, unreadNotifications, activeRounds, isPhone, t, tTrending] = await Promise.all([
     getCurrentSession(),
     getUnreadNotificationCount(identity.supabase, identity.user.id),
     getViewerActiveRounds(identity.supabase, identity.user.id),
+    isPhoneRequest(),
     getTranslations('shell'),
     getTranslations('trending'),
   ]);
@@ -204,22 +206,26 @@ export default async function AppShellLayout({
         profileLabel={t('profileRailAria')}
         contextLabel={t('sideRailAria')}
         home={
-          <Suspense fallback={<TrendingRailSkeleton />}>
-            <HomeRail
-              supabase={identity.supabase}
-              viewerId={identity.user.id}
-              activeRounds={activeRounds}
-            />
-          </Suspense>
+          isPhone ? null : (
+            <Suspense fallback={<TrendingRailSkeleton />}>
+              <HomeRail
+                supabase={identity.supabase}
+                viewerId={identity.user.id}
+                activeRounds={activeRounds}
+              />
+            </Suspense>
+          )
         }
         trending={
-          <AlbumRightRailHost>
-            <RouteRail slot={rail}>
-              <Suspense fallback={<TrendingRailSkeleton />}>
-                <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
-              </Suspense>
-            </RouteRail>
-          </AlbumRightRailHost>
+          isPhone ? null : (
+            <AlbumRightRailHost>
+              <RouteRail slot={rail}>
+                <Suspense fallback={<TrendingRailSkeleton />}>
+                  <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+                </Suspense>
+              </RouteRail>
+            </AlbumRightRailHost>
+          )
         }
       />
 

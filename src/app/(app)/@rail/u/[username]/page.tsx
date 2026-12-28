@@ -3,6 +3,7 @@ import { getProfilePageCore } from '@/lib/data/profile-page';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +12,13 @@ interface ProfileRailPageProps {
 }
 
 export default async function ProfileRailPage({ params }: ProfileRailPageProps) {
-  const [{ username }, session, locale] = await Promise.all([
+  const [{ username }, session, isPhone, locale] = await Promise.all([
     params,
     getSessionIdentity(),
+    isPhoneRequest(),
     getLocale(),
   ]);
-  if (!session) {
+  if (!session || isPhone) {
     return null;
   }
 

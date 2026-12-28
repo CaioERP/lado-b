@@ -3,6 +3,7 @@ import { getMatchPageData } from '@/lib/data/match';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getLocale } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
+import { isPhoneRequest } from '@/lib/ui/device-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,12 +12,13 @@ interface MatchRailPageProps {
 }
 
 export default async function MatchRailPage({ params }: MatchRailPageProps) {
-  const [{ username }, identity, locale] = await Promise.all([
+  const [{ username }, identity, isPhone, locale] = await Promise.all([
     params,
     getSessionIdentity(),
+    isPhoneRequest(),
     getLocale(),
   ]);
-  if (!identity) {
+  if (!identity || isPhone) {
     return null;
   }
 
