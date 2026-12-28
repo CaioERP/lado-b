@@ -8,7 +8,8 @@ interface RightRailProps {
   home: ReactNode;
   trending: ReactNode;
   homeLabel: string;
-  trendingLabel: string;
+  /** Label for the default rail, which renders who to follow ("Quem seguir"). */
+  whoToFollowLabel: string;
   /** Label for `/em-alta`, which renders active reviewers not yet followed ("Quem mais avaliou"). */
   peopleLabel: string;
   /** Label for `/notificacoes`, which renders its own rail (Para fazer + Avisos no celular). */
@@ -22,15 +23,15 @@ interface RightRailProps {
 /**
  * Desktop right rail (xl+): open rounds + who to follow on Início, active reviewers on /em-alta,
  * the page's own rail on album, artist, profile, group, round and notifications pages (through
- * `trending`, which hosts those slots), and weekly trending + who to follow elsewhere. When a
- * slot renders nothing (e.g. /em-alta with no unfollowed reviewers), `:has(*)` keeps `<aside>`
- * hidden and unfocusable.
+ * `trending`, which hosts those slots), and who to follow elsewhere. When a slot renders nothing
+ * (e.g. /em-alta with no unfollowed reviewers or default rail with nobody to follow), `:has(*)`
+ * keeps `<aside>` hidden and unfocusable.
  */
 export function RightRail({
   home,
   trending,
   homeLabel,
-  trendingLabel,
+  whoToFollowLabel,
   peopleLabel,
   notificationsLabel,
   profileLabel,
@@ -49,7 +50,7 @@ export function RightRail({
             ? profileLabel
             : kind === 'context'
               ? contextLabel
-              : trendingLabel;
+              : whoToFollowLabel;
 
   return (
     // The rail scrolls on its own and may hold no links (e.g. a closed round's track list), so it

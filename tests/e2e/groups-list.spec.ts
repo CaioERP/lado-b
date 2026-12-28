@@ -46,9 +46,9 @@ test.describe('Groups list (/grupos) rework', () => {
     await expect(footer).toBeVisible();
     await expect(footer).toHaveText(`${cardCount} de 10 grupos`);
 
-    // Desktop right rail ("Em alta") stays untouched
+    // Desktop right rail no longer renders "Em alta" outside /em-alta
     await page.setViewportSize({ width: 1360, height: 900 });
-    await expect(page.getByTestId('trending-rail')).toBeVisible();
+    await expect(page.getByTestId('trending-rail')).toHaveCount(0);
 
     // Mobile viewport has zero horizontal overflow
     await page.setViewportSize({ width: 375, height: 812 });

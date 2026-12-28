@@ -5,7 +5,6 @@ import { Cover } from '@/components/ui/cover';
 import { List, ListRow } from '@/components/ui/list-row';
 import type { DeezerArtistSearchItem, DeezerTrackSearchItem } from '@/lib/catalog/deezer-types';
 import type { SearchAlbumItem, SearchPersonItem } from '@/lib/data/search';
-import type { TrendingPageAlbumItem } from '@/lib/data/trending';
 import { formatTrackDuration } from '@/lib/domain/review';
 import { buildSearchHref } from '@/lib/domain/search';
 import { buildSongSearchAlbumHref } from '@/lib/domain/track-match';
@@ -321,54 +320,6 @@ export function SearchPeopleSection({
       {mode === 'tudo' && peopleFirst && hasOtherSections ? (
         <p className="pt-1 text-caption text-encarte">{t('peopleFirstBelowHint')}</p>
       ) : null}
-    </section>
-  );
-}
-
-export function SearchTrendingPreview({
-  albums,
-  locale,
-}: {
-  albums: readonly TrendingPageAlbumItem[];
-  locale: Locale;
-}) {
-  if (albums.length === 0) {
-    return null;
-  }
-
-  const t = getTranslator(locale, 'search');
-  const displayed = albums.slice(0, 5);
-
-  return (
-    <section
-      aria-labelledby="search-trending-heading"
-      data-testid="search-trending-preview"
-      className="space-y-3 border-t border-linha pt-4"
-    >
-      <SectionHeader
-        title={t('trendingHeading')}
-        headingId="search-trending-heading"
-        seeAllHref="/em-alta"
-        seeAllLabel={t('trendingSeeAll')}
-      />
-
-      <ul
-        aria-label={t('trendingListAria')}
-        className="grid grid-cols-3 gap-x-3 gap-y-5 md:grid-cols-5 md:gap-x-4"
-      >
-        {displayed.map((item, idx) => (
-          <SearchAlbumTile
-            key={item.album.id}
-            localAlbumId={item.album.id}
-            title={item.album.title}
-            artist={item.album.artist}
-            coverUrl={item.album.coverUrl}
-            viewerScore={item.viewerScore}
-            inQueue={item.inQueue}
-            className={idx >= 3 ? 'hidden md:block' : ''}
-          />
-        ))}
-      </ul>
     </section>
   );
 }

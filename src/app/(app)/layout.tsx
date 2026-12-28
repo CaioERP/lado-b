@@ -12,7 +12,7 @@ import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registra
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
 import { HomeRail } from '@/components/home/home-rail';
-import { TrendingRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
+import { PeopleRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -204,10 +204,10 @@ export default async function AppShellLayout({
         {children}
       </main>
 
-      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, weekly trending elsewhere */}
+      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, who to follow elsewhere */}
       <RightRail
         homeLabel={t('homeRailAria')}
-        trendingLabel={tTrending('railAria')}
+        whoToFollowLabel={tTrending('railAria')}
         peopleLabel={tTrending('peopleRailAria')}
         notificationsLabel={t('notificationsRailAria')}
         profileLabel={t('profileRailAria')}
@@ -224,7 +224,7 @@ export default async function AppShellLayout({
             <AlbumRightRailHost>
               <RouteRail slot={rail}>
                 <Suspense fallback={<TrendingRailSkeleton />}>
-                  <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+                  <PeopleRail supabase={identity.supabase} viewerId={identity.user.id} />
                 </Suspense>
               </RouteRail>
             </AlbumRightRailHost>

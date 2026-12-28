@@ -226,7 +226,6 @@ export async function getHomeTrendingPreview(
   return { items };
 }
 
-const RAIL_ALBUMS_LIMIT = 5;
 const RAIL_PEOPLE_LIMIT = 3;
 
 export interface TrendingRailData {
@@ -236,28 +235,31 @@ export interface TrendingRailData {
 }
 
 /**
- * Desktop right rail: top albums of the week plus active reviewers to follow.
+ * Desktop right rail: active reviewers this week the viewer does not follow yet.
  * Request-memoized and shares the `fetchWeeklyReviews` query with page loaders in the same request.
  */
-export const getTrendingRailData = cache(async function getTrendingRailData(
+export const getPeopleRailData = cache(async function getPeopleRailData(
   supabase: SupabaseClient<Database>,
   viewerId: string,
-): Promise<TrendingRailData> {
+): Promise<TrendingReviewerItem[]> {
   const rows = await fetchWeeklyReviews(supabase);
-  const albums = rankTrendingAlbums(rows, {
-    sort: 'avaliados',
-    limit: RAIL_ALBUMS_LIMIT,
-    viewerId,
-  });
   const candidates = pickTrendingReviewers(rows, viewerId, TRENDING_DEFAULT_REVIEWERS_LIMIT * 2);
   const followingSet = await getFollowingIdSet(
     supabase,
     viewerId,
     candidates.map((item) => item.author.id),
   );
-  const people = candidates
-    .filter((item) => !followingSet.has(item.author.id))
-    .slice(0, RAIL_PEOPLE_LIMIT);
+  return candidates.filter((item) => !followingSet.has(item.author.id)).slice(0, RAIL_PEOPLE_LIMIT);
+});
 
-  return { albums, people };
+/**
+ * Desktop right rail: active reviewers to follow.
+ * Request-memoized and shares the `fetchWeeklyReviews` query with page loaders in the same request.
+ */
+export const getTrendingRailData = cache(async function getTrendingRailData(
+  supabase: SupabaseClient<Database>,
+  viewerId: string,
+): Promise<TrendingRailData> {
+  const people = await getPeopleRailData(supabase, viewerId);
+  return { albums: [], people };
 });

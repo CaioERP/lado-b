@@ -35,14 +35,7 @@ const trending = {
   emptySearchCta: 'Search albums',
   emptyByScore: 'No album has reached at least 2 reviews in the last 7 days yet.',
   switchToMostReviewedCta: 'See most reviewed',
-  railAria: 'Trending and who to follow',
-  railHeading: 'Trending this week',
-  railListAria: 'Most reviewed albums this week',
-  railAlbumMeta: {
-    one: '1 review · avg {score}',
-    other: '{count} reviews · avg {score}',
-  },
-  railSeeAll: 'See all',
+  railAria: 'Who to follow',
   railPeopleHeading: 'Who to follow',
   railPeopleListAria: 'People reviewing this week you don’t follow yet',
 } as const satisfies MessageShape<typeof ptTrending>;

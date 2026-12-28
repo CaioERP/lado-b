@@ -42,7 +42,7 @@ export function isNavItemActive(pathname: string, key: NavKey, username: string)
 }
 
 export type RightRailKind =
-  'home' | 'context' | 'notifications' | 'profile' | 'trending-people' | 'trending';
+  'home' | 'context' | 'notifications' | 'profile' | 'trending-people' | 'people';
 
 /** `/album/<id>` (not `/album/deezer/<id>`), `/grupos/<id>` and `/grupos/<id>/rodadas/<n>`. */
 const CONTEXT_RAIL_PATH_RE =
@@ -91,8 +91,9 @@ export function isRetroRailPath(pathname: string | null | undefined): boolean {
  * Which desktop right rail (xl+) a route shows. `context` routes render their own rail (album
  * tracks, artist friends, match suggestions/genres, search rail, group, round, or retrospective
  * details) inside the same shell, so the shell gets a generic label; `/notificacoes` renders its
- * own rail (to-do tasks + phone alerts), `/u/<username>` renders the profile rail, and `/em-alta`
- * renders the active reviewers list ("Quem mais avaliou").
+ * own rail (to-do tasks + phone alerts), `/u/<username>` renders the profile rail, `/em-alta`
+ * renders the active reviewers list ("Quem mais avaliou"), and the remaining routes show who to
+ * follow ("Quem seguir").
  */
 export function resolveRightRail(pathname: string): RightRailKind {
   const path = pathname.toLowerCase();
@@ -117,5 +118,5 @@ export function resolveRightRail(pathname: string): RightRailKind {
   ) {
     return 'context';
   }
-  return 'trending';
+  return 'people';
 }
