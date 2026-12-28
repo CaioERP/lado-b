@@ -216,4 +216,44 @@ describe.skipIf(!DB_URL)('save_review RPC', () => {
       await resetRole(db);
     });
   });
+
+  it('accepts omitted optional arguments', async () => {
+    await withRollback(client, async (db) => {
+      const userId = await createThrowawayUser(db, { prefix: 'sr', label: 'sr_opt' });
+      const albumId = await createThrowawayAlbum(db, {
+        prefix: 'sr',
+        label: 'Disco Opcionais Omitidos',
+      });
+
+      await impersonateAuthenticated(db, userId);
+      const res = await db.query<{ review_id: string; is_first: boolean }>(
+        `select * from public.save_review(p_album_id => $1, p_score => $2)`,
+        [albumId, 7.5],
+      );
+      await resetRole(db);
+
+      expect(res.rows).toHaveLength(1);
+      const row = res.rows[0]!;
+      expect(row.is_first).toBe(true);
+
+      const saved = await db.query<{
+        score: string;
+        body: string | null;
+        favorite_track_id: string | null;
+      }>(`select score::text, body, favorite_track_id from public.reviews where id = $1`, [
+        row.review_id,
+      ]);
+      expect(saved.rows[0]).toEqual({
+        score: '7.5',
+        body: null,
+        favorite_track_id: null,
+      });
+
+      const tags = await db.query<{ tag: string }>(
+        `select tag from public.review_tags where review_id = $1`,
+        [row.review_id],
+      );
+      expect(tags.rows).toHaveLength(0);
+    });
+  });
 });
