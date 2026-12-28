@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef } from 'react';
+import { useListenQueue } from '@/components/queue/use-listen-queue';
 import { addDeezerAlbumToQueueAction, toggleListenQueueAction } from '@/lib/actions/queue';
 import { formatScore } from '@/lib/domain/score';
 import { useTranslations } from '@/lib/i18n/client';
@@ -51,18 +52,11 @@ export function SearchCoverAction({
   onError,
 }: SearchCoverActionProps) {
   const t = useTranslations('search');
-  const [localSave, setLocalSave] = useState<{ source: boolean; saved: boolean }>({
-    source: initialInQueue,
-    saved: false,
-  });
-  const [isPending, startTransition] = useTransition();
+  const { inQueue, isPending, run } = useListenQueue(initialInQueue);
 
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const queueLinkRef = useRef<HTMLAnchorElement>(null);
   const justAddedRef = useRef(false);
-
-  const savedLocally = localSave.source === initialInQueue && localSave.saved;
-  const inQueue = initialInQueue || savedLocally;
 
   useEffect(() => {
     if (inQueue && justAddedRef.current) {
@@ -103,22 +97,24 @@ export function SearchCoverAction({
     }
 
     onError(null);
-    startTransition(async () => {
-      const result = localAlbumId
-        ? await toggleListenQueueAction(localAlbumId, true)
-        : deezerId
-          ? await addDeezerAlbumToQueueAction(deezerId)
-          : { ok: false as const, error: t('sectionErrorGeneric') };
-
-      if (!result.ok) {
-        onError(result.error);
-        addButtonRef.current?.focus();
-        return;
-      }
-
-      justAddedRef.current = true;
-      setLocalSave({ source: initialInQueue, saved: true });
-    });
+    run(
+      true,
+      async () =>
+        localAlbumId
+          ? toggleListenQueueAction(localAlbumId, true)
+          : deezerId
+            ? addDeezerAlbumToQueueAction(deezerId)
+            : { ok: false as const, error: t('sectionErrorGeneric') },
+      {
+        onSuccess: () => {
+          justAddedRef.current = true;
+        },
+        onFailure: (message) => {
+          onError(message);
+          addButtonRef.current?.focus();
+        },
+      },
+    );
   }
 
   return (

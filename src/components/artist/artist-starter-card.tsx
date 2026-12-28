@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
+import { useListenQueue } from '@/components/queue/use-listen-queue';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Cover } from '@/components/ui/cover';
@@ -35,9 +36,8 @@ interface PinnedStarterCardProps extends ArtistStarterCardProps {
 function PinnedStarterCard({ artistName, pinned, starter }: PinnedStarterCardProps) {
   const t = useTranslations('artist');
   const [queuedAlbumId, setQueuedAlbumId] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const { inQueue: saved, isPending, run } = useListenQueue(false);
 
   const refreshed = starter?.deezerId === pinned.deezerId ? starter : null;
   const displayedYear = pinned.year ?? refreshed?.year ?? null;
@@ -47,26 +47,26 @@ function PinnedStarterCard({ artistName, pinned, starter }: PinnedStarterCardPro
     : `/album/deezer/${pinned.deezerId}`;
 
   function handleQueue() {
-    setError(null);
-    startTransition(async () => {
-      if (effectiveLocalId) {
-        const result = await toggleListenQueueAction(effectiveLocalId, true);
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        setSaved(true);
-        return;
-      }
+    if (isPending || saved) {
+      return;
+    }
 
-      const result = await addArtistDeezerAlbumToQueueAction(pinned.deezerId);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setQueuedAlbumId(result.albumId);
-      setSaved(true);
-    });
+    setError(null);
+    run(
+      true,
+      () =>
+        effectiveLocalId
+          ? toggleListenQueueAction(effectiveLocalId, true)
+          : addArtistDeezerAlbumToQueueAction(pinned.deezerId),
+      {
+        onSuccess: (result) => {
+          if (result.albumId) {
+            setQueuedAlbumId(result.albumId);
+          }
+        },
+        onFailure: setError,
+      },
+    );
   }
 
   return (

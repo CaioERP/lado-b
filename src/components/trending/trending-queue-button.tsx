@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useListenQueue } from '@/components/queue/use-listen-queue';
 import { Button } from '@/components/ui/button';
 import { toggleListenQueueAction } from '@/lib/actions/queue';
 import { useTranslations } from '@/lib/i18n/client';
@@ -20,18 +21,11 @@ export function TrendingQueueButton({
   variant,
 }: TrendingQueueButtonProps) {
   const t = useTranslations('trending');
-  const [localSave, setLocalSave] = useState<{ source: boolean; saved: boolean }>({
-    source: initialInQueue,
-    saved: false,
-  });
+  const { inQueue, isPending, run } = useListenQueue(initialInQueue);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const linkRef = useRef<HTMLAnchorElement>(null);
   const moveFocusToLinkRef = useRef(false);
-
-  const savedLocally = localSave.source === initialInQueue && localSave.saved;
-  const inQueue = initialInQueue || savedLocally;
 
   useEffect(() => {
     if (inQueue && moveFocusToLinkRef.current) {
@@ -50,14 +44,11 @@ export function TrendingQueueButton({
 
     setError(null);
     moveFocusToLinkRef.current = document.activeElement === buttonRef.current;
-    startTransition(async () => {
-      const result = await toggleListenQueueAction(albumId, true);
-      if (!result.ok) {
+    run(true, () => toggleListenQueueAction(albumId, true), {
+      onFailure: (message) => {
         moveFocusToLinkRef.current = false;
-        setError(result.error);
-        return;
-      }
-      setLocalSave({ source: initialInQueue, saved: true });
+        setError(message);
+      },
     });
   }
 

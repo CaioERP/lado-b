@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { MemberTagPicker } from '@/components/groups/member-tag-picker';
+import { useListenQueue } from '@/components/queue/use-listen-queue';
 import { Button } from '@/components/ui/button';
 import { List } from '@/components/ui/list-row';
 import { Sheet } from '@/components/ui/sheet';
@@ -79,7 +80,11 @@ export function AlbumActions({
 
   const [listenOpen, setListenOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [inQueue, setInQueue] = useState(initialInQueue);
+  const {
+    inQueue,
+    isPending: isQueuePending,
+    run: runQueue,
+  } = useListenQueue(initialInQueue, { optimistic: true });
   const [pinnedPosition, setPinnedPosition] = useState<number | null>(initialPinnedPosition);
   const [groups, setGroups] = useState<ViewerGroupAlbumOption[]>(initialGroups);
   const [groupSheetOpen, setGroupSheetOpen] = useState(false);
@@ -92,7 +97,6 @@ export function AlbumActions({
   const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [isQueuePending, startQueueTransition] = useTransition();
   const [isTopPending, startTopTransition] = useTransition();
   const [isGroupPending, startGroupTransition] = useTransition();
 
@@ -133,20 +137,18 @@ export function AlbumActions({
   }, [listenOpen, moreOpen]);
 
   function handleQueueToggle() {
+    if (isQueuePending) {
+      return;
+    }
+
     setError(null);
     setNotice(null);
     const next = !inQueue;
-    setInQueue(next);
-
-    startQueueTransition(async () => {
-      const result = await toggleListenQueueAction(albumId, next);
-      if (!result.ok) {
-        setInQueue(!next);
-        setError(result.error);
-        return;
-      }
-
-      setNotice(result.inQueue ? t('addedToQueue') : t('removedFromQueue'));
+    runQueue(next, () => toggleListenQueueAction(albumId, next), {
+      onSuccess: (result) => {
+        setNotice(result.inQueue ? t('addedToQueue') : t('removedFromQueue'));
+      },
+      onFailure: setError,
     });
   }
 
