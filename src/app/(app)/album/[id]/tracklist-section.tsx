@@ -88,7 +88,7 @@ export function TracklistSection({
   const [pinnedTrackIds, setPinnedTrackIds] = useState<Set<string>>(
     () => new Set(initialPinnedTrackIds),
   );
-  const [pendingTrackIds, setPendingTrackIds] = useState<Record<string, boolean>>({});
+  const [pendingTrackIds, setPendingTrackIds] = useState<Record<string, number>>({});
   const [rowFeedback, setRowFeedback] = useState<Record<string, RowFeedback>>({});
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -116,10 +116,11 @@ export function TracklistSection({
     }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
-    const firstChoice = row.querySelector<HTMLElement>(
-      `[data-testid="track-picker-${highlightedId}"] button`,
+    // Focus the roving cell (the current score), not the first one: arrow keys save.
+    const currentChoice = row.querySelector<HTMLElement>(
+      `[data-testid="track-picker-${highlightedId}"] [role="radio"][tabindex="0"]`,
     );
-    (firstChoice ?? triggerRefs.current[highlightedId])?.focus({ preventScroll: true });
+    (currentChoice ?? triggerRefs.current[highlightedId])?.focus({ preventScroll: true });
     // Run once for the song that came from search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -172,13 +173,17 @@ export function TracklistSection({
     .filter(Boolean)
     .join(' · ');
 
+  // Counts requests in flight per track (score, removal and Top 5 pin overlap),
+  // so the row stays busy until the last one settles.
   function setTrackPending(trackId: string, pending: boolean) {
     setPendingTrackIds((prev) => {
-      if (pending) {
-        return { ...prev, [trackId]: true };
-      }
+      const count = (prev[trackId] ?? 0) + (pending ? 1 : -1);
       const next = { ...prev };
-      delete next[trackId];
+      if (count > 0) {
+        next[trackId] = count;
+      } else {
+        delete next[trackId];
+      }
       return next;
     });
   }
@@ -215,11 +220,14 @@ export function TracklistSection({
       score: nextScore,
     });
 
+    setTrackPending(track.id, false);
+    // Actions from one client run in order, so every success is the server state at that point.
+    if (result.ok) {
+      confirmedScoresRef.current[track.id] = result.score;
+    }
     if (requestSeqRef.current[track.id] !== requestId) {
       return;
     }
-
-    setTrackPending(track.id, false);
 
     if (!result.ok) {
       const confirmedScore = confirmedScoresRef.current[track.id] ?? null;
@@ -233,7 +241,6 @@ export function TracklistSection({
       return;
     }
 
-    confirmedScoresRef.current[track.id] = result.score;
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'saved' }));
     setLiveAnnouncement(
       t('trackSavedAnnouncement', { score: formatScore(result.score), title: displayTitle }),
@@ -264,11 +271,22 @@ export function TracklistSection({
       trackId: track.id,
     });
 
+    setTrackPending(track.id, false);
+    if (result.ok) {
+      // The server also dropped the song from the Top 5, even if a newer request superseded this one.
+      confirmedScoresRef.current[track.id] = null;
+      setPinnedTrackIds((prev) => {
+        if (!prev.has(track.id)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(track.id);
+        return next;
+      });
+    }
     if (requestSeqRef.current[track.id] !== requestId) {
       return;
     }
-
-    setTrackPending(track.id, false);
 
     if (!result.ok) {
       const confirmedScore = confirmedScoresRef.current[track.id] ?? null;
@@ -282,16 +300,6 @@ export function TracklistSection({
       return;
     }
 
-    confirmedScoresRef.current[track.id] = null;
-
-    setPinnedTrackIds((prev) => {
-      if (!prev.has(track.id)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.delete(track.id);
-      return next;
-    });
     setRowFeedback((prev) => ({ ...prev, [track.id]: 'removed' }));
     setLiveAnnouncement(t('trackRemovedAnnouncement', { title: displayTitle }));
     setExpandedTrackId((current) => (current === track.id ? null : current));

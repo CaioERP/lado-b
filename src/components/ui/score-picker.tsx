@@ -61,7 +61,12 @@ export function ScorePicker({
     }
 
     event.preventDefault();
-    onChange(nextValue);
+    // Keys that land where the score already is only move focus: on a track row
+    // every onChange is a save, so a no-op key must not write anything.
+    const isNoop = nextValue === value || (value === null && nextValue === cellValue);
+    if (!isNoop) {
+      onChange(nextValue);
+    }
     radioRefs.current[nextValue]?.focus();
   }
 

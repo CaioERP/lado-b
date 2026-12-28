@@ -226,6 +226,14 @@ describe('integerScoreForKey', () => {
     expect(integerScoreForKey('End', 2)).toBe(10);
     expect(integerScoreForKey('Enter', 3)).toBeNull();
   });
+
+  it('stays inside 0–10 at both ends', () => {
+    expect(integerScoreForKey('ArrowLeft', 10)).toBe(9);
+    expect(integerScoreForKey('ArrowDown', 0)).toBe(0);
+    expect(integerScoreForKey('ArrowUp', 10)).toBe(10);
+    expect(integerScoreForKey('Home', 0)).toBe(0);
+    expect(integerScoreForKey('End', 10)).toBe(10);
+  });
 });
 
 describe('scorePickerState', () => {
@@ -260,6 +268,16 @@ describe('scorePickerState', () => {
       tabbableInteger: 10,
       canDecrease: true,
       canIncrease: false,
+    });
+  });
+
+  it('marks the 0 cell with a half step for 0.5', () => {
+    expect(scorePickerState(0.5)).toEqual({
+      activeInteger: 0,
+      hasHalfStep: true,
+      tabbableInteger: 0,
+      canDecrease: true,
+      canIncrease: true,
     });
   });
 });

@@ -86,7 +86,7 @@ export function scorePickerState(value: number | null): ScorePickerState {
   return {
     activeInteger,
     hasHalfStep,
-    tabbableInteger: activeInteger ?? 0,
+    tabbableInteger: activeInteger ?? MIN_SCORE,
     canDecrease: value !== null && value > MIN_SCORE,
     canIncrease: value !== null && value < MAX_SCORE,
   };
