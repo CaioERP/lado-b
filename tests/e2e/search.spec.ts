@@ -76,7 +76,7 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
     await devLoginAsNina(page);
     await page.goto('/buscar');
 
-    // Initial state has no filter chips and shows Em alta preview (when available).
+    // Initial state has no filter chips and shows the initial empty hint.
     await expect(page.getByRole('navigation', { name: 'Tipo de busca' })).toHaveCount(0);
 
     const searchInput = page.getByRole('searchbox', {
@@ -195,7 +195,7 @@ test.describe.serial('Buscar rework (unified live search, queue, recents, modes)
     await expect(page).toHaveURL(/\/buscar\?q=zzxqwv/);
     await expect(page.getByRole('heading', { name: 'Nada com “zzxqwv”' })).toBeVisible();
     await expect(page.getByText(/Confira a grafia/i)).toBeVisible();
-    await expect(page.getByTestId('search-trending-preview')).toBeVisible();
+    await expect(page.getByTestId('search-trending-preview')).toHaveCount(0);
 
     const closestLink = page.getByRole('link', { name: 'Ver os álbuns mais próximos' });
     if ((await closestLink.count()) > 0) {

@@ -27,7 +27,7 @@ test.describe('Notifications (/notificacoes) rework', () => {
     // Custom xl+ right rail replaces Em alta
     const railAside = page.locator('aside[aria-label="Para fazer e avisos no celular"]');
     await expect(railAside).toBeVisible();
-    await expect(page.getByTestId('trending-rail')).toHaveCount(0);
+    await expect(page.getByTestId('people-rail')).toHaveCount(0);
     await expect(page.getByTestId('notifications-rail')).toBeVisible();
 
     const phoneCard = page.getByTestId('notifications-rail-phone');

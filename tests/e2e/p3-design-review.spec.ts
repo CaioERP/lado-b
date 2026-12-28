@@ -149,19 +149,23 @@ test.describe
     }
   });
 
-  test('home feed groups same album + group + day and expands to show individual reviews (F12)', async ({
+  test('home feed groups by album and expands to show individual reviews (F12)', async ({
     page,
   }) => {
     await devLoginAs(page, 'Nina');
 
-    const groupedRows = page.getByTestId('feed-group-item');
+    const groupedRows = page
+      .getByTestId('feed-group-item')
+      .filter({ hasText: /(?:[2-9]|\d{2,}) notas em / });
     await expect(groupedRows.first()).toBeVisible();
 
     const firstGroup = groupedRows.first();
     await expect(firstGroup).toContainText(/\d+ notas em /);
 
     // Collapsed grouped item shows each score alongside the reviewer's avatar.
-    const groupedScoresList = firstGroup.getByRole('list', { name: /^Notas em / });
+    const groupedScoresList = firstGroup.getByRole('list', {
+      name: /^Notas (?:e faixas avaliadas )?em /,
+    });
     await expect(groupedScoresList).toBeVisible();
     const scoreChips = groupedScoresList.locator('> li');
     expect(await scoreChips.count()).toBeGreaterThanOrEqual(2);

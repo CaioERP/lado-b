@@ -1,4 +1,3 @@
-import { getSaoPauloDateParts } from '@/lib/domain/retention';
 import { POLEMICA_STDDEV_THRESHOLD } from '@/lib/domain/round';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
@@ -513,9 +512,9 @@ export type HomeFeedEntry<
   | {
       kind: 'group';
       key: string;
-      dayKey: string;
       latestCreatedAt: string;
       items: TReview[];
+      tracks: TTracks[];
     }
   | {
       kind: 'tracks';
@@ -523,20 +522,24 @@ export type HomeFeedEntry<
       item: TTracks;
     };
 
-function getHomeFeedDayKey(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return 'unknown';
+function pickLatestCreatedAt(current: string, candidate: string): string {
+  const currentMs = Date.parse(current);
+  const candidateMs = Date.parse(candidate);
+  if (Number.isFinite(currentMs) && Number.isFinite(candidateMs)) {
+    if (candidateMs !== currentMs) {
+      return candidateMs > currentMs ? candidate : current;
+    }
+    return candidate > current ? candidate : current;
   }
-  const { year, month, day } = getSaoPauloDateParts(date);
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return current;
 }
 
 /**
- * Groups home feed review items sharing the same album + group + calendar day (America/Sao_Paulo),
- * preserving first-seen chronological order and keeping singletons ungrouped.
- * Track-rating items (`kind === 'tracks'`) pass through unmerged and in their exact order.
- * Operates strictly on already RLS-filtered feed items so nothing hidden is ever exposed.
+ * Groups home feed items (reviews and track ratings) by album across people, groups and days,
+ * placing each album at the position of its first-seen (most recent) item while preserving feed
+ * order within each bucket. Singletons (1 review + 0 tracks, or 0 reviews + 1 track item) stay
+ * ungrouped as `single` / `tracks`. Operates strictly on already RLS-filtered feed items so
+ * nothing hidden is ever exposed.
  */
 export function groupHomeFeedItems<T extends GroupableHomeFeedItem>(
   items: readonly T[],
@@ -547,60 +550,133 @@ export function groupHomeFeedItems<T extends GroupableHomeFeedItem>(
   type TReview = Extract<T, GroupableHomeFeedReviewItem>;
   type TTracks = Extract<T, GroupableHomeFeedTracksItem>;
 
-  const buckets = new Map<string, { dayKey: string; items: TReview[] }>();
-  const order: Array<
-    { type: 'review-bucket'; bucketKey: string } | { type: 'tracks'; item: TTracks }
-  > = [];
+  const buckets = new Map<
+    string,
+    { latestCreatedAt: string; reviews: TReview[]; tracks: TTracks[] }
+  >();
+  const order: string[] = [];
 
   for (const item of items) {
-    if (item.kind === 'tracks') {
-      order.push({ type: 'tracks', item: item as TTracks });
-      continue;
+    const bucketKey = item.album.id;
+    let bucket = buckets.get(bucketKey);
+    if (!bucket) {
+      bucket = { latestCreatedAt: item.createdAt, reviews: [], tracks: [] };
+      buckets.set(bucketKey, bucket);
+      order.push(bucketKey);
+    } else {
+      bucket.latestCreatedAt = pickLatestCreatedAt(bucket.latestCreatedAt, item.createdAt);
     }
 
-    const reviewItem = item as TReview;
-    const dayKey = getHomeFeedDayKey(reviewItem.createdAt);
-    const groupKey = reviewItem.group?.id ?? 'solo';
-    const bucketKey = `${reviewItem.album.id}|${groupKey}|${dayKey}`;
-
-    const existing = buckets.get(bucketKey);
-    if (existing) {
-      existing.items.push(reviewItem);
+    if (item.kind === 'tracks') {
+      bucket.tracks.push(item as TTracks);
     } else {
-      buckets.set(bucketKey, { dayKey, items: [reviewItem] });
-      order.push({ type: 'review-bucket', bucketKey });
+      bucket.reviews.push(item as TReview);
     }
   }
 
   const entries: HomeFeedEntry<TReview, TTracks>[] = [];
-  for (const slot of order) {
-    if (slot.type === 'tracks') {
-      entries.push({
-        kind: 'tracks',
-        key: `tracks|${slot.item.id}`,
-        item: slot.item,
-      });
-      continue;
-    }
-
-    const bucket = buckets.get(slot.bucketKey)!;
-    if (bucket.items.length === 1) {
-      const only = bucket.items[0]!;
+  for (const bucketKey of order) {
+    const bucket = buckets.get(bucketKey)!;
+    if (bucket.reviews.length === 1 && bucket.tracks.length === 0) {
+      const only = bucket.reviews[0]!;
       entries.push({
         kind: 'single',
-        key: `${slot.bucketKey}|${only.reviewId}`,
+        key: `${bucketKey}|${only.reviewId}`,
+        item: only,
+      });
+    } else if (bucket.reviews.length === 0 && bucket.tracks.length === 1) {
+      const only = bucket.tracks[0]!;
+      entries.push({
+        kind: 'tracks',
+        key: `tracks|${only.id}`,
         item: only,
       });
     } else {
       entries.push({
         kind: 'group',
-        key: slot.bucketKey,
-        dayKey: bucket.dayKey,
-        latestCreatedAt: bucket.items[0]!.createdAt,
-        items: bucket.items,
+        key: bucketKey,
+        latestCreatedAt: bucket.latestCreatedAt,
+        items: bucket.reviews,
+        tracks: bucket.tracks,
       });
     }
   }
 
   return entries;
+}
+
+interface WithAuthor {
+  author: { id: string };
+}
+
+export interface GroupDetailRow<TReview extends WithAuthor, TTracks extends WithAuthor> {
+  key: string;
+  author: TReview['author'] | TTracks['author'];
+  review: TReview | null;
+  tracks: TTracks[];
+  latestMs: number;
+}
+
+function parseTimeMs(iso: string): number {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * One row per person inside a grouped album entry, most recent first: someone who scored the album
+ * and rated tracks appears once, with the tracks attached to the review.
+ */
+export function buildGroupDetailRows<
+  TReview extends GroupableHomeFeedReviewItem & WithAuthor,
+  TTracks extends GroupableHomeFeedTracksItem & WithAuthor,
+>(items: readonly TReview[], tracks: readonly TTracks[]): GroupDetailRow<TReview, TTracks>[] {
+  const tracksByAuthor = new Map<string, TTracks[]>();
+  for (const trackItem of tracks) {
+    const list = tracksByAuthor.get(trackItem.author.id);
+    if (list) {
+      list.push(trackItem);
+    } else {
+      tracksByAuthor.set(trackItem.author.id, [trackItem]);
+    }
+  }
+
+  const rows: GroupDetailRow<TReview, TTracks>[] = [];
+  for (const review of items) {
+    const authorTracks = tracksByAuthor.get(review.author.id) ?? [];
+    // Each person's tracks belong to a single row.
+    tracksByAuthor.delete(review.author.id);
+    rows.push({
+      key: review.reviewId,
+      author: review.author,
+      review,
+      tracks: authorTracks,
+      latestMs: Math.max(
+        parseTimeMs(review.createdAt),
+        ...authorTracks.map((item) => parseTimeMs(item.createdAt)),
+      ),
+    });
+  }
+
+  for (const authorTracks of tracksByAuthor.values()) {
+    const first = authorTracks[0]!;
+    rows.push({
+      key: `tracks-${first.id}`,
+      author: first.author,
+      review: null,
+      tracks: authorTracks,
+      latestMs: Math.max(...authorTracks.map((item) => parseTimeMs(item.createdAt))),
+    });
+  }
+
+  return rows.sort((a, b) => b.latestMs - a.latestMs);
+}
+
+/** Totals for one person's track items, which come split by day. */
+export function summarizeTrackItems(
+  tracks: readonly Pick<GroupableHomeFeedTracksItem, 'trackCount' | 'topTrack'>[],
+): { trackCount: number; topScore: number } {
+  return {
+    trackCount: tracks.reduce((total, item) => total + item.trackCount, 0),
+    topScore: Math.max(...tracks.map((item) => item.topTrack.score)),
+  };
 }

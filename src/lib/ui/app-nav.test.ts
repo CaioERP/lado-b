@@ -108,17 +108,17 @@ describe('resolveRightRail', () => {
     expect(resolveRightRail('/u/nina')).toBe('profile');
     expect(resolveRightRail('/u/nina/')).toBe('profile');
     expect(resolveRightRail('/u/Nina')).toBe('profile');
-    expect(resolveRightRail('/u/nina/seguidores')).toBe('trending');
-    expect(resolveRightRail('/u/nina/seguindo')).toBe('trending');
-    expect(resolveRightRail('/u')).toBe('trending');
-    expect(resolveRightRail('/u/')).toBe('trending');
+    expect(resolveRightRail('/u/nina/seguidores')).toBe('people');
+    expect(resolveRightRail('/u/nina/seguindo')).toBe('people');
+    expect(resolveRightRail('/u')).toBe('people');
+    expect(resolveRightRail('/u/')).toBe('people');
   });
 
-  it('keeps the trending rail on the other pages', () => {
-    expect(resolveRightRail('/descobrir')).toBe('trending');
-    expect(resolveRightRail('/grupos')).toBe('trending');
-    expect(resolveRightRail('/album/deezer/12345')).toBe('trending');
-    expect(resolveRightRail('/em-altaX')).toBe('trending');
-    expect(resolveRightRail('/notificacoesX')).toBe('trending');
+  it('keeps the who-to-follow rail on the other pages', () => {
+    expect(resolveRightRail('/descobrir')).toBe('people');
+    expect(resolveRightRail('/grupos')).toBe('people');
+    expect(resolveRightRail('/album/deezer/12345')).toBe('people');
+    expect(resolveRightRail('/em-altaX')).toBe('people');
+    expect(resolveRightRail('/notificacoesX')).toBe('people');
   });
 });

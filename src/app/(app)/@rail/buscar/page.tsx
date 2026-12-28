@@ -1,13 +1,8 @@
 import { Suspense } from 'react';
 import { RecentSearches } from '@/components/search/recent-searches';
-import {
-  TrendingRail,
-  TrendingRailPeople,
-  TrendingRailSkeleton,
-} from '@/components/trending/trending-rail';
+import { PeopleRail } from '@/components/trending/trending-rail';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
-import { getTrendingRailData, type TrendingRailData } from '@/lib/data/trending';
 import { normalizeUnifiedSearchQuery } from '@/lib/domain/search';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -42,8 +37,8 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
 
   if (groupRow) {
     return (
-      <Suspense fallback={<TrendingRailSkeleton />}>
-        <TrendingRail supabase={session.supabase} viewerId={session.user.id} />
+      <Suspense fallback={null}>
+        <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
       </Suspense>
     );
   }
@@ -53,19 +48,16 @@ export default async function BuscarRailPage({ searchParams }: BuscarRailPagePro
     return (
       <TranslationsProvider namespaces={['search']}>
         <RecentSearches userId={session.user.id} variant="rail" />
-        <Suspense fallback={<TrendingRailSkeleton />}>
-          <TrendingRail supabase={session.supabase} viewerId={session.user.id} />
+        <Suspense fallback={null}>
+          <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
         </Suspense>
       </TranslationsProvider>
     );
   }
 
-  const data = await getTrendingRailData(session.supabase, session.user.id).catch(
-    (): TrendingRailData => ({ albums: [], people: [] }),
+  return (
+    <Suspense fallback={null}>
+      <PeopleRail supabase={session.supabase} viewerId={session.user.id} />
+    </Suspense>
   );
-  if (data.people.length === 0) {
-    return null;
-  }
-
-  return <TrendingRailPeople people={data.people} />;
 }

@@ -2,88 +2,30 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { FollowButton } from '@/components/profile/follow-button';
 import { Avatar } from '@/components/ui/avatar';
-import { Cover } from '@/components/ui/cover';
 import { Skeleton, SkeletonRegion } from '@/components/ui/skeleton';
-import { getTrendingRailData, type TrendingRailData } from '@/lib/data/trending';
+import { getPeopleRailData, type TrendingRailData } from '@/lib/data/trending';
+import type { TrendingReviewerItem } from '@/lib/domain/trending';
 import { TranslationsProvider } from '@/lib/i18n/provider';
 import { getTranslations } from '@/lib/i18n/server';
 import type { Database } from '@/lib/supabase/database.types';
 
-interface TrendingRailProps {
+interface PeopleRailProps {
   supabase: SupabaseClient<Database>;
   viewerId: string;
 }
 
-const RAIL_ROW_CLASS =
-  'flex min-h-11 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-linha/50 focus-visible:bg-linha/50 focus-visible:outline-none';
+export async function PeopleRail({ supabase, viewerId }: PeopleRailProps) {
+  const people = await getPeopleRailData(supabase, viewerId).catch(
+    (): TrendingReviewerItem[] => [],
+  );
 
-export async function TrendingRail({ supabase, viewerId }: TrendingRailProps) {
-  const [data, t] = await Promise.all([
-    getTrendingRailData(supabase, viewerId).catch((): TrendingRailData => ({
-      albums: [],
-      people: [],
-    })),
-    getTranslations('trending'),
-  ]);
-
-  if (data.albums.length === 0 && data.people.length === 0) {
+  if (people.length === 0) {
     return null;
   }
 
   return (
-    <div data-testid="trending-rail" className="space-y-4">
-      {data.albums.length > 0 ? (
-        <section
-          aria-labelledby="trending-rail-heading"
-          className="overflow-hidden rounded-control border border-linha bg-capa"
-        >
-          <h2
-            id="trending-rail-heading"
-            className="px-4 pb-1.5 pt-4 text-sub font-semibold text-papel"
-          >
-            {t('railHeading')}
-          </h2>
-          <ol aria-label={t('railListAria')}>
-            {data.albums.map((item, index) => (
-              <li key={item.album.id}>
-                <Link href={`/album/${item.album.id}`} className={`group ${RAIL_ROW_CLASS}`}>
-                  <span className="w-3 shrink-0 text-caption font-semibold tabular-nums text-encarte">
-                    {index + 1}
-                  </span>
-                  <Cover
-                    src={item.album.coverUrl}
-                    alt=""
-                    size="xs"
-                    seed={`${item.album.artist}-${item.album.title}`}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-caption font-semibold text-papel transition-colors group-hover:text-agulha">
-                      {item.album.title}
-                    </span>
-                    <span className="block truncate text-caption text-encarte">
-                      {item.album.artist}
-                    </span>
-                    <span className="block truncate text-[0.75rem] tabular-nums text-encarte/90">
-                      {t('railAlbumMeta', {
-                        count: item.reviewCount,
-                        score: item.formattedAverage,
-                      })}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-          <Link
-            href="/em-alta"
-            className="flex min-h-11 items-center border-t border-linha px-4 text-caption font-semibold text-contraponto transition-colors hover:bg-linha/50"
-          >
-            {t('railSeeAll')}
-          </Link>
-        </section>
-      ) : null}
-
-      <TrendingRailPeople people={data.people} />
+    <div data-testid="people-rail">
+      <TrendingRailPeople people={people} />
     </div>
   );
 }

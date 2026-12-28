@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
 import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
-import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
 import { AppNavWithRounds } from '@/components/app/app-nav-with-rounds';
 import { LanguageSwitchLink } from '@/components/app/language-switch-link';
@@ -13,7 +12,7 @@ import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registra
 import { SkipLink } from '@/components/app/skip-link';
 import { VisitorShell } from '@/components/app/visitor-shell';
 import { HomeRail } from '@/components/home/home-rail';
-import { TrendingRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
+import { PeopleRail, TrendingRailSkeleton } from '@/components/trending/trending-rail';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
@@ -203,13 +202,12 @@ export default async function AppShellLayout({
         className="mx-auto w-full max-w-[680px] px-5 pb-24 pt-6 focus:outline-none lg:mx-0 lg:px-0 lg:py-10"
       >
         {children}
-        <AppFooter isAdmin={isAdmin} />
       </main>
 
-      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, weekly trending elsewhere */}
+      {/* Desktop right rail (xl+): open rounds on Início, route-specific rail on /album/[id], /grupos/[id] and /notificacoes, who to follow elsewhere */}
       <RightRail
         homeLabel={t('homeRailAria')}
-        trendingLabel={tTrending('railAria')}
+        whoToFollowLabel={tTrending('railAria')}
         peopleLabel={tTrending('peopleRailAria')}
         notificationsLabel={t('notificationsRailAria')}
         profileLabel={t('profileRailAria')}
@@ -225,8 +223,8 @@ export default async function AppShellLayout({
           isPhone ? null : (
             <AlbumRightRailHost>
               <RouteRail slot={rail}>
-                <Suspense fallback={<TrendingRailSkeleton />}>
-                  <TrendingRail supabase={identity.supabase} viewerId={identity.user.id} />
+                <Suspense fallback={null}>
+                  <PeopleRail supabase={identity.supabase} viewerId={identity.user.id} />
                 </Suspense>
               </RouteRail>
             </AlbumRightRailHost>

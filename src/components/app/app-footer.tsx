@@ -29,11 +29,19 @@ const footerLinkClass =
 
 export interface AppFooterProps {
   isAdmin?: boolean;
+  showHowItWorks?: boolean;
+  /** Whether the page sits inside the app shell, whose desktop sidebar already has these links. */
+  hasSidebar?: boolean;
 }
 
-/** Footer at the end of the signed-in content column (above the mobile bottom nav). */
-export async function AppFooter({ isAdmin = false }: AppFooterProps) {
+/** Footer of the own profile (Conta) and of the standalone "Como funciona" page. */
+export async function AppFooter({
+  isAdmin = false,
+  showHowItWorks = true,
+  hasSidebar = true,
+}: AppFooterProps) {
   const t = await getTranslations('shell');
+  const sidebarLinkClass = hasSidebar ? `${footerLinkClass} lg:hidden` : footerLinkClass;
 
   return (
     <footer className="mt-16 border-t border-linha pt-4 text-caption text-encarte">
@@ -48,15 +56,16 @@ export async function AppFooter({ isAdmin = false }: AppFooterProps) {
         <ExternalLink href={GITHUB_REPO_URL} className={footerLinkClass}>
           {t('footerOpenSource')}
         </ExternalLink>
-        <Link href="/como-funciona" className={footerLinkClass}>
-          {t('footerHowItWorks')}
-        </Link>
-        {/* Desktop already shows these links in the sidebar. */}
-        <Link href="/privacidade" className={`${footerLinkClass} lg:hidden`}>
+        {showHowItWorks ? (
+          <Link href="/como-funciona" className={footerLinkClass}>
+            {t('footerHowItWorks')}
+          </Link>
+        ) : null}
+        <Link href="/privacidade" className={sidebarLinkClass}>
           {t('privacyAndTerms')}
         </Link>
         {isAdmin ? (
-          <Link href="/admin" className={`${footerLinkClass} lg:hidden`}>
+          <Link href="/admin" className={sidebarLinkClass}>
             {t('admin')}
           </Link>
         ) : null}

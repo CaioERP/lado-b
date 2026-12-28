@@ -12,12 +12,10 @@ import {
   SearchPeopleSection,
   SearchSectionError,
   SearchSongsSection,
-  SearchTrendingPreview,
 } from '@/components/search/search-sections';
 import { isUuid } from '@/lib/data/albums';
 import { getGroupRow } from '@/lib/data/groups';
 import { runUnifiedSearch, type UnifiedSearchData } from '@/lib/data/search';
-import { getTrendingPageData, type TrendingPageData } from '@/lib/data/trending';
 import {
   buildSearchHref,
   normalizeUnifiedSearchQuery,
@@ -181,24 +179,10 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
   const activeTab = parseSearchTab(params.tipo);
   const showFilters = query.length > 0 || activeTab !== 'tudo';
 
-  const loadTrendingPreview = () =>
-    getTrendingPageData(session.supabase, session.user.id, 'avaliados').catch(
-      (): TrendingPageData => ({
-        sort: 'avaliados',
-        hasAnyWindowReviews: false,
-        albums: [],
-        reviewers: [],
-      }),
-    );
+  const searchData = query
+    ? await runUnifiedSearch(session.supabase, session.user.id, query, activeTab)
+    : null;
 
-  const [searchData, initialTrending] = await Promise.all([
-    query
-      ? runUnifiedSearch(session.supabase, session.user.id, query, activeTab)
-      : Promise.resolve(null),
-    !query ? loadTrendingPreview() : Promise.resolve(null),
-  ]);
-
-  let emptyTudoTrending: TrendingPageData | null = null;
   let hasAnyError = false;
   let isEmptyTudo = false;
 
@@ -207,9 +191,6 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
       (source) => source.status === 'error',
     );
     isEmptyTudo = searchData.sectionOrder.length === 0 && !hasAnyError;
-    if (isEmptyTudo) {
-      emptyTudoTrending = await loadTrendingPreview();
-    }
   }
 
   const announcement = searchData ? computeAnnouncement(searchData, activeTab, t) : '';
@@ -247,13 +228,9 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
             {!searchData ? (
               <div className="space-y-6">
                 <RecentSearches userId={session.user.id} variant="center" />
-                {initialTrending && initialTrending.albums.length > 0 ? (
-                  <SearchTrendingPreview albums={initialTrending.albums} locale={locale} />
-                ) : (
-                  <section className="border-t border-linha pt-6">
-                    <p className="max-w-[55ch] text-body text-encarte">{t('initialEmptyHint')}</p>
-                  </section>
-                )}
+                <section className="border-t border-linha pt-6">
+                  <p className="max-w-[55ch] text-body text-encarte">{t('initialEmptyHint')}</p>
+                </section>
               </div>
             ) : searchData.allFailed ? (
               <section className="space-y-3 border-t border-linha pt-6">
@@ -264,29 +241,22 @@ export default async function BuscarPage({ searchParams }: BuscarPageProps) {
               </section>
             ) : activeTab === 'tudo' ? (
               isEmptyTudo ? (
-                <div className="space-y-6">
-                  <section className="space-y-3 border-t border-linha pt-6">
-                    <div className="space-y-1.5">
-                      <h2 className="display-condensed text-title text-papel">
-                        {t('nothingFoundHeading', { query })}
-                      </h2>
-                      <p className="max-w-[55ch] text-body text-encarte">{t('nothingFoundHint')}</p>
-                    </div>
-                    {searchData.albums.status === 'ok' &&
-                    searchData.albums.data.items.length > 0 ? (
-                      <Link
-                        href={buildSearchHref('albuns', query)}
-                        className="inline-flex min-h-11 items-center text-caption font-semibold text-papel underline underline-offset-4 transition-colors hover:text-agulha"
-                      >
-                        {t('seeClosestAlbumsCta')}
-                      </Link>
-                    ) : null}
-                  </section>
-
-                  {emptyTudoTrending && emptyTudoTrending.albums.length > 0 ? (
-                    <SearchTrendingPreview albums={emptyTudoTrending.albums} locale={locale} />
+                <section className="space-y-3 border-t border-linha pt-6">
+                  <div className="space-y-1.5">
+                    <h2 className="display-condensed text-title text-papel">
+                      {t('nothingFoundHeading', { query })}
+                    </h2>
+                    <p className="max-w-[55ch] text-body text-encarte">{t('nothingFoundHint')}</p>
+                  </div>
+                  {searchData.albums.status === 'ok' && searchData.albums.data.items.length > 0 ? (
+                    <Link
+                      href={buildSearchHref('albuns', query)}
+                      className="inline-flex min-h-11 items-center text-caption font-semibold text-papel underline underline-offset-4 transition-colors hover:text-agulha"
+                    >
+                      {t('seeClosestAlbumsCta')}
+                    </Link>
                   ) : null}
-                </div>
+                </section>
               ) : (
                 <div className="space-y-6">
                   {searchData.sectionOrder.map((section) => {

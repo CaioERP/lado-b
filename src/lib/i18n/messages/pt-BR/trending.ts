@@ -34,14 +34,7 @@ const trending = {
   emptySearchCta: 'Buscar discos',
   emptyByScore: 'Nenhum disco alcançou pelo menos 2 avaliações nos últimos 7 dias ainda.',
   switchToMostReviewedCta: 'Ver mais avaliados',
-  railAria: 'Em alta e quem seguir',
-  railHeading: 'Em alta na semana',
-  railListAria: 'Discos mais avaliados na semana',
-  railAlbumMeta: {
-    one: '1 avaliação · média {score}',
-    other: '{count} avaliações · média {score}',
-  },
-  railSeeAll: 'Ver tudo',
+  railAria: 'Quem seguir',
   railPeopleHeading: 'Quem seguir',
   railPeopleListAria: 'Pessoas avaliando esta semana que você ainda não segue',
 } as const satisfies NamespaceCatalog;

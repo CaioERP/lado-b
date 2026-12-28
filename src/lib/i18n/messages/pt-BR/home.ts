@@ -38,9 +38,31 @@ const home = {
     other: '{count} notas',
   },
   groupedScoresPreposition: 'em',
+  groupedTracksPeopleCount: {
+    one: '1 pessoa',
+    other: '{count} pessoas',
+  },
+  groupedTracksVerb: {
+    one: 'avaliou faixas de',
+    other: 'avaliaram faixas de',
+  },
+  groupedTrackChipCount: {
+    one: '1 faixa',
+    other: '{count} faixas',
+  },
   groupedScoresAria: 'Notas em {title}',
-  showGroupedReviews: 'Ver as {count} avaliações',
+  groupedMixedAria: 'Notas e faixas avaliadas em {title}',
+  groupedTracksSummaryAria: 'Faixas avaliadas em {title}',
+  showGroupedReviews: {
+    one: 'Ver 1 avaliação',
+    other: 'Ver as {count} avaliações',
+  },
+  showGroupedTracks: 'Ver faixas avaliadas',
   hideGroupedReviews: 'Ocultar avaliações',
+  groupedDetailTracks: {
+    one: '1 faixa, destaque “{track}”',
+    other: '{count} faixas, destaque “{track}”',
+  },
   groupedReviewsAria: 'Avaliações em {title}',
   newerCta: 'Mais recentes',
   loadMoreCta: 'Ver mais',
