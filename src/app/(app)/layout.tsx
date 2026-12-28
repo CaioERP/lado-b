@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from 'react';
 import { AlbumRightRailHost } from '@/components/app/album-right-rail-host';
 import { AppFooter } from '@/components/app/app-footer';
 import { AppNav } from '@/components/app/app-nav';
+import { AppNavWithRounds } from '@/components/app/app-nav-with-rounds';
 import { RightRail } from '@/components/app/right-rail';
 import { RouteRail } from '@/components/app/route-rail';
 import { ServiceWorkerRegistrar } from '@/components/app/service-worker-registrar';
@@ -25,7 +26,6 @@ import {
 import { isPublicProfilePath } from '@/lib/auth/public-routes';
 import { sanitizeNextPath } from '@/lib/auth/safe-next';
 import { getCurrentSession, resolveFallbackDisplayName } from '@/lib/data/profiles';
-import { getViewerActiveRounds } from '@/lib/data/rounds';
 import { getUnreadNotificationCount } from '@/lib/data/social';
 import { getTranslations } from '@/lib/i18n/server';
 import { getSessionIdentity } from '@/lib/supabase/server';
@@ -75,10 +75,9 @@ export default async function AppShellLayout({
     return <VisitorShell initialPath={currentPath}>{children}</VisitorShell>;
   }
 
-  const [session, unreadNotifications, activeRounds, isPhone, t, tTrending] = await Promise.all([
+  const [session, unreadNotifications, isPhone, t, tTrending] = await Promise.all([
     getCurrentSession(),
     getUnreadNotificationCount(identity.supabase, identity.user.id),
-    getViewerActiveRounds(identity.supabase, identity.user.id),
     isPhoneRequest(),
     getTranslations('shell'),
     getTranslations('trending'),
@@ -92,9 +91,6 @@ export default async function AppShellLayout({
     redirect('/bem-vindo');
   }
 
-  const pendingRoundRatings = activeRounds.filter(
-    (round) => round.actionState === 'needs_rating',
-  ).length;
   const unreadBadgeLabel = unreadNotifications > 99 ? '99+' : String(unreadNotifications);
   const unreadSuffix = t('unreadSuffix', { count: unreadNotifications });
 
@@ -139,12 +135,23 @@ export default async function AppShellLayout({
           <Link href="/" className="inline-flex min-h-11 items-center" aria-label={t('homeAria')}>
             <Wordmark size="sm" />
           </Link>
-          <AppNav
-            username={username}
-            variant="sidebar"
-            unreadNotifications={unreadNotifications}
-            pendingRoundRatings={pendingRoundRatings}
-          />
+          <Suspense
+            fallback={
+              <AppNav
+                username={username}
+                variant="sidebar"
+                unreadNotifications={unreadNotifications}
+              />
+            }
+          >
+            <AppNavWithRounds
+              supabase={identity.supabase}
+              viewerId={identity.user.id}
+              username={username}
+              variant="sidebar"
+              unreadNotifications={unreadNotifications}
+            />
+          </Suspense>
         </div>
 
         <div className="space-y-2 border-t border-linha pt-4">
@@ -208,11 +215,7 @@ export default async function AppShellLayout({
         home={
           isPhone ? null : (
             <Suspense fallback={<TrendingRailSkeleton />}>
-              <HomeRail
-                supabase={identity.supabase}
-                viewerId={identity.user.id}
-                activeRounds={activeRounds}
-              />
+              <HomeRail supabase={identity.supabase} viewerId={identity.user.id} />
             </Suspense>
           )
         }
@@ -230,7 +233,14 @@ export default async function AppShellLayout({
       />
 
       {/* Mobile bottom navigation */}
-      <AppNav username={username} variant="bottom" pendingRoundRatings={pendingRoundRatings} />
+      <Suspense fallback={<AppNav username={username} variant="bottom" />}>
+        <AppNavWithRounds
+          supabase={identity.supabase}
+          viewerId={identity.user.id}
+          username={username}
+          variant="bottom"
+        />
+      </Suspense>
     </div>
   );
 }
