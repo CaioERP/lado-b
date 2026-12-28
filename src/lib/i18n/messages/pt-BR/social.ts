@@ -35,9 +35,19 @@ const social = {
   reactionOlhos: 'De olho',
   reactionSono: 'Deu sono',
   reactionJoia: 'Joia rara',
+  reactionViewerSelf: 'Você',
+  reactionPeopleConjunction: ' e ',
+  reactionPeopleMore: '{list} e mais {count}',
   reactionsGroupAria: 'Reações',
   reactButton: 'Reagir',
   chooseReactionAria: 'Escolher reação',
+  whoReactedButton: 'Quem reagiu',
+  reactionPeopleSheetTitle: 'Quem reagiu',
+  reactionPeopleCount: {
+    one: '1 reação',
+    other: '{count} reações',
+  },
+  reactionPeopleYouSuffix: '(você)',
 
   // Comments
   commentCta: 'Comentar',

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMMENT_BODY_MAX_LENGTH,
+  emptyReactionSummaries,
   formatCommentCountLabel,
   formatPolemicaSpread,
+  formatReactionPeople,
   getNotificationTimeGroup,
   getReactionDefinition,
   getReactionLabel,
@@ -14,7 +16,9 @@ import {
   REACTION_KINDS,
   REACTIONS,
   renderNotification,
+  toggleReactionSummary,
   validateCommentBody,
+  type ReactionPerson,
 } from '@/lib/domain/social';
 
 describe('reaction constants', () => {
@@ -52,6 +56,90 @@ describe('reaction constants', () => {
 
     expect(isValidReactionKind('invalido')).toBe(false);
     expect(isValidReactionKind('')).toBe(false);
+  });
+});
+
+describe('reaction summaries and people formatting', () => {
+  function makePerson(id: string, displayName: string): ReactionPerson {
+    return {
+      id,
+      username: displayName.toLowerCase().replace(/\s+/g, '_'),
+      displayName,
+      avatarUrl: null,
+      avatarColor: '#B9A6FF',
+    };
+  }
+
+  const viewer = makePerson('u-viewer', 'Rafa');
+  const nina = makePerson('u-nina', 'Nina');
+  const leo = makePerson('u-leo', 'Léo');
+
+  it('builds empty summaries for all 12 reaction kinds in order', () => {
+    const empty = emptyReactionSummaries();
+    expect(empty).toHaveLength(12);
+    expect(empty.map((item) => item.kind)).toEqual([...REACTION_KINDS]);
+    for (const item of empty) {
+      expect(item.count).toBe(0);
+      expect(item.reactedByViewer).toBe(false);
+      expect(item.people).toEqual([]);
+    }
+  });
+
+  it('toggles viewer reaction on and off cleanly, returning to original state', () => {
+    const initial = emptyReactionSummaries().map((item) =>
+      item.kind === 'fogo' ? { ...item, count: 1, reactedByViewer: false, people: [nina] } : item,
+    );
+
+    const added = toggleReactionSummary(initial, 'fogo', viewer);
+    const addedFogo = added.find((item) => item.kind === 'fogo');
+    expect(addedFogo).toEqual({
+      kind: 'fogo',
+      count: 2,
+      reactedByViewer: true,
+      people: [nina, viewer],
+    });
+    expect(added.find((item) => item.kind === 'coracao')).toEqual({
+      kind: 'coracao',
+      count: 0,
+      reactedByViewer: false,
+      people: [],
+    });
+
+    const undone = toggleReactionSummary(added, 'fogo', viewer);
+    expect(undone).toEqual(initial);
+  });
+
+  it('formats empty, 1, 2, viewer-first, and 9 names in pt-BR and en', () => {
+    expect(formatReactionPeople([], viewer.id, 'pt-BR')).toBe('');
+    expect(formatReactionPeople([], viewer.id, 'en')).toBe('');
+
+    expect(formatReactionPeople([viewer], viewer.id, 'pt-BR')).toBe('Você');
+    expect(formatReactionPeople([viewer], viewer.id, 'en')).toBe('You');
+    expect(formatReactionPeople([nina], viewer.id, 'pt-BR')).toBe('Nina');
+    expect(formatReactionPeople([nina], viewer.id, 'en')).toBe('Nina');
+
+    expect(formatReactionPeople([nina, viewer], viewer.id, 'pt-BR')).toBe('Você e Nina');
+    expect(formatReactionPeople([nina, viewer], viewer.id, 'en')).toBe('You and Nina');
+    expect(formatReactionPeople([nina, leo], viewer.id, 'pt-BR')).toBe('Nina e Léo');
+    expect(formatReactionPeople([nina, leo], viewer.id, 'en')).toBe('Nina and Léo');
+
+    const ninePeople = [
+      makePerson('u1', 'Ana'),
+      makePerson('u2', 'Bia'),
+      makePerson('u3', 'Caio'),
+      makePerson('u4', 'Davi'),
+      viewer,
+      makePerson('u5', 'Eva'),
+      makePerson('u6', 'Fabi'),
+      makePerson('u7', 'Gui'),
+      makePerson('u8', 'Hugo'),
+    ];
+    expect(formatReactionPeople(ninePeople, viewer.id, 'pt-BR')).toBe(
+      'Você, Ana, Bia, Caio, Davi, Eva, Fabi, Gui e mais 1',
+    );
+    expect(formatReactionPeople(ninePeople, viewer.id, 'en')).toBe(
+      'You, Ana, Bia, Caio, Davi, Eva, Fabi, Gui and 1 more',
+    );
   });
 });
 

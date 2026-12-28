@@ -3,12 +3,13 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/data/albums';
 import {
+  emptyReactionSummaries,
   isValidNotificationKind,
   isValidReactionKind,
-  REACTION_KINDS,
   renderNotification,
   type NotificationListItem,
   type PolemicaData,
+  type ReactionPerson,
   type ReviewCommentItem,
   type ReviewReactionSummary,
   type ReviewSocialData,
@@ -19,19 +20,17 @@ import type { Database } from '@/lib/supabase/database.types';
 export type {
   NotificationListItem,
   PolemicaData,
+  ReactionPerson,
   ReviewCommentItem,
   ReviewReactionSummary,
   ReviewSocialData,
 };
 
-function buildEmptySocial(): ReviewSocialData {
+function buildEmptySocial(viewer?: ReactionPerson): ReviewSocialData {
   return {
-    reactions: REACTION_KINDS.map((kind) => ({
-      kind,
-      count: 0,
-      reactedByViewer: false,
-    })),
+    reactions: emptyReactionSummaries(),
     comments: [],
+    ...(viewer ? { viewer } : {}),
   };
 }
 
@@ -48,20 +47,23 @@ export async function getGroupReviewsSocial(
   const uniqueIds = Array.from(new Set(reviewIds.filter((id) => isUuid(id))));
   const result: Record<string, ReviewSocialData> = {};
 
-  for (const reviewId of uniqueIds) {
-    result[reviewId] = buildEmptySocial();
-  }
-
   if (!isUuid(groupId) || uniqueIds.length === 0) {
+    for (const reviewId of uniqueIds) {
+      result[reviewId] = buildEmptySocial();
+    }
     return result;
   }
 
-  const [reactionsRes, commentsRes] = await Promise.all([
+  const [reactionsRes, commentsRes, viewerRes] = await Promise.all([
     supabase
       .from('reactions')
-      .select('review_id, user_id, kind')
+      .select(
+        'review_id, user_id, kind, created_at, profile:profiles!reactions_user_id_fkey(id, username, display_name, avatar_url, avatar_color)',
+      )
       .eq('group_id', groupId)
-      .in('review_id', uniqueIds),
+      .in('review_id', uniqueIds)
+      .order('created_at', { ascending: true })
+      .order('user_id', { ascending: true }),
     supabase
       .from('comments')
       .select(
@@ -71,7 +73,29 @@ export async function getGroupReviewsSocial(
       .in('review_id', uniqueIds)
       .order('created_at', { ascending: true })
       .order('id', { ascending: true }),
+    isUuid(viewerId)
+      ? supabase
+          .from('profiles')
+          .select('id, username, display_name, avatar_url, avatar_color')
+          .eq('id', viewerId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
+
+  const viewerProfile: ReactionPerson | undefined =
+    viewerRes.data && viewerRes.data.username
+      ? {
+          id: viewerRes.data.id,
+          username: viewerRes.data.username,
+          displayName: viewerRes.data.display_name,
+          avatarUrl: viewerRes.data.avatar_url,
+          avatarColor: viewerRes.data.avatar_color,
+        }
+      : undefined;
+
+  for (const reviewId of uniqueIds) {
+    result[reviewId] = buildEmptySocial(viewerProfile);
+  }
 
   for (const row of reactionsRes.data ?? []) {
     if (!isValidReactionKind(row.kind)) {
@@ -88,6 +112,15 @@ export async function getGroupReviewsSocial(
     bucket.count += 1;
     if (row.user_id === viewerId) {
       bucket.reactedByViewer = true;
+    }
+    if (row.profile && row.profile.username) {
+      bucket.people.push({
+        id: row.profile.id,
+        username: row.profile.username,
+        displayName: row.profile.display_name,
+        avatarUrl: row.profile.avatar_url,
+        avatarColor: row.profile.avatar_color,
+      });
     }
   }
 

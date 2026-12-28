@@ -25,7 +25,7 @@ import {
   formatRoundStatusChip,
   isRoundControversial,
 } from '@/lib/domain/round';
-import { REACTION_KINDS, type ReviewSocialData } from '@/lib/domain/social';
+import { emptyReactionSummaries, type ReviewSocialData } from '@/lib/domain/social';
 import { buildStreamingLinks } from '@/lib/domain/streaming';
 import { formatTrackDisplayTitle } from '@/lib/domain/track-rating';
 import { getTranslator } from '@/lib/i18n/messages';
@@ -541,11 +541,7 @@ export default async function RoundPage({ params, searchParams }: RoundPageProps
                   tags: item.tags,
                   createdAt: item.createdAt,
                   social: socialByReviewId[item.reviewId] ?? {
-                    reactions: REACTION_KINDS.map((kind) => ({
-                      kind,
-                      count: 0,
-                      reactedByViewer: false,
-                    })),
+                    reactions: emptyReactionSummaries(),
                     comments: [],
                   },
                 }))}
