@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canSeeRoundScores,
   deriveRoundState,
   isPickerDeadlineExpired,
   resolveRoundStatus,
   toRoundRecord,
   type RoundRecord,
   type RoundRow,
+  type RoundState,
 } from './round-status';
 
 describe('round-status', () => {
@@ -299,6 +301,49 @@ describe('round-status', () => {
         missedDeadline: true,
         action: 'reveal',
       });
+    });
+  });
+
+  describe('canSeeRoundScores', () => {
+    it.each<[RoundState, boolean | null, boolean]>([
+      ['closed', true, true],
+      ['closed', false, true],
+      ['closed', null, true],
+      ['open', true, true],
+      ['open', false, false],
+      ['open', null, false],
+      ['awaiting_pick', true, false],
+      ['awaiting_pick', false, false],
+      ['awaiting_pick', null, false],
+    ])('state=%s, hasReviewed=%s -> %s', (state, hasReviewed, expected) => {
+      expect(canSeeRoundScores(state, hasReviewed)).toBe(expected);
+    });
+
+    it('matches resolveRoundStatus().canSeeScores for the same inputs', () => {
+      const roundsByState: Record<RoundState, RoundRecord> = {
+        awaiting_pick: record({ albumId: null }),
+        open: record({
+          albumId: ALBUM_ID,
+          opensAt: '2026-12-11T12:00:00.000Z',
+          closesAt: '2026-12-18T12:00:00.000Z',
+        }),
+        closed: record({
+          albumId: ALBUM_ID,
+          opensAt: '2026-12-06T12:00:00.000Z',
+          closesAt: '2026-12-13T12:00:00.000Z',
+        }),
+      };
+
+      for (const state of ['awaiting_pick', 'open', 'closed'] as const) {
+        for (const hasReviewed of [true, false, null] as const) {
+          const status = resolveRoundStatus(
+            roundsByState[state],
+            { userId: OTHER_ID, hasReviewed },
+            BASE_MS,
+          );
+          expect(status.canSeeScores).toBe(canSeeRoundScores(state, hasReviewed));
+        }
+      }
     });
   });
 });

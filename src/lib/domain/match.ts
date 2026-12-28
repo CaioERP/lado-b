@@ -1,3 +1,5 @@
+import type { AlbumReviewItem } from '@/lib/data/albums';
+import type { ReviewQuickTag } from '@/lib/domain/review';
 import { formatDecimal, formatScore, isValidScore, MAX_SCORE, MIN_SCORE } from '@/lib/domain/score';
 import { classifyScoreSpread, type ScoreSpread } from '@/lib/domain/score-spread';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/config';
@@ -678,5 +680,100 @@ export function summarizeTrackItems(
   return {
     trackCount: tracks.reduce((total, item) => total + item.trackCount, 0),
     topScore: Math.max(...tracks.map((item) => item.topTrack.score)),
+  };
+}
+
+export interface AlbumGroupRatingItem {
+  reviewId: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  score: number;
+  body: string | null;
+  favoriteTrackTitle: string | null;
+  tags: ReviewQuickTag[];
+  createdAt: string;
+}
+
+export interface AlbumGroupComparisonData {
+  groupId: string;
+  ratings: AlbumGroupRatingItem[];
+  mean: number | null;
+  stdDev: number | null;
+  ratingCount: number;
+  memberCount: number;
+}
+
+/**
+ * Derives an `AlbumGroupComparisonData` directly from already-loaded, RLS-filtered album reviews
+ * and the selected group's member list, matching `public.album_group_comparison` without an
+ * extra database round-trip.
+ */
+export function buildAlbumGroupComparisonFromReviews(
+  groupId: string,
+  memberIds: readonly string[],
+  memberCount: number,
+  visibleReviews: readonly AlbumReviewItem[],
+): AlbumGroupComparisonData {
+  const memberIdSet = new Set(memberIds);
+  const ratings: AlbumGroupRatingItem[] = [];
+
+  for (const review of visibleReviews) {
+    if (!memberIdSet.has(review.userId)) {
+      continue;
+    }
+
+    ratings.push({
+      reviewId: review.id,
+      userId: review.userId,
+      username: review.author.username,
+      displayName: review.author.displayName,
+      avatarUrl: review.author.avatarUrl,
+      avatarColor: review.author.avatarColor,
+      score: review.score,
+      body: review.body,
+      favoriteTrackTitle: review.favoriteTrackTitle,
+      tags: [...review.tags].sort(),
+      createdAt: review.createdAt,
+    });
+  }
+
+  if (ratings.length === 0) {
+    return {
+      groupId,
+      ratings: [],
+      mean: null,
+      stdDev: null,
+      ratingCount: 0,
+      memberCount,
+    };
+  }
+
+  ratings.sort((a, b) => {
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    const timeDiff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    if (Number.isFinite(timeDiff) && timeDiff !== 0) {
+      return timeDiff;
+    }
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+
+  const sum = ratings.reduce((acc, item) => acc + item.score, 0);
+  const mean = sum / ratings.length;
+  const variance =
+    ratings.reduce((acc, item) => acc + (item.score - mean) ** 2, 0) / ratings.length;
+  const stdDev = Math.sqrt(variance);
+
+  return {
+    groupId,
+    ratings,
+    mean,
+    stdDev,
+    ratingCount: ratings.length,
+    memberCount,
   };
 }

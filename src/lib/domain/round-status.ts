@@ -82,6 +82,10 @@ export interface RoundStatus {
   action: RoundViewerAction;
 }
 
+export function canSeeRoundScores(state: RoundState, hasReviewed: boolean | null): boolean {
+  return state === 'closed' || (state === 'open' && hasReviewed === true);
+}
+
 /**
  * Single owner of what a round means for a specific viewer: lifecycle state,
  * pick window, rating/visibility permissions, early-close permission, missed deadline,
@@ -99,7 +103,7 @@ export function resolveRoundStatus(
   const pickWindowOpen =
     state === 'awaiting_pick' && !isPickerDeadlineExpired(round.pickerDeadline, nowMs);
   const canRate = state === 'open' && hasReviewed !== true;
-  const canSeeScores = state === 'closed' || (state === 'open' && hasReviewed === true);
+  const canSeeScores = canSeeRoundScores(state, hasReviewed);
   const canCloseEarly = state === 'open' && (isViewerPicker || canManageGroup);
   const missedDeadline = state === 'closed' && hasReviewed === false;
 
