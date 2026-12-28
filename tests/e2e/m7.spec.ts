@@ -130,6 +130,16 @@ test.describe
       const ninaPngBytes = await ninaOwnCardRes.body();
       expect(ninaPngBytes.subarray(0, 4).toString('hex')).toBe('89504e47');
 
+      // Open Round 5 round-card MUST return 404 even for Nina (who already rated)
+      const round5GroupCard = ninaPage.getByTestId('round-group-card');
+      const round5Id = await round5GroupCard.getAttribute('data-round-id');
+      expect(round5Id).toMatch(/^[0-9a-f-]+$/);
+      await expect(
+        round5GroupCard.getByRole('button', { name: 'Compartilhar', exact: true }),
+      ).toHaveCount(0);
+      const openRoundCardRes = await ninaPage.request.get(`/api/cards/round/${round5Id}`);
+      expect(openRoundCardRes.status()).toBe(404);
+
       // 2. Léo (same group, hasn't rated Round 5) requests Nina's hidden Round 5 review card
       //    -> MUST be 404 (blind rule!). Léo rather than Você because m5.spec publishes and
       //    removes Você's Round 5 review, and spec files run in parallel.
@@ -159,6 +169,19 @@ test.describe
       const ownPngBytes = await ownCardRes.body();
       expect(ownPngBytes.subarray(0, 4).toString('hex')).toBe('89504e47');
 
+      // (d) Closed Round 1 round-card -> 200 image/png + ShareCardButton visible
+      const round1GroupCard = page.getByTestId('round-group-card');
+      const round1Id = await round1GroupCard.getAttribute('data-round-id');
+      expect(round1Id).toMatch(/^[0-9a-f-]+$/);
+      await expect(
+        round1GroupCard.getByRole('button', { name: 'Compartilhar', exact: true }),
+      ).toBeVisible();
+      const round1CardRes = await page.request.get(`/api/cards/round/${round1Id}`);
+      expect(round1CardRes.status()).toBe(200);
+      expect(round1CardRes.headers()['content-type']).toContain('image/png');
+      const round1PngBytes = await round1CardRes.body();
+      expect(round1PngBytes.subarray(0, 4).toString('hex')).toBe('89504e47');
+
       const matchCardRes = await page.request.get('/api/cards/match/rafa');
       expect(matchCardRes.status()).toBe(200);
       expect(matchCardRes.headers()['content-type']).toContain('image/png');
@@ -173,6 +196,105 @@ test.describe
         `/api/cards/retrospectiva?periodo=tudo&grupo=${clubeId}`,
       );
       expect(nonMemberRetroCard.status()).toBe(404);
+
+      // 5. Theo (non-member) requests a closed round card of a group without Theo -> 404!
+      //    (Clube do vinil has no rounds in seed, so create a temporary group with Você + Nina.)
+      const tempGroupName = `Card E2E ${Date.now().toString().slice(-6)}`;
+      let tempGroupId: string | null = null;
+      let tempGroupDeleted = false;
+      try {
+        await page.goto('/grupos');
+        await page.getByRole('button', { name: 'Criar grupo' }).click();
+        await page.getByLabel('Nome do grupo').fill(tempGroupName);
+        await page.locator('dialog[open]').getByRole('button', { name: 'Criar grupo' }).click();
+        await expect(page).toHaveURL(/\/grupos\/[0-9a-f-]+\?criado=1$/);
+        tempGroupId = page.url().match(/\/grupos\/([0-9a-f-]+)/)?.[1] ?? null;
+        expect(tempGroupId).toBeTruthy();
+
+        await page.goto(`/grupos/${tempGroupId}/configuracoes`);
+        const invitesSection = page.getByRole('region', { name: 'Convites' });
+        await invitesSection.getByRole('button', { name: 'Criar link de convite' }).click();
+        await expect(invitesSection.getByRole('status')).toContainText('Link de convite criado');
+        const invitePath = await page
+          .getByRole('list', { name: 'Links de convite ativos' })
+          .getByRole('listitem')
+          .first()
+          .locator('[data-invite-path]')
+          .getAttribute('data-invite-path');
+        expect(invitePath).toMatch(/^\/convite\/.+/);
+
+        await ninaPage.goto(invitePath!);
+        await ninaPage.getByRole('button', { name: 'Entrar no grupo' }).click();
+        await expect(ninaPage).toHaveURL(new RegExp(`/grupos/${tempGroupId}$`));
+
+        await page.goto(`/grupos/${tempGroupId}/configuracoes`);
+        await page.getByRole('button', { name: 'Iniciar rodadas' }).click();
+        await expect(page.getByText('Rodadas iniciadas')).toBeVisible();
+
+        await page.goto(`/grupos/${tempGroupId}/rodadas/1`);
+        await page.getByRole('link', { name: 'Escolher disco' }).click();
+        await expect(page).toHaveURL(new RegExp(`/buscar\\?grupo=${tempGroupId}&rodada=`));
+
+        const searchInput = page.getByRole('searchbox');
+        await searchInput.fill('Clube Da Esquina');
+        await searchInput.press('Enter');
+        const resultsList = page.getByRole('list', { name: /Resultados da busca de álbuns/i });
+        await expect(resultsList).toBeVisible();
+        await resultsList
+          .locator('> li')
+          .filter({ hasText: /Clube Da Esquina/i })
+          .first()
+          .getByRole('button', { name: 'Escolher disco' })
+          .click();
+        const pickDialog = page.locator('dialog[open]');
+        await expect(pickDialog).toBeVisible();
+        await pickDialog.getByRole('button', { name: 'Confirmar escolha' }).click();
+        await expect(page).toHaveURL(new RegExp(`/grupos/${tempGroupId}/rodadas/1$`));
+
+        await page.getByTestId('round-actions-menu').click();
+        await page.getByRole('button', { name: 'Encerrar rodada agora' }).click();
+        const closeDialog = page.locator('dialog[open]');
+        await expect(closeDialog).toBeVisible();
+        await closeDialog.getByRole('button', { name: 'Encerrar e revelar' }).click();
+        await expect(closeDialog).toBeHidden();
+
+        await scrollRevealIntoView(page, { skip: true });
+        const tempRoundId = await page
+          .getByTestId('round-group-card')
+          .getAttribute('data-round-id');
+        expect(tempRoundId).toMatch(/^[0-9a-f-]+$/);
+
+        const nonMemberRoundCard = await theoPage.request.get(`/api/cards/round/${tempRoundId}`);
+        expect(nonMemberRoundCard.status()).toBe(404);
+
+        await page.goto(`/grupos/${tempGroupId}/configuracoes`);
+        await page.getByRole('button', { name: 'Excluir grupo' }).click();
+        await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(tempGroupName);
+        await page
+          .locator('dialog[open]')
+          .getByRole('button', { name: 'Confirmar exclusão' })
+          .click();
+        tempGroupDeleted = true;
+        await expect(page).toHaveURL(/\/grupos$/);
+      } finally {
+        if (tempGroupId && !tempGroupDeleted) {
+          try {
+            await page.goto(`/grupos/${tempGroupId}/configuracoes`);
+            const deleteBtn = page.getByRole('button', { name: 'Excluir grupo' });
+            if (await deleteBtn.isVisible({ timeout: 3000 })) {
+              await deleteBtn.click();
+              await page.locator('dialog[open]').getByLabel('Nome do grupo').fill(tempGroupName);
+              await page
+                .locator('dialog[open]')
+                .getByRole('button', { name: 'Confirmar exclusão' })
+                .click();
+              await expect(page).toHaveURL(/\/grupos$/, { timeout: 5000 });
+            }
+          } catch {
+            // Best-effort cleanup
+          }
+        }
+      }
     } finally {
       await Promise.all([ninaContext.close(), theoContext.close(), leoContext.close()]);
     }
