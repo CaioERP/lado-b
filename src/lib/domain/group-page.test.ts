@@ -270,14 +270,14 @@ describe('buildPickerOrder', () => {
     ]);
 
     expect(
-      buildPickerOrder([nina, leo], {
-        state: 'awaiting_pick',
-        pickerId: 'u3',
-        pickerRotationOrder: 3,
+      buildPickerOrder([leo, bia], {
+        state: 'closed',
+        pickerId: null,
+        pickerRotationOrder: 2,
       }),
     ).toEqual([
-      { member: nina, position: 1, status: 'next' },
-      { member: leo, position: 2, status: null },
+      { member: leo, position: 1, status: null },
+      { member: bia, position: 2, status: 'next' },
     ]);
   });
 

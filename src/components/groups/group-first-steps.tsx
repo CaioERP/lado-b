@@ -33,7 +33,7 @@ export function GroupFirstSteps({
       title: t('firstStepInviteTitle'),
       description: t('firstStepInviteDesc'),
       href: `/grupos/${groupId}/configuracoes#convites`,
-      cta: t('createInviteButton'),
+      cta: t('firstStepInviteCta'),
       done: memberCount >= 2,
     },
     {
@@ -41,7 +41,7 @@ export function GroupFirstSteps({
       title: t('firstStepRoundsTitle'),
       description: t('firstStepRoundsDesc'),
       href: `/grupos/${groupId}/configuracoes#rodadas`,
-      cta: t('startRoundsButton'),
+      cta: t('firstStepRoundsCta'),
       done: roundsEnabled,
     },
   ] as const;

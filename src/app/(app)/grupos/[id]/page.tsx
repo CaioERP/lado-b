@@ -183,7 +183,7 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
             </div>
 
             <div className="flex items-center gap-2.5">
-              {/* Always neutral: the round card holds the screen's only lime action. */}
+              {/* Always neutral: on the Rounds tab, the round card or the first steps hold the only lime action. */}
               <Link href={`/buscar?grupo=${detail.group.id}`} className={NEUTRAL_BUTTON_CLASS}>
                 {t('addAlbumCta')}
               </Link>

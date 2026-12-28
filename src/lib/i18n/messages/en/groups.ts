@@ -108,6 +108,8 @@ const groups = {
   firstStepRoundsTitle: 'Start the first round',
   firstStepRoundsDesc:
     'Turn on rounds so someone picks the first album and everyone rates it blind.',
+  firstStepInviteCta: 'Invite people',
+  firstStepRoundsCta: 'Set up rounds',
   firstStepDone: 'Done',
   roundsSectionAria: 'Group rounds',
   roundsHistoryAria: 'Rounds history',

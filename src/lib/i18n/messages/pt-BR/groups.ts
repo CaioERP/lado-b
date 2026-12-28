@@ -107,6 +107,8 @@ const groups = {
   firstStepRoundsTitle: 'Comece a primeira rodada',
   firstStepRoundsDesc:
     'Ative as rodadas para alguém escolher o primeiro disco e todo mundo avaliar às cegas.',
+  firstStepInviteCta: 'Convidar pessoas',
+  firstStepRoundsCta: 'Configurar rodadas',
   firstStepDone: 'Feito',
   roundsSectionAria: 'Rodadas do grupo',
   roundsHistoryAria: 'Histórico de rodadas',
