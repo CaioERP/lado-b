@@ -332,15 +332,14 @@ test.describe
     await roundCard.getByRole('button', { name: 'Como funciona a rodada' }).click();
     const helpDialog = page.locator('dialog[open]');
     await expect(helpDialog).toBeVisible();
-    await expect(
-      helpDialog.getByRole('heading', { name: 'Como funciona a rodada' }),
-    ).toBeVisible();
+    await expect(helpDialog.getByRole('heading', { name: 'Como funciona a rodada' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(helpDialog).toBeHidden();
 
-    // Legacy ?aba= URLs redirect to the new tabs
+    // Legacy ?aba= URLs redirect to the new tabs (and featured round card stays on Rodadas only)
     await page.goto(`${groupUrl}?aba=albuns`);
     await expect(page).toHaveURL(new RegExp(`${groupUrl}\\?aba=indicacoes$`));
+    await expect(page.getByTestId('featured-round-card')).toHaveCount(0);
     await page.goto(`${groupUrl}?aba=match`);
     await expect(page).toHaveURL(new RegExp(`${groupUrl}\\?aba=ranking$`));
     await page.goto(`${groupUrl}?aba=atividade`);

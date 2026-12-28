@@ -49,7 +49,8 @@ const groups = {
   emptyHowItWorksHeading: 'How a group works',
   emptyStep1: 'Create a group and share the invite link with friends.',
   emptyStep2: 'Each round, someone picks an album and everyone rates it blind.',
-  emptyStep3: 'Once everyone rates, the scores reveal and the conversation starts.',
+  emptyStep3:
+    "Your rating unlocks everyone else's. When the round closes, everyone sees them and the conversation starts.",
   emptyInviteHint: 'Got an invite link? Open the link to join the group.',
 
   // Create group sheet
@@ -100,9 +101,14 @@ const groups = {
   roundHelpAria: 'How the round works',
   coverAlt: 'Cover of {title}',
   roundsEmptyBase: 'No rounds in this group yet.',
-  roundsEmptyManagerHint: ' Start rounds in settings to begin the blind rotation.',
   roundsEmptyMemberHint: ' A group admin can start rounds at any time.',
-  configureRoundsCta: 'Configure rounds',
+  firstStepsHeading: 'First steps',
+  firstStepInviteTitle: 'Invite your friends',
+  firstStepInviteDesc: 'Create a private link and send it to everyone joining the group.',
+  firstStepRoundsTitle: 'Start the first round',
+  firstStepRoundsDesc:
+    'Turn on rounds so someone picks the first album and everyone rates it blind.',
+  firstStepDone: 'Done',
   roundsSectionAria: 'Group rounds',
   roundsHistoryAria: 'Rounds history',
   pickerOrderHeading: 'Picking order',

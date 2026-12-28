@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { FeaturedRoundCard } from '@/components/groups/featured-round-card';
+import { GroupFirstSteps } from '@/components/groups/group-first-steps';
 import { GroupMatchRanking } from '@/components/groups/group-match-ranking';
 import { GroupPickerOrder } from '@/components/groups/group-picker-order';
 import { GroupTabsNav } from '@/components/groups/group-tabs-nav';
@@ -192,17 +193,6 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           </header>
         </div>
 
-        {featuredRound ? (
-          <FeaturedRoundCard
-            groupId={detail.group.id}
-            round={featuredRound}
-            progress={roundsOverview.featuredProgress}
-            viewerId={session.user.id}
-            viewerHasReviewed={roundsOverview.viewerHasReviewedFeatured}
-            locale={locale}
-          />
-        ) : null}
-
         <GroupTabsNav groupId={detail.group.id} active={activeTab} locale={locale} />
 
         {activeTab === 'indicacoes' ? (
@@ -214,6 +204,16 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
           />
         ) : activeTab === 'rodadas' ? (
           <section aria-label={t('roundsSectionAria')} className="space-y-4">
+            {featuredRound ? (
+              <FeaturedRoundCard
+                groupId={detail.group.id}
+                round={featuredRound}
+                progress={roundsOverview.featuredProgress}
+                viewerId={session.user.id}
+                viewerHasReviewed={roundsOverview.viewerHasReviewedFeatured}
+                locale={locale}
+              />
+            ) : null}
             {roundsOverview.roundsEnabled && detail.members.length >= 2 ? (
               <GroupPickerOrder
                 members={detail.members}
@@ -223,20 +223,19 @@ export default async function GroupPage({ params, searchParams }: GroupPageProps
               />
             ) : null}
             {roundsOverview.rounds.length === 0 ? (
-              <div className="space-y-4 py-6">
-                <p className="max-w-[54ch] text-body text-encarte">
+              canManage ? (
+                <GroupFirstSteps
+                  groupId={detail.group.id}
+                  memberCount={detail.members.length}
+                  roundsEnabled={roundsOverview.roundsEnabled}
+                  locale={locale}
+                />
+              ) : (
+                <p className="max-w-[54ch] py-6 text-body text-encarte">
                   {t('roundsEmptyBase')}
-                  {canManage ? t('roundsEmptyManagerHint') : t('roundsEmptyMemberHint')}
+                  {t('roundsEmptyMemberHint')}
                 </p>
-                {canManage ? (
-                  <Link
-                    href={`/grupos/${detail.group.id}/configuracoes#rodadas`}
-                    className={NEUTRAL_BUTTON_CLASS}
-                  >
-                    {t('configureRoundsCta')}
-                  </Link>
-                ) : null}
-              </div>
+              )
             ) : (
               <List aria-label={t('roundsHistoryAria')}>
                 {roundsOverview.rounds.map((round) => {

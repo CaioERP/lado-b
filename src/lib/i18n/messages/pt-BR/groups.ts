@@ -48,7 +48,8 @@ const groups = {
   emptyHowItWorksHeading: 'Como um grupo funciona',
   emptyStep1: 'Crie um grupo e mande o link de convite pros amigos.',
   emptyStep2: 'A cada rodada, alguém escolhe um disco e todo mundo dá nota às cegas.',
-  emptyStep3: 'Quando todos avaliam, as notas aparecem e a conversa começa.',
+  emptyStep3:
+    'Sua nota libera as dos outros. Quando a rodada fecha, todo mundo vê e a conversa começa.',
   emptyInviteHint: 'Recebeu um link de convite? Abra o link para entrar no grupo.',
 
   // Create group sheet
@@ -99,9 +100,14 @@ const groups = {
   roundHelpAria: 'Como funciona a rodada',
   coverAlt: 'Capa de {title}',
   roundsEmptyBase: 'Nenhuma rodada ainda neste grupo.',
-  roundsEmptyManagerHint: ' Inicie as rodadas nas configurações para começar o rodízio às cegas.',
   roundsEmptyMemberHint: ' Quem administra o grupo pode iniciar as rodadas a qualquer momento.',
-  configureRoundsCta: 'Configurar rodadas',
+  firstStepsHeading: 'Primeiros passos',
+  firstStepInviteTitle: 'Convide a turma',
+  firstStepInviteDesc: 'Gere um link exclusivo e mande para quem vai avaliar com você.',
+  firstStepRoundsTitle: 'Comece a primeira rodada',
+  firstStepRoundsDesc:
+    'Ative as rodadas para alguém escolher o primeiro disco e todo mundo avaliar às cegas.',
+  firstStepDone: 'Feito',
   roundsSectionAria: 'Rodadas do grupo',
   roundsHistoryAria: 'Histórico de rodadas',
   pickerOrderHeading: 'Ordem de escolha',
