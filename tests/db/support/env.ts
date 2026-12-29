@@ -7,11 +7,14 @@ if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
   process.loadEnvFile(envFilePath);
 }
 
-const dbUrl = process.env.SUPABASE_DB_URL?.trim() ?? '';
-if (!dbUrl) {
-  throw new Error(
-    'SUPABASE_DB_URL is required to run database tests. Set it in the environment or .env.local.',
+/**
+ * Empty when SUPABASE_DB_URL is not configured: database suites use
+ * `describe.skipIf(!DB_URL)` and are skipped (see docs/DESENVOLVIMENTO.md), never failed.
+ */
+export const DB_URL: string = process.env.SUPABASE_DB_URL?.trim() ?? '';
+
+if (!DB_URL) {
+  console.warn(
+    'SUPABASE_DB_URL is not set (environment or .env.local): skipping database tests in tests/db.',
   );
 }
-
-export const DB_URL: string = dbUrl;

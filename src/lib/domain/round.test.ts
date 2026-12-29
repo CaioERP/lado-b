@@ -245,6 +245,14 @@ describe('round domain helpers', () => {
       expect([m4, m3, m1, m2].sort(compareRotationOrder)).toEqual([m2, m1, m3, m4]);
     });
 
+    it('breaks join-date ties within the same millisecond by microseconds, like Postgres', () => {
+      const later = { rotationOrder: 1, joinedAt: '2026-01-01 00:00:00.123789+00', userId: 'u-a' };
+      const earlier = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00.123456Z', userId: 'u-b' };
+      const sameMs = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00.123Z', userId: 'u-c' };
+
+      expect([later, earlier, sameMs].sort(compareRotationOrder)).toEqual([sameMs, earlier, later]);
+    });
+
     it('finds the next picker in rotation order and wraps around to the first member', () => {
       const members = [
         { userId: 'u1', displayName: 'Nina', rotationOrder: 1 },

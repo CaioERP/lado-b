@@ -291,6 +291,12 @@ export function resolveRoundScoreTone(options: {
   return options.isViewer ? 'mine' : 'other';
 }
 
+/** Microseconds beyond the millisecond in an ISO timestamp's fraction ('.123456' → 456). */
+function subMillisecondMicros(timestamp: string): number {
+  const fraction = /\.(\d+)/.exec(timestamp)?.[1] ?? '';
+  return Number(fraction.padEnd(6, '0').slice(3, 6));
+}
+
 /**
  * Canonical member rotation comparator mirroring `_advance_group_rounds_locked`
  * (`supabase/migrations/20261216000000_m6_social.sql`):
@@ -306,10 +312,18 @@ export function compareRotationOrder(
     return a.rotationOrder - b.rotationOrder;
   }
 
+  // If either timestamp is unparseable, skip straight to the user_id tie-break.
   const aJoinedMs = Date.parse(a.joinedAt);
   const bJoinedMs = Date.parse(b.joinedAt);
-  if (Number.isFinite(aJoinedMs) && Number.isFinite(bJoinedMs) && aJoinedMs !== bJoinedMs) {
-    return aJoinedMs - bJoinedMs;
+  if (Number.isFinite(aJoinedMs) && Number.isFinite(bJoinedMs)) {
+    if (aJoinedMs !== bJoinedMs) {
+      return aJoinedMs - bJoinedMs;
+    }
+    // Date.parse keeps only milliseconds; Postgres orders timestamptz by microseconds.
+    const microDiff = subMillisecondMicros(a.joinedAt) - subMillisecondMicros(b.joinedAt);
+    if (microDiff !== 0) {
+      return microDiff;
+    }
   }
 
   if (a.userId < b.userId) {

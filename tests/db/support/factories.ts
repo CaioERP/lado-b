@@ -109,6 +109,9 @@ export async function createGroupWithMembers(
     [groupId, options.ownerId],
   );
 
+  if (options.members && options.memberIds) {
+    throw new Error('createGroupWithMembers: pass either members or memberIds, not both.');
+  }
   const memberSpecs: CreateGroupMemberSpec[] = options.members
     ? [...options.members]
     : (options.memberIds ?? []).map((userId) => ({ userId, role: 'member' }));
@@ -123,71 +126,6 @@ export async function createGroupWithMembers(
   }
 
   return groupId;
-}
-
-export interface CreateRoundOptions {
-  groupId: string;
-  pickerId: string;
-  albumId?: string | null;
-  status?: 'awaiting_pick' | 'open' | 'closed';
-  number?: number;
-  pickerRotationOrder?: number;
-  closedEarlyBy?: string | null;
-}
-
-/** Inserts a round row in awaiting_pick, open (default when albumId is given), or closed state. */
-export async function createRound(db: Client, options: CreateRoundOptions): Promise<string> {
-  const albumId = options.albumId ?? null;
-  const status = options.status ?? (albumId ? 'open' : 'awaiting_pick');
-  const number = options.number ?? 1;
-  const rotationOrder = options.pickerRotationOrder ?? 1;
-
-  if (status === 'awaiting_pick') {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.rounds (group_id, number, picker_id, picker_rotation_order, picker_deadline)
-       values ($1, $2, $3, $4, now() + interval '1 day')
-       returning id`,
-      [options.groupId, number, options.pickerId, rotationOrder],
-    );
-    return rows[0]!.id;
-  }
-
-  if (status === 'closed') {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.rounds (
-         group_id, number, album_id, picker_id, picker_rotation_order,
-         picker_deadline, opens_at, closes_at, closed_early_by
-       )
-       values (
-         $1, $2, $3, $4, $5,
-         now() - interval '8 days', now() - interval '7 days', now() - interval '1 hour', $6
-       )
-       returning id`,
-      [
-        options.groupId,
-        number,
-        albumId,
-        options.pickerId,
-        rotationOrder,
-        options.closedEarlyBy ?? null,
-      ],
-    );
-    return rows[0]!.id;
-  }
-
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.rounds (
-       group_id, number, album_id, picker_id, picker_rotation_order,
-       picker_deadline, opens_at, closes_at
-     )
-     values (
-       $1, $2, $3, $4, $5,
-       now() + interval '48 hours', now() - interval '1 hour', now() + interval '5 days'
-     )
-     returning id`,
-    [options.groupId, number, albumId, options.pickerId, rotationOrder],
-  );
-  return rows[0]!.id;
 }
 
 export interface CreateThrowawayAlbumOptions {

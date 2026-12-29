@@ -143,7 +143,7 @@ describe('withRollback', () => {
   });
 });
 
-describe('withRollback against Postgres', () => {
+describe.skipIf(!DB_URL)('withRollback against Postgres', () => {
   let client: Client;
 
   beforeAll(async () => {

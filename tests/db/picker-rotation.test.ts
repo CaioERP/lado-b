@@ -41,6 +41,11 @@ describe.skipIf(!DB_URL)('Picker rotation contract (SQL vs TypeScript)', () => {
       // Give `tiedEarlier` the same rotation_order (1) as `owner`, with an earlier joined_at
       // so the canonical tie-breaker (rotation_order asc, joined_at asc, user_id asc) places
       // `tiedEarlier` ahead of `owner`.
+      //
+      // Known SQL behavior this contract pins (and the TS mirror reproduces): after a picker,
+      // _advance_group_rounds_locked takes the first member with rotation_order > the last
+      // picker's rotation_order. So the second member of a tied pair (`owner`) never gets a
+      // turn: the sequence is tiedEarlier, second, third, tiedEarlier.
       await db.query(
         `update public.group_members
             set rotation_order = case user_id
@@ -152,6 +157,59 @@ describe.skipIf(!DB_URL)('Picker rotation contract (SQL vs TypeScript)', () => {
 
         currentRoundId = nextRound.id;
       }
+    });
+  });
+
+  it('breaks a rotation_order and joined_at tie by user_id, like the TS comparator', async () => {
+    await withRollback(client, async (db) => {
+      const owner = await createThrowawayUser(db, { prefix: 'pr', label: 'uowner' });
+      const member = await createThrowawayUser(db, { prefix: 'pr', label: 'umember' });
+
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Grupo Rotacao Empate Id',
+        ownerId: owner,
+        memberIds: [member],
+      });
+
+      await db.query(
+        `update public.group_members
+            set rotation_order = 1, joined_at = '2026-01-01T00:00:00Z'::timestamptz
+          where group_id = $1`,
+        [groupId],
+      );
+
+      const { rows: rawMembers } = await db.query<{
+        user_id: string;
+        rotation_order: number;
+        joined_at: string;
+      }>(
+        `select user_id, rotation_order, joined_at::text as joined_at
+           from public.group_members
+          where group_id = $1`,
+        [groupId],
+      );
+      const sortedMembers = rawMembers
+        .map((m) => ({
+          userId: m.user_id,
+          rotationOrder: m.rotation_order,
+          joinedAt: m.joined_at,
+        }))
+        .sort(compareRotationOrder);
+      const lowestUserId = [owner, member].sort()[0];
+      expect(sortedMembers[0]!.userId).toBe(lowestUserId);
+
+      await impersonateAuthenticated(db, owner);
+      const { rows: startRows } = await db.query<{ id: string }>(
+        `select public.start_rounds($1) as id`,
+        [groupId],
+      );
+      await resetRole(db);
+
+      const { rows: roundRows } = await db.query<{ picker_id: string | null }>(
+        `select picker_id from public.rounds where id = $1`,
+        [startRows[0]!.id],
+      );
+      expect(roundRows[0]!.picker_id).toBe(lowestUserId);
     });
   });
 });
