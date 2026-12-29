@@ -1,16 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NOTIFICATION_KINDS } from '@/lib/domain/social';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
+import { DB_URL } from './support/env';
 
 function extractConstraintKinds(constraintDef: string): string[] {
   return Array.from(constraintDef.matchAll(/'([a-z0-9_]+)'/g), (match) => match[1]!);
