@@ -1,4 +1,4 @@
-import { findNextPickerInRotation } from './round';
+import { compareRotationOrder, findNextPickerInRotation } from './round';
 import type { RoundState, RoundViewerAction } from './round-status';
 
 /** Tabs of the group page (`/grupos/[id]?aba=`). `rodadas` is the default and has no param. */
@@ -116,7 +116,7 @@ export function topViewerMatches<
 export type PickerOrderStatus = 'picking' | 'picked' | 'next' | null;
 
 export interface PickerOrderEntry<
-  T extends { userId: string; displayName: string; rotationOrder: number },
+  T extends { userId: string; displayName: string; rotationOrder: number; joinedAt: string },
 > {
   member: T;
   position: number;
@@ -128,7 +128,7 @@ export interface PickerOrderEntry<
  * current cycle (`picking`, `picked`, `next`, or `null`).
  */
 export function buildPickerOrder<
-  T extends { userId: string; displayName: string; rotationOrder: number },
+  T extends { userId: string; displayName: string; rotationOrder: number; joinedAt: string },
 >(
   members: readonly T[],
   current: {
@@ -141,7 +141,7 @@ export function buildPickerOrder<
     return [];
   }
 
-  const sorted = [...members].sort((a, b) => a.rotationOrder - b.rotationOrder);
+  const sorted = [...members].sort(compareRotationOrder);
   const nextMember =
     sorted.length >= 2
       ? current

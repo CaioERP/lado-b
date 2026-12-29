@@ -1,149 +1,14 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  createGroupWithMembers,
+  createSyntheticAlbums,
+  createThrowawayUser,
+  insertReview,
+} from './support/factories';
+import { expectQueryError, impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M7 retention tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint expect_err_sp');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint expect_err_sp');
-    await client.query('release savepoint expect_err_sp');
-  }
-
-  expect(caught).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(pattern);
-}
-
-async function createThrowawayUser(
-  db: Client,
-  label: string,
-  explicitUsername?: string,
-): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m7-test-${label}-${suffix}@ladob.dev`;
-  const username = (explicitUsername ?? `m7_${label}_${suffix}`).slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id, id, aud, role, email,
-      raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1, 'authenticated', 'authenticated', $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb, now(), now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createSyntheticAlbums(db: Client, count: number): Promise<string[]> {
-  const base = Math.floor(1_700_000_000 + Math.random() * 200_000_000);
-  const ids: string[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.albums (deezer_id, title, artist, year, track_count)
-       values ($1, $2, $3, 2024, 1)
-       returning id`,
-      [base + i, `Disco M7 ${i + 1}`, `Artista ${i + 1}`],
-    );
-    ids.push(rows[0]!.id);
-  }
-
-  return ids;
-}
-
-async function createGroupWithMembers(
-  db: Client,
-  name: string,
-  ownerId: string,
-  members: Array<{ userId: string; role?: 'admin' | 'member' }>,
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.groups (name, owner_id, round_duration_days, picker_timeout_hours)
-     values ($1, $2, 7, 48)
-     returning id`,
-    [name, ownerId],
-  );
-  const groupId = rows[0]!.id;
-
-  await db.query(
-    `insert into public.group_members (group_id, user_id, role, rotation_order)
-     values ($1, $2, 'owner', 1)`,
-    [groupId, ownerId],
-  );
-
-  for (let i = 0; i < members.length; i += 1) {
-    await db.query(
-      `insert into public.group_members (group_id, user_id, role, rotation_order)
-       values ($1, $2, $3, $4)`,
-      [groupId, members[i]!.userId, members[i]!.role ?? 'member', i + 2],
-    );
-  }
-
-  return groupId;
-}
-
-async function insertReview(
-  db: Client,
-  userId: string,
-  albumId: string,
-  score: number,
-  createdAtIso?: string,
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    createdAtIso
-      ? `insert into public.reviews (user_id, album_id, score, created_at)
-         values ($1, $2, $3, $4::timestamptz)
-         returning id`
-      : `insert into public.reviews (user_id, album_id, score)
-         values ($1, $2, $3)
-         returning id`,
-    createdAtIso ? [userId, albumId, score, createdAtIso] : [userId, albumId, score],
-  );
-  return rows[0]!.id;
-}
 
 describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety', () => {
   let client: Client;
@@ -161,13 +26,13 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('match_recommendations excludes reviewed, queued, low-match, low-score, and hidden blind-round reviews, and picks best recommender per album', async () => {
     await withRollback(client, async (db) => {
-      const viewer = await createThrowawayUser(db, 'viewer');
-      const twin = await createThrowawayUser(db, 'twin');
-      const closeFriend = await createThrowawayUser(db, 'close');
-      const opposite = await createThrowawayUser(db, 'opposite');
+      const viewer = await createThrowawayUser(db, { prefix: 'm7', label: 'viewer' });
+      const twin = await createThrowawayUser(db, { prefix: 'm7', label: 'twin' });
+      const closeFriend = await createThrowawayUser(db, { prefix: 'm7', label: 'close' });
+      const opposite = await createThrowawayUser(db, { prefix: 'm7', label: 'opposite' });
 
       // 5 common albums + 4 candidate albums (alreadyQueued, validTop, validSecond, blindHidden)
-      const albums = await createSyntheticAlbums(db, 9);
+      const albums = await createSyntheticAlbums(db, { count: 9, prefix: 'Disco M7' });
       const common = albums.slice(0, 5);
       const [queuedAlbum, recTop, recLowScore, blindAlbum] = albums.slice(5);
 
@@ -177,33 +42,43 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       const oppositeScores = [2.0, 2.5, 1.5, 3.0, 2.0]; // low match (< 70)
 
       for (let i = 0; i < 5; i += 1) {
-        await insertReview(db, viewer, common[i]!, viewerScores[i]!);
-        await insertReview(db, twin, common[i]!, twinScores[i]!);
-        await insertReview(db, closeFriend, common[i]!, closeScores[i]!);
-        await insertReview(db, opposite, common[i]!, oppositeScores[i]!);
+        await insertReview(db, { userId: viewer, albumId: common[i]!, score: viewerScores[i]! });
+        await insertReview(db, { userId: twin, albumId: common[i]!, score: twinScores[i]! });
+        await insertReview(db, {
+          userId: closeFriend,
+          albumId: common[i]!,
+          score: closeScores[i]!,
+        });
+        await insertReview(db, {
+          userId: opposite,
+          albumId: common[i]!,
+          score: oppositeScores[i]!,
+        });
       }
 
       // Queue one album for viewer -> must be excluded.
-      await insertReview(db, twin, queuedAlbum!, 9.5);
+      await insertReview(db, { userId: twin, albumId: queuedAlbum!, score: 9.5 });
       await db.query(
         `insert into public.listen_queue (user_id, album_id, recommended_by) values ($1, $2, $3)`,
         [viewer, queuedAlbum, twin],
       );
 
       // Both twin (higher match, 9.5) and closeFriend (lower match, 9.0) rate recTop -> twin must win.
-      await insertReview(db, twin, recTop!, 9.5);
-      await insertReview(db, closeFriend, recTop!, 9.0);
+      await insertReview(db, { userId: twin, albumId: recTop!, score: 9.5 });
+      await insertReview(db, { userId: closeFriend, albumId: recTop!, score: 9.0 });
 
       // Below 8.5 score -> must be excluded.
-      await insertReview(db, twin, recLowScore!, 8.0);
+      await insertReview(db, { userId: twin, albumId: recLowScore!, score: 8.0 });
       // Opposite user rated 10 -> excluded because match < 70.
-      await insertReview(db, opposite, recLowScore!, 10.0);
+      await insertReview(db, { userId: opposite, albumId: recLowScore!, score: 10.0 });
 
       // Open blind round shared by viewer and twin for blindAlbum -> twin's 10.0 is HIDDEN!
-      const groupId = await createGroupWithMembers(db, 'Blind Rec Group', twin, [
-        { userId: viewer },
-      ]);
-      await insertReview(db, twin, blindAlbum!, 10.0);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Blind Rec Group',
+        ownerId: twin,
+        members: [{ userId: viewer }],
+      });
+      await insertReview(db, { userId: twin, albumId: blindAlbum!, score: 10.0 });
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
          values ($1, 1, $2, $3, 1, now() + interval '2 days', now() - interval '1 day', now() + interval '4 days')`,
@@ -238,19 +113,26 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('listen_queue.recommended_by RLS accepts visible >= 8.0 recommender and rejects spoofed, low-score, self, or hidden recommenders', async () => {
     await withRollback(client, async (db) => {
-      const viewer = await createThrowawayUser(db, 'lq_viewer');
-      const legit = await createThrowawayUser(db, 'lq_legit');
-      const lowRater = await createThrowawayUser(db, 'lq_low');
-      const nonRater = await createThrowawayUser(db, 'lq_none');
-      const [albumVisible, albumBlind, albumNull] = await createSyntheticAlbums(db, 3);
+      const viewer = await createThrowawayUser(db, { prefix: 'm7', label: 'lq_viewer' });
+      const legit = await createThrowawayUser(db, { prefix: 'm7', label: 'lq_legit' });
+      const lowRater = await createThrowawayUser(db, { prefix: 'm7', label: 'lq_low' });
+      const nonRater = await createThrowawayUser(db, { prefix: 'm7', label: 'lq_none' });
+      const [albumVisible, albumBlind, albumNull] = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco M7',
+      });
 
-      await insertReview(db, legit, albumVisible!, 8.0);
-      await insertReview(db, lowRater, albumVisible!, 7.5);
-      await insertReview(db, viewer, albumNull!, 9.0);
+      await insertReview(db, { userId: legit, albumId: albumVisible!, score: 8.0 });
+      await insertReview(db, { userId: lowRater, albumId: albumVisible!, score: 7.5 });
+      await insertReview(db, { userId: viewer, albumId: albumNull!, score: 9.0 });
 
       // Blind round hides legit's 9.5 on albumBlind from viewer.
-      const groupId = await createGroupWithMembers(db, 'LQ Blind', legit, [{ userId: viewer }]);
-      await insertReview(db, legit, albumBlind!, 9.5);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'LQ Blind',
+        ownerId: legit,
+        members: [{ userId: viewer }],
+      });
+      await insertReview(db, { userId: legit, albumId: albumBlind!, score: 9.5 });
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
          values ($1, 1, $2, $3, 1, now() + interval '1 day', now() - interval '1 day', now() + interval '3 days')`,
@@ -313,19 +195,42 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('group_season_awards computes all 6 awards accurately, enforces minimum data, breaks ties deterministically, excludes hidden reviews, and blocks non-members', async () => {
     await withRollback(client, async (db) => {
-      const ana = await createThrowawayUser(db, 'ana', 'm7_a_ana');
-      const bruno = await createThrowawayUser(db, 'bruno', 'm7_b_bruno');
-      const carla = await createThrowawayUser(db, 'carla', 'm7_c_carla');
-      const newcomer = await createThrowawayUser(db, 'new', 'm7_d_new');
-      const outsider = await createThrowawayUser(db, 'out', 'm7_e_out');
+      const ana = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'ana',
+        username: 'm7_a_ana',
+      });
+      const bruno = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'bruno',
+        username: 'm7_b_bruno',
+      });
+      const carla = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'carla',
+        username: 'm7_c_carla',
+      });
+      const newcomer = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'new',
+        username: 'm7_d_new',
+      });
+      const outsider = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'out',
+        username: 'm7_e_out',
+      });
 
-      const groupId = await createGroupWithMembers(db, 'Season Test Group', ana, [
-        { userId: bruno },
-        { userId: carla },
-        { userId: newcomer },
-      ]);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Season Test Group',
+        ownerId: ana,
+        members: [{ userId: bruno }, { userId: carla }, { userId: newcomer }],
+      });
 
-      const [a1, a2, a3, a4, aBlind] = await createSyntheticAlbums(db, 5);
+      const [a1, a2, a3, a4, aBlind] = await createSyntheticAlbums(db, {
+        count: 5,
+        prefix: 'Disco M7',
+      });
       for (const alb of [a1, a2, a3, a4, aBlind]) {
         await db.query(
           `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,
@@ -350,30 +255,100 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
       // Ana: 4 reviews (maratonista!), high scores [9.5, 9.5, 9.0, 9.0] -> avg 9.25 (mao_aberta!)
       // Rated Round 1 at +2h, Round 2 at +2h -> avg 2h (mais_pontual!)
-      await insertReview(db, ana, a1!, 9.5, '2026-10-10T14:00:00Z');
-      await insertReview(db, ana, a2!, 9.5, '2026-10-20T14:00:00Z');
-      await insertReview(db, ana, a3!, 9.0, '2026-11-05T12:00:00Z');
-      await insertReview(db, ana, a4!, 9.0, '2026-11-06T12:00:00Z');
+      await insertReview(db, {
+        userId: ana,
+        albumId: a1!,
+        score: 9.5,
+        createdAtIso: '2026-10-10T14:00:00Z',
+      });
+      await insertReview(db, {
+        userId: ana,
+        albumId: a2!,
+        score: 9.5,
+        createdAtIso: '2026-10-20T14:00:00Z',
+      });
+      await insertReview(db, {
+        userId: ana,
+        albumId: a3!,
+        score: 9.0,
+        createdAtIso: '2026-11-05T12:00:00Z',
+      });
+      await insertReview(db, {
+        userId: ana,
+        albumId: a4!,
+        score: 9.0,
+        createdAtIso: '2026-11-06T12:00:00Z',
+      });
 
       // Bruno: 3 reviews [9.0, 8.0, 8.5] -> avg 8.5; rated R1 at +10h, R2 at +10h
-      await insertReview(db, bruno, a1!, 9.0, '2026-10-10T22:00:00Z');
-      await insertReview(db, bruno, a2!, 8.0, '2026-10-20T22:00:00Z');
-      await insertReview(db, bruno, a3!, 8.5, '2026-11-05T13:00:00Z');
+      await insertReview(db, {
+        userId: bruno,
+        albumId: a1!,
+        score: 9.0,
+        createdAtIso: '2026-10-10T22:00:00Z',
+      });
+      await insertReview(db, {
+        userId: bruno,
+        albumId: a2!,
+        score: 8.0,
+        createdAtIso: '2026-10-20T22:00:00Z',
+      });
+      await insertReview(db, {
+        userId: bruno,
+        albumId: a3!,
+        score: 8.5,
+        createdAtIso: '2026-11-05T13:00:00Z',
+      });
 
       // Carla: 3 reviews [3.0, 2.0, 3.0] -> avg 2.67 (ouvido_exigente & do_contra!)
       // Rated R1 at +24h, R2 at +24h
-      await insertReview(db, carla, a1!, 3.0, '2026-10-11T12:00:00Z');
-      await insertReview(db, carla, a2!, 2.0, '2026-10-21T12:00:00Z');
-      await insertReview(db, carla, a3!, 3.0, '2026-11-05T14:00:00Z');
+      await insertReview(db, {
+        userId: carla,
+        albumId: a1!,
+        score: 3.0,
+        createdAtIso: '2026-10-11T12:00:00Z',
+      });
+      await insertReview(db, {
+        userId: carla,
+        albumId: a2!,
+        score: 2.0,
+        createdAtIso: '2026-10-21T12:00:00Z',
+      });
+      await insertReview(db, {
+        userId: carla,
+        albumId: a3!,
+        score: 3.0,
+        createdAtIso: '2026-11-05T14:00:00Z',
+      });
 
       // Newcomer: only 2 reviews [10.0, 10.0] -> below minimum (3), must NOT win mao_aberta!
-      await insertReview(db, newcomer, a3!, 10.0, '2026-11-05T15:00:00Z');
-      await insertReview(db, newcomer, a4!, 10.0, '2026-11-06T15:00:00Z');
+      await insertReview(db, {
+        userId: newcomer,
+        albumId: a3!,
+        score: 10.0,
+        createdAtIso: '2026-11-05T15:00:00Z',
+      });
+      await insertReview(db, {
+        userId: newcomer,
+        albumId: a4!,
+        score: 10.0,
+        createdAtIso: '2026-11-06T15:00:00Z',
+      });
 
       // Open blind round (Round 3 on aBlind) rated by newcomer (10.0) & carla (10.0), NOT ana.
       // Because ana hasn't rated aBlind, those reviews are HIDDEN to ana!
-      await insertReview(db, newcomer, aBlind!, 10.0, '2026-12-12T12:00:00Z');
-      await insertReview(db, carla, aBlind!, 10.0, '2026-12-12T12:00:00Z');
+      await insertReview(db, {
+        userId: newcomer,
+        albumId: aBlind!,
+        score: 10.0,
+        createdAtIso: '2026-12-12T12:00:00Z',
+      });
+      await insertReview(db, {
+        userId: carla,
+        albumId: aBlind!,
+        score: 10.0,
+        createdAtIso: '2026-12-12T12:00:00Z',
+      });
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
          values ($1, 3, $2, $3, 3, now() + interval '1 day', now() - interval '1 day', now() + interval '4 days')`,
@@ -418,18 +393,40 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('group_season_awards breaks exact ties deterministically by username asc', async () => {
     await withRollback(client, async (db) => {
-      const zelda = await createThrowawayUser(db, 'zelda', 'm7_z_zelda');
-      const alice = await createThrowawayUser(db, 'alice', 'm7_a_alice');
-      const groupId = await createGroupWithMembers(db, 'Tie Group', zelda, [{ userId: alice }]);
-      const [a1, a2, a3] = await createSyntheticAlbums(db, 3);
+      const zelda = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'zelda',
+        username: 'm7_z_zelda',
+      });
+      const alice = await createThrowawayUser(db, {
+        prefix: 'm7',
+        label: 'alice',
+        username: 'm7_a_alice',
+      });
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Tie Group',
+        ownerId: zelda,
+        members: [{ userId: alice }],
+      });
+      const [a1, a2, a3] = await createSyntheticAlbums(db, { count: 3, prefix: 'Disco M7' });
 
       for (const alb of [a1, a2, a3]) {
         await db.query(
           `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,
           [groupId, alb, zelda],
         );
-        await insertReview(db, zelda, alb!, 8.5, '2026-11-10T12:00:00Z');
-        await insertReview(db, alice, alb!, 8.5, '2026-11-10T12:00:00Z');
+        await insertReview(db, {
+          userId: zelda,
+          albumId: alb!,
+          score: 8.5,
+          createdAtIso: '2026-11-10T12:00:00Z',
+        });
+        await insertReview(db, {
+          userId: alice,
+          albumId: alb!,
+          score: 8.5,
+          createdAtIso: '2026-11-10T12:00:00Z',
+        });
       }
 
       await impersonateAuthenticated(db, zelda);
@@ -448,16 +445,20 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('retrospective bounds respect America/Sao_Paulo timezone edges and exclude hidden reviews & non-members', async () => {
     await withRollback(client, async (db) => {
-      const memberA = await createThrowawayUser(db, 'ra');
-      const memberB = await createThrowawayUser(db, 'rb');
-      const memberC = await createThrowawayUser(db, 'rc');
-      const outsider = await createThrowawayUser(db, 'rout');
+      const memberA = await createThrowawayUser(db, { prefix: 'm7', label: 'ra' });
+      const memberB = await createThrowawayUser(db, { prefix: 'm7', label: 'rb' });
+      const memberC = await createThrowawayUser(db, { prefix: 'm7', label: 'rc' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm7', label: 'rout' });
 
-      const groupId = await createGroupWithMembers(db, 'Retro TZ Group', memberA, [
-        { userId: memberB },
-        { userId: memberC },
-      ]);
-      const [albNovLate, albDecEarly, albBlind] = await createSyntheticAlbums(db, 3);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Retro TZ Group',
+        ownerId: memberA,
+        members: [{ userId: memberB }, { userId: memberC }],
+      });
+      const [albNovLate, albDecEarly, albBlind] = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco M7',
+      });
       for (const alb of [albNovLate, albDecEarly, albBlind]) {
         await db.query(
           `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,
@@ -466,13 +467,33 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       }
 
       // 2026-12-01T02:30:00Z = 2026-11-30 23:30 SP (November in São Paulo, December in UTC!)
-      await insertReview(db, memberA, albNovLate!, 6.0, '2026-12-01T02:30:00Z');
+      await insertReview(db, {
+        userId: memberA,
+        albumId: albNovLate!,
+        score: 6.0,
+        createdAtIso: '2026-12-01T02:30:00Z',
+      });
       // 2026-12-01T03:30:00Z = 2026-12-01 00:30 SP (December in São Paulo!)
-      await insertReview(db, memberA, albDecEarly!, 9.5, '2026-12-01T03:30:00Z');
+      await insertReview(db, {
+        userId: memberA,
+        albumId: albDecEarly!,
+        score: 9.5,
+        createdAtIso: '2026-12-01T03:30:00Z',
+      });
 
       // Open blind round for albBlind rated by memberB and memberC (hidden from memberA!)
-      await insertReview(db, memberB, albBlind!, 10.0, '2026-12-10T15:00:00Z');
-      await insertReview(db, memberC, albBlind!, 2.0, '2026-12-10T16:00:00Z');
+      await insertReview(db, {
+        userId: memberB,
+        albumId: albBlind!,
+        score: 10.0,
+        createdAtIso: '2026-12-10T15:00:00Z',
+      });
+      await insertReview(db, {
+        userId: memberC,
+        albumId: albBlind!,
+        score: 2.0,
+        createdAtIso: '2026-12-10T16:00:00Z',
+      });
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
          values ($1, 1, $2, $3, 1, now() + interval '1 day', now() - interval '1 day', now() + interval '3 days')`,
@@ -513,19 +534,30 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
       // Past ref_time (2026-12-01 02:59:59.999Z = 2026-11-30 23:59:59.999 SP):
       // resolves November SP and still excludes hidden open blind-round reviews from November.
       await resetRole(db);
-      const novGroupId = await createGroupWithMembers(db, 'Retro Nov Blind Group', memberA, [
-        { userId: memberB },
-        { userId: memberC },
-      ]);
-      const novBlindAlbum = (await createSyntheticAlbums(db, 1))[0]!;
+      const novGroupId = await createGroupWithMembers(db, {
+        name: 'Retro Nov Blind Group',
+        ownerId: memberA,
+        members: [{ userId: memberB }, { userId: memberC }],
+      });
+      const novBlindAlbum = (await createSyntheticAlbums(db, { count: 1, prefix: 'Disco M7' }))[0]!;
       for (const alb of [albNovLate!, novBlindAlbum]) {
         await db.query(
           `insert into public.group_albums (group_id, album_id, added_by) values ($1, $2, $3)`,
           [novGroupId, alb, memberA],
         );
       }
-      await insertReview(db, memberB, novBlindAlbum, 10.0, '2026-11-28T15:00:00Z');
-      await insertReview(db, memberC, novBlindAlbum, 1.0, '2026-11-28T16:00:00Z');
+      await insertReview(db, {
+        userId: memberB,
+        albumId: novBlindAlbum,
+        score: 10.0,
+        createdAtIso: '2026-11-28T15:00:00Z',
+      });
+      await insertReview(db, {
+        userId: memberC,
+        albumId: novBlindAlbum,
+        score: 1.0,
+        createdAtIso: '2026-11-28T16:00:00Z',
+      });
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
          values ($1, 1, $2, $3, 1, now() + interval '1 day', '2026-11-27T15:00:00Z', now() + interval '3 days')`,
@@ -560,19 +592,37 @@ describe.skipIf(!DB_URL)('M7 retention SQL functions, policies, and blind safety
 
   it('send_weekly_retro_notifications creates deduped weekly_retro per ISO week with own counts only and is revoked from authenticated', async () => {
     await withRollback(client, async (db) => {
-      const activeUser = await createThrowawayUser(db, 'wk_active');
-      const quietUser = await createThrowawayUser(db, 'wk_quiet');
-      const [alb1, alb2, albOutside] = await createSyntheticAlbums(db, 3);
+      const activeUser = await createThrowawayUser(db, { prefix: 'm7', label: 'wk_active' });
+      const quietUser = await createThrowawayUser(db, { prefix: 'm7', label: 'wk_quiet' });
+      const [alb1, alb2, albOutside] = await createSyntheticAlbums(db, {
+        count: 3,
+        prefix: 'Disco M7',
+      });
 
       // Ref Monday: 2026-12-14 09:00 SP = 2026-12-14T12:00:00Z
       // Previous ISO week: 2026-W50 = Mon 2026-12-07 00:00 SP (03:00Z) to Mon 2026-12-14 00:00 SP (03:00Z)
       const refMonday = '2026-12-14T12:00:00Z';
 
       // Two reviews by activeUser inside 2026-W50
-      await insertReview(db, activeUser, alb1!, 9.0, '2026-12-07T03:05:00Z'); // Mon 00:05 SP
-      await insertReview(db, activeUser, alb2!, 8.0, '2026-12-14T02:55:00Z'); // Sun 23:55 SP!
+      await insertReview(db, {
+        userId: activeUser,
+        albumId: alb1!,
+        score: 9.0,
+        createdAtIso: '2026-12-07T03:05:00Z',
+      }); // Mon 00:05 SP
+      await insertReview(db, {
+        userId: activeUser,
+        albumId: alb2!,
+        score: 8.0,
+        createdAtIso: '2026-12-14T02:55:00Z',
+      }); // Sun 23:55 SP!
       // Review by quietUser just BEFORE W50 (Sun Dec 6 23:55 SP = Dec 7 02:55Z) -> excluded!
-      await insertReview(db, quietUser, albOutside!, 10.0, '2026-12-07T02:55:00Z');
+      await insertReview(db, {
+        userId: quietUser,
+        albumId: albOutside!,
+        score: 10.0,
+        createdAtIso: '2026-12-07T02:55:00Z',
+      });
 
       // Authenticated user CANNOT call scheduler function directly.
       await impersonateAuthenticated(db, activeUser);

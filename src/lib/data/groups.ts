@@ -741,7 +741,8 @@ export async function getGroupSettingsData(
       )
       .eq('group_id', groupId)
       .order('rotation_order', { ascending: true })
-      .order('joined_at', { ascending: true }),
+      .order('joined_at', { ascending: true })
+      .order('user_id', { ascending: true }),
     supabase
       .from('rounds')
       .select('number, album_id, closes_at')

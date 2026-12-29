@@ -1,106 +1,15 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  createGroupWithMembers,
+  createSyntheticAlbums,
+  createThrowawayUser,
+  insertReview,
+} from './support/factories';
+import { expectQueryError, impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M5 blind-rule & rounds tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint expect_err_sp');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint expect_err_sp');
-    await client.query('release savepoint expect_err_sp');
-  }
-
-  expect(caught).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m5-test-${label}-${suffix}@ladob.dev`;
-  const username = `m5_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createSyntheticAlbums(db: Client, count: number): Promise<string[]> {
-  const base = Math.floor(1_500_000_000 + Math.random() * 400_000_000);
-  const ids: string[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.albums (deezer_id, title, artist, year, track_count)
-       values ($1, $2, $3, 2024, 1)
-       returning id`,
-      [base + i, `Disco Rodada ${i + 1}`, `Artista ${i + 1}`],
-    );
-    ids.push(rows[0]!.id);
-  }
-
-  return ids;
-}
 
 async function createSyntheticGenre(db: Client, name: string): Promise<string> {
   const suffix = crypto.randomUUID().slice(0, 8);
@@ -110,64 +19,6 @@ async function createSyntheticGenre(db: Client, name: string): Promise<string> {
     [slug, name],
   );
   return rows[0]!.id;
-}
-
-async function createGroupWithMembers(
-  db: Client,
-  name: string,
-  ownerId: string,
-  otherMemberIds: string[],
-  options?: { roundDurationDays?: number; pickerTimeoutHours?: number },
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.groups (name, owner_id, round_duration_days, picker_timeout_hours)
-     values ($1, $2, $3, $4)
-     returning id`,
-    [name, ownerId, options?.roundDurationDays ?? 7, options?.pickerTimeoutHours ?? 48],
-  );
-  const groupId = rows[0]!.id;
-
-  await db.query(
-    `insert into public.group_members (group_id, user_id, role, rotation_order)
-     values ($1, $2, 'owner', 1)`,
-    [groupId, ownerId],
-  );
-
-  for (let i = 0; i < otherMemberIds.length; i += 1) {
-    await db.query(
-      `insert into public.group_members (group_id, user_id, role, rotation_order)
-       values ($1, $2, 'member', $3)`,
-      [groupId, otherMemberIds[i]!, i + 2],
-    );
-  }
-
-  return groupId;
-}
-
-async function insertReview(
-  db: Client,
-  userId: string,
-  albumId: string,
-  score: number,
-  body?: string,
-  tags?: string[],
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.reviews (user_id, album_id, score, body)
-     values ($1, $2, $3, $4)
-     returning id`,
-    [userId, albumId, score, body ?? null],
-  );
-  const reviewId = rows[0]!.id;
-
-  for (const tag of tags ?? []) {
-    await db.query(`insert into public.review_tags (review_id, tag) values ($1, $2)`, [
-      reviewId,
-      tag,
-    ]);
-  }
-
-  return reviewId;
 }
 
 describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle', () => {
@@ -187,33 +38,41 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
   it('prevents ANY leak of a hidden score across every table, view, and function (including another shared group)', async () => {
     await withRollback(client, async (db) => {
       // author (Nina), reader (Você — unrated on secret album), thirdMember (Rafa — rated), stranger (not in any group)
-      const author = await createThrowawayUser(db, 'author');
-      const reader = await createThrowawayUser(db, 'reader');
-      const peer = await createThrowawayUser(db, 'peer');
-      const stranger = await createThrowawayUser(db, 'stranger');
+      const author = await createThrowawayUser(db, { prefix: 'm5', label: 'author' });
+      const reader = await createThrowawayUser(db, { prefix: 'm5', label: 'reader' });
+      const peer = await createThrowawayUser(db, { prefix: 'm5', label: 'peer' });
+      const stranger = await createThrowawayUser(db, { prefix: 'm5', label: 'stranger' });
 
       // 4 albums: albums[0..2] are normal baseline albums; albums[3] is the OPEN blind round album.
-      const albums = await createSyntheticAlbums(db, 4);
+      const albums = await createSyntheticAlbums(db, { count: 4, prefix: 'Disco Rodada' });
       const [a0, a1, a2, secretAlbum] = albums as [string, string, string, string];
 
       const genreCommon = await createSyntheticGenre(db, 'mpb-blind');
       const genreSecret = await createSyntheticGenre(db, 'secret-jazz');
 
       for (const a of [a0, a1, a2]) {
-        await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [
-          a,
-          genreCommon,
-        ]);
+        await db.query(
+          `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+          [a, genreCommon],
+        );
       }
-      await db.query(`insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`, [
-        secretAlbum,
-        genreSecret,
-      ]);
+      await db.query(
+        `insert into public.album_genres (album_id, genre_id, weight) values ($1, $2, 1.0)`,
+        [secretAlbum, genreSecret],
+      );
 
       // Group A: has an OPEN round on secretAlbum.
-      const groupA = await createGroupWithMembers(db, 'Grupo Rodada A', author, [reader, peer]);
+      const groupA = await createGroupWithMembers(db, {
+        name: 'Grupo Rodada A',
+        ownerId: author,
+        memberIds: [reader, peer],
+      });
       // Group B: ANOTHER shared group between author, reader, and peer WITHOUT any round.
-      const groupB = await createGroupWithMembers(db, 'Grupo Sem Rodada B', author, [reader, peer]);
+      const groupB = await createGroupWithMembers(db, {
+        name: 'Grupo Sem Rodada B',
+        ownerId: author,
+        memberIds: [reader, peer],
+      });
 
       // Put secretAlbum in BOTH Group A and Group B!
       for (const grp of [groupA, groupB]) {
@@ -231,17 +90,17 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
 
       // Baseline visible reviews on a0, a1, a2 (so author, reader, and peer have valid matches & stats).
       // author baseline: 8.0, 8.0, 8.0 -> count 3, avg 8.00, smoothed_mean = (24 + 21) / 6 = 7.5
-      await insertReview(db, author, a0, 8.0);
-      await insertReview(db, author, a1, 8.0);
-      await insertReview(db, author, a2, 8.0);
+      await insertReview(db, { userId: author, albumId: a0, score: 8.0 });
+      await insertReview(db, { userId: author, albumId: a1, score: 8.0 });
+      await insertReview(db, { userId: author, albumId: a2, score: 8.0 });
 
-      await insertReview(db, reader, a0, 8.0);
-      await insertReview(db, reader, a1, 8.0);
-      await insertReview(db, reader, a2, 8.0);
+      await insertReview(db, { userId: reader, albumId: a0, score: 8.0 });
+      await insertReview(db, { userId: reader, albumId: a1, score: 8.0 });
+      await insertReview(db, { userId: reader, albumId: a2, score: 8.0 });
 
-      await insertReview(db, peer, a0, 8.0);
-      await insertReview(db, peer, a1, 8.0);
-      await insertReview(db, peer, a2, 8.0);
+      await insertReview(db, { userId: peer, albumId: a0, score: 8.0 });
+      await insertReview(db, { userId: peer, albumId: a1, score: 8.0 });
+      await insertReview(db, { userId: peer, albumId: a2, score: 8.0 });
 
       // Snapshot author's baseline stats and match from reader's POV BEFORE secret review exists.
       await impersonateAuthenticated(db, reader);
@@ -258,7 +117,12 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
         )
       ).rows[0]!;
       const baselineGroupBRanking = (
-        await db.query<{ user_a_id: string; user_b_id: string; common_count: number; final_match: number }>(
+        await db.query<{
+          user_a_id: string;
+          user_b_id: string;
+          common_count: number;
+          final_match: number;
+        }>(
           `select user_a_id, user_b_id, common_count, final_match from public.group_match_ranking($1)`,
           [groupB],
         )
@@ -276,15 +140,20 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
 
       // Author and peer publish EXTREME scores on secretAlbum (2.0 and 10.0) with tags & body!
       // If leaked, these would drastically change averages, distributions, matches, genre profiles, etc.
-      const authorSecretReviewId = await insertReview(
-        db,
-        author,
-        secretAlbum,
-        2.0,
-        'SEGREDO_DA_RODADA_AUTHOR',
-        ['Superestimado'],
-      );
-      await insertReview(db, peer, secretAlbum, 10.0, 'SEGREDO_DA_RODADA_PEER', ['Clássico']);
+      const authorSecretReviewId = await insertReview(db, {
+        userId: author,
+        albumId: secretAlbum,
+        score: 2.0,
+        body: 'SEGREDO_DA_RODADA_AUTHOR',
+        tags: ['Superestimado'],
+      });
+      await insertReview(db, {
+        userId: peer,
+        albumId: secretAlbum,
+        score: 10.0,
+        body: 'SEGREDO_DA_RODADA_PEER',
+        tags: ['Clássico'],
+      });
 
       // === READER (has NOT rated secretAlbum) ===
       await impersonateAuthenticated(db, reader);
@@ -406,27 +275,37 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
       expect(details.divergent_genres.some((x) => x.genre_id === genreSecret)).toBe(false);
 
       // 8. album_group_comparison in Group A AND Group B
-      const compA = await db.query(
-        `select * from public.album_group_comparison($1, $2)`,
-        [secretAlbum, groupA],
-      );
+      const compA = await db.query(`select * from public.album_group_comparison($1, $2)`, [
+        secretAlbum,
+        groupA,
+      ]);
       expect(compA.rows).toHaveLength(0);
 
-      const compB = await db.query(
-        `select * from public.album_group_comparison($1, $2)`,
-        [secretAlbum, groupB],
-      );
+      const compB = await db.query(`select * from public.album_group_comparison($1, $2)`, [
+        secretAlbum,
+        groupB,
+      ]);
       expect(compB.rows).toHaveLength(0);
 
       // 9. group_match_ranking in Group A AND Group B (unchanged from baseline!)
       const rankingA = (
-        await db.query<{ user_a_id: string; user_b_id: string; common_count: number; final_match: number }>(
+        await db.query<{
+          user_a_id: string;
+          user_b_id: string;
+          common_count: number;
+          final_match: number;
+        }>(
           `select user_a_id, user_b_id, common_count, final_match from public.group_match_ranking($1)`,
           [groupA],
         )
       ).rows;
       const rankingB = (
-        await db.query<{ user_a_id: string; user_b_id: string; common_count: number; final_match: number }>(
+        await db.query<{
+          user_a_id: string;
+          user_b_id: string;
+          common_count: number;
+          final_match: number;
+        }>(
           `select user_a_id, user_b_id, common_count, final_match from public.group_match_ranking($1)`,
           [groupB],
         )
@@ -436,10 +315,11 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
 
       // 10. Anti-probing: review_visible_to(author, secretAlbum, otherUser) returns false when reader_id <> auth.uid()
       const probe = (
-        await db.query<{ vis: boolean }>(
-          `select public.review_visible_to($1, $2, $3) as vis`,
-          [author, secretAlbum, peer],
-        )
+        await db.query<{ vis: boolean }>(`select public.review_visible_to($1, $2, $3) as vis`, [
+          author,
+          secretAlbum,
+          peer,
+        ])
       ).rows[0]!;
       expect(probe.vis).toBe(false);
 
@@ -465,10 +345,9 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
       expect(authorOwn.rows).toHaveLength(1);
       expect(Number(authorOwn.rows[0]!.score)).toBe(2.0);
       // Author has reviewed secretAlbum, so author ALSO sees peer's review!
-      const authorAll = await db.query(
-        `select user_id from public.reviews where album_id = $1`,
-        [secretAlbum],
-      );
+      const authorAll = await db.query(`select user_id from public.reviews where album_id = $1`, [
+        secretAlbum,
+      ]);
       expect(authorAll.rows).toHaveLength(2);
 
       // === STRANGER (shares NO group with author) SEES THE REVIEW (documented roadmap rule) ===
@@ -492,10 +371,10 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
       await resetRole(db);
       await impersonateAuthenticated(db, reader);
 
-      await db.query(
-        `insert into public.reviews (user_id, album_id, score) values ($1, $2, 7.5)`,
-        [reader, secretAlbum],
-      );
+      await db.query(`insert into public.reviews (user_id, album_id, score) values ($1, $2, 7.5)`, [
+        reader,
+        secretAlbum,
+      ]);
 
       const unlockedReviews = await db.query(
         `select user_id, score from public.reviews where album_id = $1`,
@@ -510,10 +389,10 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
       expect(unlockedTags.rows).toHaveLength(1);
 
       // Reader deletes own review -> hidden again!
-      await db.query(
-        `delete from public.reviews where user_id = $1 and album_id = $2`,
-        [reader, secretAlbum],
-      );
+      await db.query(`delete from public.reviews where user_id = $1 and album_id = $2`, [
+        reader,
+        secretAlbum,
+      ]);
 
       const relockedReviews = await db.query(
         `select user_id from public.reviews where album_id = $1`,
@@ -539,14 +418,20 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
 
   it('enforces single non-closed round per group, picker ownership, rotation, timeout looping, departures, stop_rounds, and member-only access', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'owner');
-      const m2 = await createThrowawayUser(db, 'm2');
-      const m3 = await createThrowawayUser(db, 'm3');
-      const m4 = await createThrowawayUser(db, 'm4');
-      const outsider = await createThrowawayUser(db, 'outsider');
-      const [album1, album2] = (await createSyntheticAlbums(db, 2)) as [string, string];
+      const owner = await createThrowawayUser(db, { prefix: 'm5', label: 'owner' });
+      const m2 = await createThrowawayUser(db, { prefix: 'm5', label: 'm2' });
+      const m3 = await createThrowawayUser(db, { prefix: 'm5', label: 'm3' });
+      const m4 = await createThrowawayUser(db, { prefix: 'm5', label: 'm4' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm5', label: 'outsider' });
+      const [album1, album2] = (await createSyntheticAlbums(db, {
+        count: 2,
+        prefix: 'Disco Rodada',
+      })) as [string, string];
 
-      const groupId = await createGroupWithMembers(db, 'Grupo Rodizio', owner, [m2, m3, m4], {
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Grupo Rodizio',
+        ownerId: owner,
+        memberIds: [m2, m3, m4],
         roundDurationDays: 7,
         pickerTimeoutHours: 24,
       });
@@ -748,10 +633,9 @@ describe.skipIf(!DB_URL)('M5 blind rule (review_visible_to) and rounds lifecycle
 
       await impersonateAuthenticated(db, owner);
       const afterCloseAdvance = (
-        await db.query<{ id: string | null }>(
-          `select public.advance_group_rounds($1) as id`,
-          [groupId],
-        )
+        await db.query<{ id: string | null }>(`select public.advance_group_rounds($1) as id`, [
+          groupId,
+        ])
       ).rows[0]!.id;
       expect(afterCloseAdvance).toBeNull();
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareRotationOrder,
   computeFaceRulerLayout,
   computeRevealStagger,
   computeRevealTotalDurationMs,
@@ -235,6 +236,23 @@ describe('round domain helpers', () => {
   });
 
   describe('round close early helpers', () => {
+    it('breaks rotation ties by join date and then by user id', () => {
+      const m1 = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00.000Z', userId: 'u-b' };
+      const m2 = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00+00:00', userId: 'u-a' };
+      const m3 = { rotationOrder: 1, joinedAt: '2026-01-02T00:00:00Z', userId: 'u-0' };
+      const m4 = { rotationOrder: 2, joinedAt: '2025-01-01T00:00:00Z', userId: 'u-0' };
+
+      expect([m4, m3, m1, m2].sort(compareRotationOrder)).toEqual([m2, m1, m3, m4]);
+    });
+
+    it('breaks join-date ties within the same millisecond by microseconds, like Postgres', () => {
+      const later = { rotationOrder: 1, joinedAt: '2026-01-01 00:00:00.123789+00', userId: 'u-a' };
+      const earlier = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00.123456Z', userId: 'u-b' };
+      const sameMs = { rotationOrder: 1, joinedAt: '2026-01-01T00:00:00.123Z', userId: 'u-c' };
+
+      expect([later, earlier, sameMs].sort(compareRotationOrder)).toEqual([sameMs, earlier, later]);
+    });
+
     it('finds the next picker in rotation order and wraps around to the first member', () => {
       const members = [
         { userId: 'u1', displayName: 'Nina', rotationOrder: 1 },

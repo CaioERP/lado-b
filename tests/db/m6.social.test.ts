@@ -1,163 +1,14 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  createGroupWithMembers,
+  createSyntheticAlbums,
+  createThrowawayUser,
+  insertReview,
+} from './support/factories';
+import { expectQueryError, impersonateAuthenticated, resetRole } from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M6 social tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  client: Client,
-  sql: string,
-  params: unknown[],
-  pattern: RegExp,
-): Promise<void> {
-  await client.query('savepoint expect_err_sp');
-  let caught: unknown = null;
-  try {
-    await client.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await client.query('rollback to savepoint expect_err_sp');
-    await client.query('release savepoint expect_err_sp');
-  }
-
-  expect(caught).toBeInstanceOf(Error);
-  expect((caught as Error).message).toMatch(pattern);
-}
-
-async function createThrowawayUser(db: Client, label: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const email = `m6-test-${label}-${suffix}@ladob.dev`;
-  const username = `m6_${label}_${suffix}`.slice(0, 20);
-
-  await db.query(
-    `insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at
-    ) values (
-      '00000000-0000-0000-0000-000000000000',
-      $1,
-      'authenticated',
-      'authenticated',
-      $2,
-      '{"provider":"email","providers":["email"]}'::jsonb,
-      $3::jsonb,
-      now(),
-      now()
-    )`,
-    [id, email, JSON.stringify({ full_name: `Teste ${label}` })],
-  );
-
-  await db.query(`update public.profiles set username = $1 where id = $2`, [username, id]);
-  return id;
-}
-
-async function createSyntheticAlbums(db: Client, count: number): Promise<string[]> {
-  const base = Math.floor(1_600_000_000 + Math.random() * 300_000_000);
-  const ids: string[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await db.query<{ id: string }>(
-      `insert into public.albums (deezer_id, title, artist, year, track_count)
-       values ($1, $2, $3, 2024, 1)
-       returning id`,
-      [base + i, `Disco Social ${i + 1}`, `Artista ${i + 1}`],
-    );
-    ids.push(rows[0]!.id);
-  }
-
-  return ids;
-}
-
-async function createGroupWithMembers(
-  db: Client,
-  name: string,
-  ownerId: string,
-  members: Array<{ userId: string; role?: 'admin' | 'member' }>,
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.groups (name, owner_id, round_duration_days, picker_timeout_hours)
-     values ($1, $2, 7, 48)
-     returning id`,
-    [name, ownerId],
-  );
-  const groupId = rows[0]!.id;
-
-  await db.query(
-    `insert into public.group_members (group_id, user_id, role, rotation_order)
-     values ($1, $2, 'owner', 1)`,
-    [groupId, ownerId],
-  );
-
-  for (let i = 0; i < members.length; i += 1) {
-    await db.query(
-      `insert into public.group_members (group_id, user_id, role, rotation_order)
-       values ($1, $2, $3, $4)`,
-      [groupId, members[i]!.userId, members[i]!.role ?? 'member', i + 2],
-    );
-  }
-
-  return groupId;
-}
-
-async function insertReview(
-  db: Client,
-  userId: string,
-  albumId: string,
-  score: number,
-  body?: string,
-  tags?: string[],
-): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
-    `insert into public.reviews (user_id, album_id, score, body)
-     values ($1, $2, $3, $4)
-     returning id`,
-    [userId, albumId, score, body ?? null],
-  );
-  const reviewId = rows[0]!.id;
-
-  for (const tag of tags ?? []) {
-    await db.query(`insert into public.review_tags (review_id, tag) values ($1, $2)`, [
-      reviewId,
-      tag,
-    ]);
-  }
-
-  return reviewId;
-}
 
 describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and polêmica', () => {
   let client: Client;
@@ -175,17 +26,35 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
   it('scopes comments and reactions strictly by group, hides them from non-members, and rejects reviews by non-group authors', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'author');
-      const g1Only = await createThrowawayUser(db, 'g1only');
-      const g2Member = await createThrowawayUser(db, 'g2mem');
-      const outsider = await createThrowawayUser(db, 'out');
-      const [albumId] = await createSyntheticAlbums(db, 1);
+      const author = await createThrowawayUser(db, { prefix: 'm6', label: 'author' });
+      const g1Only = await createThrowawayUser(db, { prefix: 'm6', label: 'g1only' });
+      const g2Member = await createThrowawayUser(db, { prefix: 'm6', label: 'g2mem' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm6', label: 'out' });
+      const [albumId] = await createSyntheticAlbums(db, { count: 1, prefix: 'Disco Social' });
 
-      const g1 = await createGroupWithMembers(db, 'Grupo Um', author, [{ userId: g1Only }]);
-      const g2 = await createGroupWithMembers(db, 'Grupo Dois', author, [{ userId: g2Member }]);
+      const g1 = await createGroupWithMembers(db, {
+        name: 'Grupo Um',
+        ownerId: author,
+        members: [{ userId: g1Only }],
+      });
+      const g2 = await createGroupWithMembers(db, {
+        name: 'Grupo Dois',
+        ownerId: author,
+        members: [{ userId: g2Member }],
+      });
 
-      const authorReviewId = await insertReview(db, author, albumId!, 9.0, 'Review do autor');
-      const outsiderReviewId = await insertReview(db, outsider, albumId!, 8.0, 'Review fora');
+      const authorReviewId = await insertReview(db, {
+        userId: author,
+        albumId: albumId!,
+        score: 9.0,
+        body: 'Review do autor',
+      });
+      const outsiderReviewId = await insertReview(db, {
+        userId: outsider,
+        albumId: albumId!,
+        score: 8.0,
+        body: 'Review fora',
+      });
 
       // g1Only comments & reacts in G1
       await impersonateAuthenticated(db, g1Only);
@@ -271,15 +140,16 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
   it('hides comments and reactions on a blind open-round review from unrated members and blocks writes until they rate', async () => {
     await withRollback(client, async (db) => {
-      const author = await createThrowawayUser(db, 'bauth');
-      const ratedPeer = await createThrowawayUser(db, 'brated');
-      const unratedReader = await createThrowawayUser(db, 'bunrat');
-      const [albumId] = await createSyntheticAlbums(db, 1);
+      const author = await createThrowawayUser(db, { prefix: 'm6', label: 'bauth' });
+      const ratedPeer = await createThrowawayUser(db, { prefix: 'm6', label: 'brated' });
+      const unratedReader = await createThrowawayUser(db, { prefix: 'm6', label: 'bunrat' });
+      const [albumId] = await createSyntheticAlbums(db, { count: 1, prefix: 'Disco Social' });
 
-      const groupId = await createGroupWithMembers(db, 'Rodada Cega Social', author, [
-        { userId: ratedPeer },
-        { userId: unratedReader },
-      ]);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Rodada Cega Social',
+        ownerId: author,
+        members: [{ userId: ratedPeer }, { userId: unratedReader }],
+      });
 
       await db.query(
         `insert into public.rounds (group_id, number, album_id, picker_id, picker_rotation_order, picker_deadline, opens_at, closes_at)
@@ -287,15 +157,19 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
         [groupId, albumId, author],
       );
 
-      const authorReviewId = await insertReview(
-        db,
-        author,
-        albumId!,
-        9.5,
-        'TEXTO SECRETO DA RODADA',
-        ['Clássico'],
-      );
-      await insertReview(db, ratedPeer, albumId!, 8.0, 'Já avaliei');
+      const authorReviewId = await insertReview(db, {
+        userId: author,
+        albumId: albumId!,
+        score: 9.5,
+        body: 'TEXTO SECRETO DA RODADA',
+        tags: ['Clássico'],
+      });
+      await insertReview(db, {
+        userId: ratedPeer,
+        albumId: albumId!,
+        score: 8.0,
+        body: 'Já avaliei',
+      });
 
       // ratedPeer can see author's review, so ratedPeer CAN comment and react
       await impersonateAuthenticated(db, ratedPeer);
@@ -357,18 +231,27 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
   it('enforces comment edit/delete permissions and the reaction kind check constraint', async () => {
     await withRollback(client, async (db) => {
-      const owner = await createThrowawayUser(db, 'owner');
-      const admin = await createThrowawayUser(db, 'admin');
-      const memberA = await createThrowawayUser(db, 'mema');
-      const memberB = await createThrowawayUser(db, 'memb');
-      const [albumId] = await createSyntheticAlbums(db, 1);
+      const owner = await createThrowawayUser(db, { prefix: 'm6', label: 'owner' });
+      const admin = await createThrowawayUser(db, { prefix: 'm6', label: 'admin' });
+      const memberA = await createThrowawayUser(db, { prefix: 'm6', label: 'mema' });
+      const memberB = await createThrowawayUser(db, { prefix: 'm6', label: 'memb' });
+      const [albumId] = await createSyntheticAlbums(db, { count: 1, prefix: 'Disco Social' });
 
-      const groupId = await createGroupWithMembers(db, 'Permissões', owner, [
-        { userId: admin, role: 'admin' },
-        { userId: memberA, role: 'member' },
-        { userId: memberB, role: 'member' },
-      ]);
-      const reviewId = await insertReview(db, owner, albumId!, 8.5, 'Bom disco');
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Permissões',
+        ownerId: owner,
+        members: [
+          { userId: admin, role: 'admin' },
+          { userId: memberA, role: 'member' },
+          { userId: memberB, role: 'member' },
+        ],
+      });
+      const reviewId = await insertReview(db, {
+        userId: owner,
+        albumId: albumId!,
+        score: 8.5,
+        body: 'Bom disco',
+      });
 
       // Invalid reaction kind fails check constraint
       await impersonateAuthenticated(db, memberA);
@@ -476,10 +359,13 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
   it('fires every notification kind accurately without self-notifications, keeps payloads blind-safe, enforces privacy/read_at-only updates, and dedupes reminders', async () => {
     await withRollback(client, async (db) => {
-      const alice = await createThrowawayUser(db, 'alice');
-      const bob = await createThrowawayUser(db, 'bob');
-      const carol = await createThrowawayUser(db, 'carol');
-      const [album1, album2] = await createSyntheticAlbums(db, 2);
+      const alice = await createThrowawayUser(db, { prefix: 'm6', label: 'alice' });
+      const bob = await createThrowawayUser(db, { prefix: 'm6', label: 'bob' });
+      const carol = await createThrowawayUser(db, { prefix: 'm6', label: 'carol' });
+      const [album1, album2] = await createSyntheticAlbums(db, {
+        count: 2,
+        prefix: 'Disco Social',
+      });
 
       // 1. new_follower (bob follows alice -> alice notified once; unfollow + re-follow deduped)
       await impersonateAuthenticated(db, bob);
@@ -509,10 +395,11 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       expect(followNotifs.rows[0]?.payload.actor_id).toBe(bob);
 
       // Create group with alice (owner, rot 1), bob (member, rot 2), carol (member, rot 3)
-      const groupId = await createGroupWithMembers(db, 'Notificações Clube', alice, [
-        { userId: bob },
-        { userId: carol },
-      ]);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Notificações Clube',
+        ownerId: alice,
+        members: [{ userId: bob }, { userId: carol }],
+      });
 
       // 2. start_rounds -> your_turn_to_pick for alice (rot 1)
       await impersonateAuthenticated(db, alice);
@@ -574,7 +461,13 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
       // 6. round_closing_soon (~12h left): alice has rated, bob & carol have NOT -> only bob & carol notified, deduped
       const secretBody = 'TEXTO_SUPER_SECRETO_999';
-      const aliceReviewId = await insertReview(db, alice, album1!, 9.5, secretBody, ['Clássico']);
+      const aliceReviewId = await insertReview(db, {
+        userId: alice,
+        albumId: album1!,
+        score: 9.5,
+        body: secretBody,
+        tags: ['Clássico'],
+      });
       await db.query(
         `update public.rounds set closes_at = now() + interval '12 hours' where id = $1`,
         [round1Id],
@@ -744,18 +637,21 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
 
   it('group_polemica and round_polemica pick highest std dev, ignore < 3 ratings, enforce membership, and respect blind visibility', async () => {
     await withRollback(client, async (db) => {
-      const u1 = await createThrowawayUser(db, 'p1');
-      const u2 = await createThrowawayUser(db, 'p2');
-      const u3 = await createThrowawayUser(db, 'p3');
-      const u4 = await createThrowawayUser(db, 'p4');
-      const outsider = await createThrowawayUser(db, 'pout');
-      const [albTwoRatings, albMild, albWild, albBlindWild] = await createSyntheticAlbums(db, 4);
+      const u1 = await createThrowawayUser(db, { prefix: 'm6', label: 'p1' });
+      const u2 = await createThrowawayUser(db, { prefix: 'm6', label: 'p2' });
+      const u3 = await createThrowawayUser(db, { prefix: 'm6', label: 'p3' });
+      const u4 = await createThrowawayUser(db, { prefix: 'm6', label: 'p4' });
+      const outsider = await createThrowawayUser(db, { prefix: 'm6', label: 'pout' });
+      const [albTwoRatings, albMild, albWild, albBlindWild] = await createSyntheticAlbums(db, {
+        count: 4,
+        prefix: 'Disco Social',
+      });
 
-      const groupId = await createGroupWithMembers(db, 'Polêmica Clube', u1, [
-        { userId: u2 },
-        { userId: u3 },
-        { userId: u4 },
-      ]);
+      const groupId = await createGroupWithMembers(db, {
+        name: 'Polêmica Clube',
+        ownerId: u1,
+        members: [{ userId: u2 }, { userId: u3 }, { userId: u4 }],
+      });
 
       for (const albumId of [albTwoRatings!, albMild!, albWild!, albBlindWild!]) {
         await db.query(
@@ -765,18 +661,18 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
       }
 
       // Album with only 2 ratings (huge spread 1.0 vs 10.0) -> MUST be ignored (< 3 ratings)
-      await insertReview(db, u1, albTwoRatings!, 1.0);
-      await insertReview(db, u2, albTwoRatings!, 10.0);
+      await insertReview(db, { userId: u1, albumId: albTwoRatings!, score: 1.0 });
+      await insertReview(db, { userId: u2, albumId: albTwoRatings!, score: 10.0 });
 
       // Album with 3 mild ratings (7.0, 7.5, 8.0) -> small std dev
-      await insertReview(db, u1, albMild!, 7.0);
-      await insertReview(db, u2, albMild!, 7.5);
-      await insertReview(db, u3, albMild!, 8.0);
+      await insertReview(db, { userId: u1, albumId: albMild!, score: 7.0 });
+      await insertReview(db, { userId: u2, albumId: albMild!, score: 7.5 });
+      await insertReview(db, { userId: u3, albumId: albMild!, score: 8.0 });
 
       // Album with 3 polarizing ratings (3.0, 6.5, 9.5) -> visible polêmica
-      await insertReview(db, u1, albWild!, 3.0);
-      await insertReview(db, u2, albWild!, 6.5);
-      await insertReview(db, u3, albWild!, 9.5);
+      await insertReview(db, { userId: u1, albumId: albWild!, score: 3.0 });
+      await insertReview(db, { userId: u2, albumId: albWild!, score: 6.5 });
+      await insertReview(db, { userId: u3, albumId: albWild!, score: 9.5 });
 
       // Open blind round with EVEN HIGHER spread (0.0, 5.0, 10.0) rated by u1, u2, u3 — u4 has NOT rated
       const openRoundRes = await db.query<{ id: string }>(
@@ -786,9 +682,9 @@ describe.skipIf(!DB_URL)('M6 social: comments, reactions, notifications, and pol
         [groupId, albBlindWild, u1],
       );
       const openRoundId = openRoundRes.rows[0]!.id;
-      await insertReview(db, u1, albBlindWild!, 0.0);
-      await insertReview(db, u2, albBlindWild!, 5.0);
-      await insertReview(db, u3, albBlindWild!, 10.0);
+      await insertReview(db, { userId: u1, albumId: albBlindWild!, score: 0.0 });
+      await insertReview(db, { userId: u2, albumId: albBlindWild!, score: 5.0 });
+      await insertReview(db, { userId: u3, albumId: albBlindWild!, score: 10.0 });
 
       // Outsider sees NOTHING from group_polemica or round_polemica
       await impersonateAuthenticated(db, outsider);

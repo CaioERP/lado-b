@@ -1,56 +1,18 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '{}', true)`);
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
 
 async function impersonateServiceRole(client: Client): Promise<void> {
   await client.query('set local role service_role');
   await client.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  db: Client,
-  savepointName: string,
-  sql: string,
-  params: unknown[] = [],
-): Promise<Error> {
-  await db.query(`savepoint ${savepointName}`);
-  let caught: unknown = null;
-  try {
-    await db.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await db.query(`rollback to savepoint ${savepointName}`);
-    await db.query(`release savepoint ${savepointName}`);
-  }
-  expect(caught).toBeInstanceOf(Error);
-  return caught as Error;
 }
 
 describe.skipIf(!DB_URL)('artist_catalogs table, RLS, and reserve_artist_catalog_fetch', () => {
@@ -97,7 +59,6 @@ describe.skipIf(!DB_URL)('artist_catalogs table, RLS, and reserve_artist_catalog
 
       const authInsertErr = await expectQueryError(
         db,
-        'sp_ac_auth_ins',
         `insert into public.artist_catalogs (deezer_artist_id, status) values ($1, 'pending')`,
         [artistId + 1],
       );
@@ -105,7 +66,6 @@ describe.skipIf(!DB_URL)('artist_catalogs table, RLS, and reserve_artist_catalog
 
       const authUpdateErr = await expectQueryError(
         db,
-        'sp_ac_auth_upd',
         `update public.artist_catalogs set status = 'not_found' where deezer_artist_id = $1`,
         [artistId],
       );
@@ -113,7 +73,6 @@ describe.skipIf(!DB_URL)('artist_catalogs table, RLS, and reserve_artist_catalog
 
       const authDeleteErr = await expectQueryError(
         db,
-        'sp_ac_auth_del',
         `delete from public.artist_catalogs where deezer_artist_id = $1`,
         [artistId],
       );
@@ -124,7 +83,6 @@ describe.skipIf(!DB_URL)('artist_catalogs table, RLS, and reserve_artist_catalog
 
       const anonSelectErr = await expectQueryError(
         db,
-        'sp_ac_anon_sel',
         `select deezer_artist_id from public.artist_catalogs where deezer_artist_id = $1`,
         [artistId],
       );

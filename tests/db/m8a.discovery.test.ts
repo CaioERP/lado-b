@@ -1,57 +1,13 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import {
+  expectQueryError,
+  impersonateAnon,
+  impersonateAuthenticated,
+  resetRole,
+} from './support/session';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-if (!DB_URL) {
-  console.warn(
-    '[db tests] Skipping M8a discovery tests: SUPABASE_DB_URL is not set in the environment or .env.local.',
-  );
-}
-
-async function impersonateAnon(client: Client): Promise<void> {
-  await client.query('set local role anon');
-  await client.query(`select set_config('request.jwt.claims', '', true)`);
-}
-
-async function impersonateAuthenticated(client: Client, userId: string): Promise<void> {
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' });
-  await client.query('set local role authenticated');
-  await client.query(`select set_config('request.jwt.claims', $1, true)`, [claims]);
-}
-
-async function resetRole(client: Client): Promise<void> {
-  await client.query('reset role');
-}
-
-async function expectQueryError(
-  db: Client,
-  savepointName: string,
-  sql: string,
-  params: unknown[] = [],
-): Promise<Error> {
-  await db.query(`savepoint ${savepointName}`);
-  let caught: unknown = null;
-  try {
-    await db.query(sql, params);
-  } catch (err) {
-    caught = err;
-  } finally {
-    await db.query(`rollback to savepoint ${savepointName}`);
-    await db.query(`release savepoint ${savepointName}`);
-  }
-  expect(caught).toBeInstanceOf(Error);
-  return caught as Error;
-}
 
 describe.skipIf(!DB_URL)(
   'M8a discovery schema & RLS (discovery_feedback, discovery_snapshots)',
@@ -113,16 +69,11 @@ describe.skipIf(!DB_URL)(
       await withRollback(client, async (db) => {
         // 1. Anon is denied all access.
         await impersonateAnon(db);
-        const anonSelectErr = await expectQueryError(
-          db,
-          'sp_fb_anon_sel',
-          `select * from public.discovery_feedback`,
-        );
+        const anonSelectErr = await expectQueryError(db, `select * from public.discovery_feedback`);
         expect(anonSelectErr.message).toMatch(/permission denied/i);
 
         const anonInsertErr = await expectQueryError(
           db,
-          'sp_fb_anon_ins',
           `insert into public.discovery_feedback (user_id, deezer_album_id, kind) values ($1, 123456, 'known')`,
           [ninaId],
         );
@@ -144,7 +95,6 @@ describe.skipIf(!DB_URL)(
         // Invalid kind rejected by CHECK
         const invalidKindErr = await expectQueryError(
           db,
-          'sp_fb_bad_kind',
           `insert into public.discovery_feedback (user_id, deezer_album_id, kind) values ($1, 987654322, 'love')`,
           [ninaId],
         );
@@ -153,7 +103,6 @@ describe.skipIf(!DB_URL)(
         // Non-positive album ID rejected by CHECK
         const badAlbumErr = await expectQueryError(
           db,
-          'sp_fb_bad_album',
           `insert into public.discovery_feedback (user_id, deezer_album_id, kind) values ($1, 0, 'known')`,
           [ninaId],
         );
@@ -176,7 +125,6 @@ describe.skipIf(!DB_URL)(
 
         const anonDeleteErr = await expectQueryError(
           db,
-          'sp_fb_anon_del',
           `delete from public.discovery_feedback where user_id = $1`,
           [ninaId],
         );
@@ -193,7 +141,6 @@ describe.skipIf(!DB_URL)(
 
         const biaInsertForNinaErr = await expectQueryError(
           db,
-          'sp_fb_other_ins',
           `insert into public.discovery_feedback (user_id, deezer_album_id, kind) values ($1, 987654323, 'known')`,
           [ninaId],
         );
@@ -229,14 +176,12 @@ describe.skipIf(!DB_URL)(
         await impersonateAnon(db);
         const anonSelectErr = await expectQueryError(
           db,
-          'sp_snap_anon_sel',
           `select * from public.discovery_snapshots`,
         );
         expect(anonSelectErr.message).toMatch(/permission denied/i);
 
         const anonInsertErr = await expectQueryError(
           db,
-          'sp_snap_anon_ins',
           `insert into public.discovery_snapshots (user_id, candidates, review_count) values ($1, '[]'::jsonb, 5)`,
           [ninaId],
         );
@@ -271,7 +216,6 @@ describe.skipIf(!DB_URL)(
 
         const biaInsertErr = await expectQueryError(
           db,
-          'sp_snap_other_ins',
           `insert into public.discovery_snapshots (user_id, candidates, review_count) values ($1, '[]'::jsonb, 1)`,
           [ninaId],
         );

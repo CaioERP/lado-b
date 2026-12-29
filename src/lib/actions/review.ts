@@ -148,9 +148,8 @@ export async function saveReviewAction(input: SaveReviewInput): Promise<SaveRevi
   const { data: savedRows, error: saveError } = await supabase.rpc('save_review', {
     p_album_id: input.albumId,
     p_score: score,
-    // supabase gen types marks nullable SQL parameters as non-null string.
-    p_body: persistedBody as string,
-    p_favorite_track_id: favoriteTrackId as string,
+    p_body: persistedBody ?? undefined,
+    p_favorite_track_id: favoriteTrackId ?? undefined,
     p_tags: tagsResult.value,
   });
 

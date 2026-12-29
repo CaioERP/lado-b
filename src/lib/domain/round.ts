@@ -291,9 +291,55 @@ export function resolveRoundScoreTone(options: {
   return options.isViewer ? 'mine' : 'other';
 }
 
+/** Microseconds beyond the millisecond in an ISO timestamp's fraction ('.123456' → 456). */
+function subMillisecondMicros(timestamp: string): number {
+  const fraction = /\.(\d+)/.exec(timestamp)?.[1] ?? '';
+  return Number(fraction.padEnd(6, '0').slice(3, 6));
+}
+
 /**
- * Mirrors `_advance_group_rounds_locked` rotation selection to predict the next picker
- * once the current round closes (members must already be sorted by rotation_order asc).
+ * Canonical member rotation comparator mirroring `_advance_group_rounds_locked`
+ * (`supabase/migrations/20261216000000_m6_social.sql`):
+ * `order by gm.rotation_order asc, gm.joined_at asc, gm.user_id asc`.
+ * The SQL function remains authoritative when advancing rounds; this comparator keeps UI
+ * rotation order and predictions consistent with database tie-breaking.
+ */
+export function compareRotationOrder(
+  a: { rotationOrder: number; joinedAt: string; userId: string },
+  b: { rotationOrder: number; joinedAt: string; userId: string },
+): number {
+  if (a.rotationOrder !== b.rotationOrder) {
+    return a.rotationOrder - b.rotationOrder;
+  }
+
+  // If either timestamp is unparseable, skip straight to the user_id tie-break.
+  const aJoinedMs = Date.parse(a.joinedAt);
+  const bJoinedMs = Date.parse(b.joinedAt);
+  if (Number.isFinite(aJoinedMs) && Number.isFinite(bJoinedMs)) {
+    if (aJoinedMs !== bJoinedMs) {
+      return aJoinedMs - bJoinedMs;
+    }
+    // Date.parse keeps only milliseconds; Postgres orders timestamptz by microseconds.
+    const microDiff = subMillisecondMicros(a.joinedAt) - subMillisecondMicros(b.joinedAt);
+    if (microDiff !== 0) {
+      return microDiff;
+    }
+  }
+
+  if (a.userId < b.userId) {
+    return -1;
+  }
+  if (a.userId > b.userId) {
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Mirrors `_advance_group_rounds_locked` (`supabase/migrations/20261216000000_m6_social.sql`)
+ * rotation selection to predict the next picker once the current round closes.
+ * `membersInRotationOrder` must already be sorted by `compareRotationOrder`
+ * (`rotation_order asc, joined_at asc, user_id asc`); the SQL function remains authoritative.
  */
 export function findNextPickerInRotation<
   T extends { userId: string; displayName: string; rotationOrder: number },

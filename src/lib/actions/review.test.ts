@@ -133,8 +133,8 @@ describe('saveReviewAction and the listen queue', () => {
         args: {
           p_album_id: ALBUM_ID,
           p_score: 9,
-          p_body: null,
-          p_favorite_track_id: null,
+          p_body: undefined,
+          p_favorite_track_id: undefined,
           p_tags: [],
         },
       },
@@ -192,5 +192,22 @@ describe('saveReviewAction and the listen queue', () => {
 
     expect(result.ok).toBe(true);
     expect(queueDeletes(queries)).toHaveLength(1);
+  });
+
+  it('omits empty optional review fields from the RPC call', async () => {
+    const { rpcCalls } = makeSupabase({ isFirst: true });
+
+    await saveReviewAction({
+      albumId: ALBUM_ID,
+      score: 8,
+      body: '   ',
+      favoriteTrackId: null,
+      tags: [],
+      isEditing: false,
+    });
+
+    expect(rpcCalls).toHaveLength(1);
+    expect(rpcCalls[0]?.args.p_body).toBeUndefined();
+    expect(rpcCalls[0]?.args.p_favorite_track_id).toBeUndefined();
   });
 });

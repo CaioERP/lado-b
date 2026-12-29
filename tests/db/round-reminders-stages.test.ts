@@ -1,55 +1,8 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_URL } from './support/env';
+import { createThrowawayAlbum, createThrowawayUser } from './support/factories';
 import { withRollback } from './support/transaction';
-
-const envFilePath = path.resolve(process.cwd(), '.env.local');
-if (process.env.SUPABASE_DB_URL === undefined && fs.existsSync(envFilePath)) {
-  process.loadEnvFile(envFilePath);
-}
-
-const DB_URL = process.env.SUPABASE_DB_URL?.trim() ?? '';
-
-async function createThrowawayUser(db: Client, prefix: string): Promise<string> {
-  const id = crypto.randomUUID();
-  const suffix = id.slice(0, 8);
-  const username = `${prefix}_${suffix}`.toLowerCase();
-  const email = `${username}@example.test`;
-
-  await db.query(
-    `insert into auth.users (
-       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-       raw_app_meta_data, raw_user_meta_data, created_at, updated_at
-     ) values (
-       '00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated',
-       $2, '', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-       jsonb_build_object('full_name', $3::text), now(), now()
-     )`,
-    [id, email, `User ${prefix}`],
-  );
-
-  await db.query(`update public.profiles set username = $2, display_name = $3 where id = $1`, [
-    id,
-    username,
-    `User ${prefix}`,
-  ]);
-
-  return id;
-}
-
-async function createThrowawayAlbum(db: Client, title: string): Promise<string> {
-  const deezerId = 8_000_000_000 + Math.floor(Math.random() * 900_000_000);
-  const res = await db.query<{ id: string }>(
-    `insert into public.albums (deezer_id, title, artist, year, track_count)
-     values ($1, $2, 'Artista Teste', 2024, 10)
-     returning id`,
-    [deezerId, title],
-  );
-  return res.rows[0]!.id;
-}
 
 interface RoundFixture {
   alice: string;
@@ -65,10 +18,10 @@ interface RoundFixture {
  * The round starts far from any reminder window; tests move opens_at/closes_at with `setWindow`.
  */
 async function createRound(db: Client, prefix: string): Promise<RoundFixture> {
-  const alice = await createThrowawayUser(db, `${prefix}_a`);
-  const bob = await createThrowawayUser(db, `${prefix}_b`);
-  const carol = await createThrowawayUser(db, `${prefix}_c`);
-  const albumId = await createThrowawayAlbum(db, `Disco ${prefix}`);
+  const alice = await createThrowawayUser(db, { prefix: 'rr', label: `${prefix}_a` });
+  const bob = await createThrowawayUser(db, { prefix: 'rr', label: `${prefix}_b` });
+  const carol = await createThrowawayUser(db, { prefix: 'rr', label: `${prefix}_c` });
+  const albumId = await createThrowawayAlbum(db, { prefix: 'rr', label: `Disco ${prefix}` });
 
   const groupRes = await db.query<{ id: string }>(
     `insert into public.groups (name, owner_id, rounds_enabled)
