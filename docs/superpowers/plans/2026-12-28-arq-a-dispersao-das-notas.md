@@ -30,6 +30,7 @@
 ### Task 1: Módulo `score-spread`
 
 **Files:**
+
 - Create: `src/lib/domain/score-spread.ts`
 - Test: `src/lib/domain/score-spread.test.ts`
 - Modify: `src/lib/domain/round.ts:19-20,290-317` (remover constantes de polêmica e `isRoundControversial`; `isScoreStrongDisagreement` passa a importar o limiar)
@@ -37,6 +38,7 @@
 - Modify: `src/lib/domain/group-score.ts:1` (importar `isRoundControversial` do módulo novo)
 
 **Interfaces:**
+
 - Produces (todos exportados de `@/lib/domain/score-spread`):
   - `export const POLEMICA_MIN_RATINGS = 3`
   - `export const POLEMICA_STDDEV_THRESHOLD = 1.8`
@@ -88,6 +90,7 @@ describe('isRoundControversial', () => {
 ### Task 2: As seis telas consultam o módulo
 
 **Files:**
+
 - Modify: `src/app/(app)/album/[id]/page.tsx:34,226-245` (`groupStdDevText`)
 - Modify: `src/app/(app)/grupos/[id]/rodadas/[number]/round-reveal.tsx:20,145-151` (`stdDevText`)
 - Modify: `src/app/(app)/grupos/[id]/rodadas/[number]/page.tsx:27,234` (import de `isRoundControversial`)
@@ -97,6 +100,7 @@ describe('isRoundControversial', () => {
 - Modify: `src/lib/domain/round.ts:~754` (régua de rostos: `stdText`)
 
 **Interfaces:**
+
 - Consumes: `classifyScoreSpread`, `isRoundControversial`, `ScoreSpread` (Task 1).
 - Produces: `formatStdDev(value: number | null, ratingCount: number, locale?: Locale): string | null` em `match.ts` (novo parâmetro obrigatório `ratingCount`).
 
@@ -109,7 +113,7 @@ describe('isRoundControversial', () => {
   - `formatStdDev`: namespace `match`; count = novo parâmetro; em `match.ts:421` passar `points.length` e remover o guard `points.length >= 2` redundante.
   - régua de rostos em `round.ts`: namespace `match`; count = `points.length`.
   - página da Rodada: só o import de `isRoundControversial` muda.
-  Nenhuma tela pode mais importar `POLEMICA_STDDEV_THRESHOLD` ou escrever `1e-9`/`1.0` para dispersão.
+    Nenhuma tela pode mais importar `POLEMICA_STDDEV_THRESHOLD` ou escrever `1e-9`/`1.0` para dispersão.
 - [ ] **Step 4: Verificar** — `pnpm test:unit` PASS; `pnpm typecheck` PASS; `pnpm lint` PASS; e `grep -rn "POLEMICA_STDDEV_THRESHOLD" src --include=*.tsx` não retorna nada.
 - [ ] **Step 5: Commit** — `git commit -am "Domínio: telas usam a classificação única da dispersão"`
 

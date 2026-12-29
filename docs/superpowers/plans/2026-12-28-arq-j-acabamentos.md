@@ -11,6 +11,7 @@
 **Spec:** origem nas revisões de 28/12 (G e banco). Sem spec separado; este plano é a fonte.
 
 ## Global Constraints
+
 - pnpm, nunca npm/yarn. Commits pt-BR `Área: descrição`.
 - Nenhuma migração e nenhuma política muda neste plano.
 - Não imprimir `.env*`. Nunca ler `.env.prod.local`.
@@ -19,6 +20,7 @@
 - Pronto = `pnpm lint && pnpm typecheck && pnpm test` verdes.
 
 ## Review Focus
+
 1. Um teste que estoura o tempo enquanto ainda roda queries: o teste seguinte na mesma conexão só começa depois do `rollback` dele (nunca em autocommit).
 2. Um `fn` que lança: `rollback` acontece e o erro original sobe (não um erro do rollback).
 3. Exportação de quem nunca abriu o Descobrir: `discovery_snapshot` é `null`, sem erro.
@@ -30,12 +32,14 @@
 ### Task 1: transação de teste serializada e config do projeto db
 
 **Files:**
+
 - Create: `tests/db/support/transaction.ts`
 - Create: `tests/db/support/transaction.test.ts`
 - Modify: os 24 arquivos `tests/db/*.test.ts` que definem `async function withRollback` (remover a cópia local, importar do helper)
 - Modify: `vitest.config.ts` (projeto `db`)
 
 **Interfaces:**
+
 - Produces: `export async function withRollback<T>(client: Client, fn: (db: Client) => Promise<T>): Promise<T>` em `tests/db/support/transaction.ts` (`Client` de `pg`).
 
 - [ ] **Step 1: Escrever os testes do helper com um cliente falso** (sem banco; objeto com `query(sql)` que registra a ordem das chamadas):
@@ -54,6 +58,7 @@
 ### Task 2: testes de M9 que faltam
 
 **Files:**
+
 - Modify: `tests/db/m9.mentions.test.ts`
 
 Políticas em `supabase/migrations/20261229000000_m9_mentions.sql` (insert de tag exige `tagged_by = auth.uid()`; delete de tag: membro e (`tagged_by = auth.uid()` ou admin); `review_mentions` select segue `review_visible_to`, insert/delete só pelo autor da resenha).
@@ -69,11 +74,13 @@ Políticas em `supabase/migrations/20261229000000_m9_mentions.sql` (insert de ta
 ### Task 3: exportação com snapshot do Descobrir e convites
 
 **Files:**
+
 - Modify: `src/lib/account/export.ts` (tipos de entrada, payload, builder)
 - Modify: `src/lib/account/export.test.ts`
 - Modify: `src/app/api/conta/exportar/route.ts`
 
 **Interfaces:**
+
 - Produces no payload: `discovery_snapshot: { computed_at: string; review_count: number; candidates: unknown } | null` e `group_invites_created: Array<{ group: { id: string; name: string } | null; created_at: string; expires_at: string | null; max_uses: number | null; uses: number; revoked_at: string | null }>` (sem `token`, sem `id` do convite).
 
 - [ ] **Step 1: Testes do builder** em `export.test.ts`:
@@ -85,5 +92,6 @@ Políticas em `supabase/migrations/20261229000000_m9_mentions.sql` (insert de ta
 - [ ] **Step 5: Commit** `Conta: exportação inclui snapshot do Descobrir e convites`.
 
 ### Task 4: verificação final
+
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` (o `pnpm test` inclui o projeto db). Relatar números reais.
 - [ ] `pnpm exec prettier --check --end-of-line auto` nos arquivos tocados.

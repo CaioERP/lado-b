@@ -11,6 +11,7 @@
 **Spec:** `docs/ROADMAP.md` §10, "Dívida técnica e arquitetura (revisão de 28/12/2026)": itens "Acesso com a chave service role", "RPCs devolvem JSON sem tipo" e "Deezer e MusicBrainz".
 
 ## Global Constraints
+
 - pnpm, nunca npm/yarn. **Nenhuma dependência nova** em `package.json`. Commits pt-BR `Área: descrição`, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Branch `arq/l-adaptadores`. e2e com `PLAYWRIGHT_PORT=3310` (a 3000 está ocupada).
 - Nenhuma migração. Nada muda na tela, e os parsers devolvem exatamente o que devolvem hoje.
@@ -20,6 +21,7 @@
 - Pronto = `pnpm lint && pnpm typecheck && pnpm test:unit` verdes e os e2e indicados.
 
 ## Review Focus
+
 1. Número que chega como string numérica (`"7.5"`, que o Postgres manda para `numeric`) continua aceito, e string vazia ou só espaços continua inválida, como em `parseNumber`/`parseString` hoje.
 2. Numa lista, um item inválido some sozinho. O resto da lista continua.
 3. `parseAdminUsageStats` mantém os padrões atuais: `0` para número ausente, truncamento e mínimo 0 onde há `Math.max(0, Math.trunc(...))`, e `null` quando falta um bloco obrigatório.
@@ -31,6 +33,7 @@
 ### Task 1: um módulo só para o cliente service role
 
 **Files:**
+
 - Modify: `src/lib/supabase/admin.ts` (ganha `createAccountAdminClient` e `createPushAdminClient`)
 - Delete: `src/lib/account/admin.ts`
 - Modify: `src/lib/push/server.ts` (remove a fábrica local)
@@ -38,6 +41,7 @@
 - Create: `src/lib/supabase/service-role-boundary.test.ts`
 
 **Interfaces:**
+
 - Produces em `src/lib/supabase/admin.ts`: `createCatalogAdminClient`, `createAdminStatsClient`, `createAccountAdminClient` e `createPushAdminClient`, todas `(): SupabaseClient<Database> | null` e implementadas pelo `createServiceRoleClient` privado do arquivo. Os blocos de comentário "SECURITY BOUNDARY" das cópias apagadas vão junto, sem mudança.
 
 - [ ] **Step 1: Teste de fronteira** `src/lib/supabase/service-role-boundary.test.ts`: `it('reads SUPABASE_SERVICE_ROLE_KEY only in the service-role module and the proxy signer')`. Percorre `src/**/*.{ts,tsx}` com `node:fs`, ignorando `*.test.ts(x)`, e espera que o texto `SUPABASE_SERVICE_ROLE_KEY` apareça só em `src/lib/supabase/admin.ts` e `src/lib/auth/proxy-headers.ts`. O segundo tem um comentário no teste: segredo próprio pendente no ROADMAP. Mais `it('keeps the service-role module server-only')`: `admin.ts` começa com `import 'server-only'`.
@@ -49,6 +53,7 @@
 ### Task 2: decodificador de JSON das RPCs
 
 **Files:**
+
 - Create: `src/lib/supabase/json-decode.ts`
 - Create: `src/lib/supabase/json-decode.test.ts`
 - Modify: `src/lib/data/retention.ts` (`parseAlbumHighlight`, `parseDistribution`, `parseTopGenres`, `parseTopMatch`, `parseActiveMember`, `parseRoundResults`, `parsePolemicaJson`)
@@ -57,6 +62,7 @@
 - Test: `src/lib/data/retention.test.ts`, `src/lib/data/match.test.ts`, `src/lib/domain/admin.test.ts` (já existem)
 
 **Interfaces:**
+
 - Produces em `src/lib/supabase/json-decode.ts` (sem `server-only`, sem dependência; `domain/admin.ts` também importa):
   - `type Decoder<T> = (raw: unknown) => T | null`. `null` significa inválido.
   - `str: Decoder<string>`: string com algum caractere que não seja espaço. Devolve o valor original, sem trim.
@@ -86,6 +92,7 @@
 ### Task 3: costura de transporte para Deezer, MusicBrainz e Last.fm
 
 **Files:**
+
 - Modify: `src/lib/catalog/deezer.ts`
 - Modify: `src/lib/catalog/musicbrainz-core.mjs` (`lookupMusicBrainzReleaseGroup`)
 - Modify: `src/lib/catalog/musicbrainz.ts` (repassa as opções)
@@ -95,6 +102,7 @@
 - Modify: `src/lib/catalog/musicbrainz-artist.test.ts` ou crie `src/lib/catalog/musicbrainz.test.ts` (release group)
 
 **Interfaces:**
+
 - Produces em `deezer.ts`:
   - `export interface DeezerCatalog`, com os métodos equivalentes às 11 funções exportadas hoje, de mesmas assinaturas.
   - `export function createDeezerCatalog(fetchImpl?: typeof fetch): DeezerCatalog`. O padrão resolve `globalThis.fetch` **na hora da chamada**, porque o Next substitui o `fetch` global.
@@ -118,5 +126,6 @@
 - [ ] **Step 7: Commit** `Catálogo: transporte injetável para Deezer, MusicBrainz e Last.fm`.
 
 ### Task 4: verificação final
+
 - [ ] `pnpm lint && pnpm typecheck && pnpm test:unit`. Relatar números reais.
 - [ ] `pnpm exec prettier --check --end-of-line auto` nos arquivos tocados.

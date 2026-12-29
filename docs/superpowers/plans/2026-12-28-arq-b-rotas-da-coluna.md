@@ -31,6 +31,7 @@
 ### Task 1: Módulo `right-rail-routes`
 
 **Files:**
+
 - Create: `src/lib/ui/right-rail-routes.ts`
 - Test: `src/lib/ui/right-rail-routes.test.ts`
 - Modify: `src/lib/ui/app-nav.ts:44-125` (remover regex de rail, predicados `is*RailPath`, `RightRailKind` e `resolveRightRail`; `isNavItemActive` fica)
@@ -39,6 +40,7 @@
 - Modify: os testes desses quatro módulos (remover os `describe` de predicados de caminho; os casos estão na tabela nova)
 
 **Interfaces:**
+
 - Produces:
   - `export type RightRailKind = 'home' | 'context' | 'notifications' | 'profile' | 'trending-people' | 'people'`
   - `export type RightRailContent = 'home' | 'album' | 'slot' | 'people'`
@@ -85,7 +87,9 @@ const CASES: Array<[string, RightRailKind, RightRailContent]> = [
   ['/fila', 'people', 'people'],
 ];
 ```
-  Mais: `expect(resolveRightRailRoute(null)).toEqual({ kind: 'home', content: 'home' })`.
+
+Mais: `expect(resolveRightRailRoute(null)).toEqual({ kind: 'home', content: 'home' })`.
+
 - [ ] **Step 2: Rodar e ver falhar** — `pnpm vitest run --project unit src/lib/ui/right-rail-routes.test.ts` → FAIL (módulo não existe).
 - [ ] **Step 3: Implementar** como uma lista ordenada de entradas `{ pattern: RegExp; kind; content }` testadas em ordem sobre o pathname em minúsculas (primeira que casa vence; nenhuma casa → `people/people`). Reaproveitar as regex existentes; a do disco exige UUID para `content: 'album'`, e uma entrada seguinte `^/album/(?!deezer(?:/|$))[^/]+/?$` dá `context/people`. A rodada exige número `[1-9]\d*` para `slot`; uma entrada seguinte com `rodadas/[^/]+` dá `context/people`.
 - [ ] **Step 4: Remover os predicados antigos** (lista em Files) e os testes deles. `pnpm vitest run --project unit src/lib` → PASS. Typecheck falha só nos três componentes da Task 2.
@@ -94,12 +98,14 @@ const CASES: Array<[string, RightRailKind, RightRailContent]> = [
 ### Task 2: `RightRail` consome a tabela; somem `RouteRail` e `AlbumRightRailHost`
 
 **Files:**
+
 - Modify: `src/components/app/right-rail.tsx`
 - Delete: `src/components/app/route-rail.tsx`, `src/components/app/album-right-rail-host.tsx`
 - Modify: `src/app/(app)/layout.tsx:5,10,203-233`
 - Modify: `src/app/(app)/album/[id]/album-tracklist-placement.tsx:5` (importar `ALBUM_RIGHT_RAIL_SLOT_ID` de `right-rail.tsx`)
 
 **Interfaces:**
+
 - Consumes: `resolveRightRailRoute`, `RightRailKind` (Task 1).
 - Produces:
   - `export const ALBUM_RIGHT_RAIL_SLOT_ID = 'album-right-rail-slot'` em `right-rail.tsx`

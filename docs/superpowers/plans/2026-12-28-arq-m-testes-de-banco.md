@@ -5,6 +5,7 @@
 **Goal:** Os testes de banco passam a usar fábricas e sessões compartilhadas em vez de 24 cópias. `withRollback` ganha um teto de tempo e testes para os seus caminhos de falha. `save_review` passa a aceitar argumentos omitidos sem `as string`. A ordem de quem escolhe o disco tem um desempate só, igual ao do SQL, e um teste de contrato que compara o SQL com o TypeScript.
 
 **Architecture:** `tests/db/support/` ganha três módulos:
+
 - `env.ts`: carrega o `.env.local` e expõe `DB_URL`.
 - `session.ts`: `impersonateAuthenticated`, `impersonateAnon`, `resetRole` e `expectQueryError`.
 - `factories.ts`: usuário, grupo com membros, rodada e disco.
@@ -18,6 +19,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 **Spec:** `docs/ROADMAP.md` §10, "Dívida técnica e arquitetura (revisão de 28/12/2026)": itens "Testes de banco", "`save_review`" e "Desempate da ordem de escolha".
 
 ## Global Constraints
+
 - pnpm, nunca npm/yarn. Sem dependência nova. Commits pt-BR `Área: descrição`, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Branch `arq/m-testes-de-banco`. e2e com `PLAYWRIGHT_PORT=3320`.
 - `pnpm db:push` aplica só no projeto **dev** (do `.env.local`). Nunca leia, carregue ou use `.env.prod.local`, nem imprima o conteúdo de nenhum `.env*`. Se o worktree não tiver `.env.local`, copie o do checkout principal (`C:/Users/Usuário/Documents/Caio/projects/Media group/.env.local`) sem mostrar o conteúdo. Rode `pnpm install` se faltar `node_modules`.
@@ -28,6 +30,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 - Pronto = `pnpm lint && pnpm typecheck && pnpm test` verdes, mais o e2e indicado na Task 3.
 
 ## Review Focus
+
 1. Um usuário criado pela fábrica precisa ter o mesmo e-mail, username (com o corte em 20 caracteres) e metadados que a cópia local gerava. Testes de busca e de menção dependem do username.
 2. `statement_timeout` precisa ser `set local`: vale só dentro da transação e some no rollback, sem vazar para o próximo teste no mesmo client.
 3. Se o corpo e o rollback falham juntos, o erro que sobe é o do corpo. Se só o rollback falha, o erro sobe.
@@ -39,12 +42,14 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 ### Task 1: suporte compartilhado dos testes de banco
 
 **Files:**
+
 - Create: `tests/db/support/env.ts`, `tests/db/support/session.ts`, `tests/db/support/factories.ts`
 - Modify: `tests/db/support/transaction.ts`
 - Create: `tests/db/support/transaction.test.ts`
 - Modify: os 24 arquivos `tests/db/*.test.ts` (trocam cópias locais por imports)
 
 **Interfaces:**
+
 - Produces em `env.ts`: `export const DB_URL: string`. Carrega `.env.local` com `process.loadEnvFile` só se o arquivo existir (mesma lógica dos arquivos de hoje) e lança um erro claro se `SUPABASE_DB_URL` faltar.
 - Produces em `session.ts`, com as mesmas assinaturas e o mesmo SQL das cópias atuais (confira as variações antes de unificar):
   - `impersonateAuthenticated(db: Client, userId: string): Promise<void>`
@@ -76,6 +81,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 ### Task 2: `save_review` aceita argumentos omitidos
 
 **Files:**
+
 - Create: `supabase/migrations/20270105000000_save_review_optional_args.sql`
 - Modify: `src/lib/supabase/database.types.ts` (gerado por `pnpm db:types`, não editar à mão)
 - Modify: `src/lib/actions/review.ts` (chamada da RPC, em torno da linha 148)
@@ -83,6 +89,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 - Test: o teste unitário existente da action de review (`src/lib/actions/review.test.ts` ou equivalente; procure com `grep -rl "save_review" src`)
 
 **Interfaces:**
+
 - Produces: `public.save_review(p_album_id uuid, p_score numeric, p_body text default null, p_favorite_track_id uuid default null, p_tags text[] default '{}'::text[]) returns table(review_id uuid, is_first boolean)`, com a mesma ordem de parâmetros, o mesmo `security invoker`, o mesmo corpo copiado de `20270103000000_save_review_rpc.sql` e os mesmos `grant`/`revoke`/`comment` reaplicados. Use `create or replace function`, que permite acrescentar defaults.
 - Produces em `database.types.ts`: `p_body?: string`, `p_favorite_track_id?: string`, `p_tags?: string[]`.
 
@@ -98,6 +105,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 ### Task 3: desempate da ordem de escolha igual ao do SQL
 
 **Files:**
+
 - Modify: `src/lib/domain/round.ts` (comparador novo e doc de `findNextPickerInRotation`)
 - Modify: `src/lib/domain/group-page.ts:144` (`buildPickerOrder` usa o comparador)
 - Modify: `src/lib/data/groups.ts` (a consulta de membros perto da linha 538 passa a ordenar como o SQL; confira se `joinedAt` já chega até `group-picker-order.tsx`)
@@ -105,6 +113,7 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 - Create: `tests/db/picker-rotation.test.ts`
 
 **Interfaces:**
+
 - Produces em `src/lib/domain/round.ts`:
   - `export function compareRotationOrder(a: { rotationOrder: number; joinedAt: string; userId: string }, b: same): number`. A ordem é `rotationOrder` asc, depois `joinedAt` asc (comparando instantes, não strings) e depois `userId` asc (comparação de string simples, como o `uuid` no Postgres para valores em minúsculas). A doc cita `_advance_group_rounds_locked` (`supabase/migrations/20261216000000_m6_social.sql`), `order by gm.rotation_order asc, gm.joined_at asc, gm.user_id asc`, e diz que o SQL é quem decide.
   - `buildPickerOrder` e `findNextPickerInRotation` passam a exigir `joinedAt: string` no tipo genérico dos membros.
@@ -121,5 +130,6 @@ Uma migração nova recria `save_review` com `default` nos parâmetros opcionais
 - [ ] **Step 7: Commit** `Rodada: ordem de escolha com o mesmo desempate do banco`.
 
 ### Task 4: verificação final
+
 - [ ] `pnpm lint && pnpm typecheck && pnpm test`. Relatar números reais e comparar com o total do Step 1 da Task 1.
 - [ ] Conferir que não sobraram linhas de teste no dev: nenhum `auth.users` com e-mail `%-test-%@ladob.dev` criado nesta sessão.

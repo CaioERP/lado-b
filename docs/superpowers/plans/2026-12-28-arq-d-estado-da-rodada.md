@@ -31,6 +31,7 @@
 ### Task 1: Módulo `round-status`
 
 **Files:**
+
 - Create: `src/lib/domain/round-status.ts`
 - Test: `src/lib/domain/round-status.test.ts`
 - Modify: `src/lib/domain/round.ts:5-13,24-53,333-343` (remover `RoundState`, `RoundTimestamps`, `deriveRoundState`, `isPickerDeadlineExpired`, `canCloseRoundEarly`; onde `round.ts` ainda usa `RoundState`, importar do módulo novo)
@@ -38,6 +39,7 @@
 - Modify: imports de `RoundState`/`isPickerDeadlineExpired` em `src/components/rounds/round-row.tsx:7`, `src/lib/domain/notifications.ts:3`, `src/lib/domain/group-page.ts` e onde mais o typecheck apontar
 
 **Interfaces:**
+
 - Produces (de `@/lib/domain/round-status`):
   - `export type RoundState = 'awaiting_pick' | 'open' | 'closed'`
   - `export interface RoundRecord { albumId: string | null; pickerId: string | null; pickerDeadline: string; opensAt: string | null; closesAt: string | null; closedEarlyBy: string | null }`
@@ -51,15 +53,16 @@
   - `export function resolveRoundStatus(round: RoundRecord, viewer: RoundViewer, nowMs?: number): RoundStatus`
 
 Regras de `resolveRoundStatus` (`nowMs` padrão `Date.now()`):
-| Campo | Regra |
-|---|---|
-| `isViewerPicker` | `round.pickerId === viewer.userId` |
-| `pickWindowOpen` | `state === 'awaiting_pick' && !isPickerDeadlineExpired(pickerDeadline, nowMs)` |
-| `canRate` | `state === 'open' && hasReviewed !== true` |
-| `canSeeScores` | `state === 'closed' \|\| (state === 'open' && hasReviewed === true)` |
-| `canCloseEarly` | `state === 'open' && (isViewerPicker \|\| canManageGroup)` |
-| `missedDeadline` | `state === 'closed' && hasReviewed === false` |
-| `action` | awaiting_pick: `pickWindowOpen && isViewerPicker ? 'pick' : 'wait_pick'`; open: `hasReviewed === true ? 'rated' : 'rate'`; closed: `'reveal'` |
+
+| Campo            | Regra                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isViewerPicker` | `round.pickerId === viewer.userId`                                                                                                            |
+| `pickWindowOpen` | `state === 'awaiting_pick' && !isPickerDeadlineExpired(pickerDeadline, nowMs)`                                                                |
+| `canRate`        | `state === 'open' && hasReviewed !== true`                                                                                                    |
+| `canSeeScores`   | `state === 'closed' \|\| (state === 'open' && hasReviewed === true)`                                                                          |
+| `canCloseEarly`  | `state === 'open' && (isViewerPicker \|\| canManageGroup)`                                                                                    |
+| `missedDeadline` | `state === 'closed' && hasReviewed === false`                                                                                                 |
+| `action`         | awaiting_pick: `pickWindowOpen && isViewerPicker ? 'pick' : 'wait_pick'`; open: `hasReviewed === true ? 'rated' : 'rate'`; closed: `'reveal'` |
 
 - [ ] **Step 1: Teste que falha** (`round-status.test.ts`), com `BASE_MS = Date.parse('2026-12-13T12:00:00.000Z')` e um `record(overrides)` helper:
   - mover os casos atuais de `deriveRoundState`, `isPickerDeadlineExpired` e `canCloseRoundEarly` (este último reescrito como `resolveRoundStatus(...).canCloseEarly`).
@@ -76,6 +79,7 @@ Regras de `resolveRoundStatus` (`nowMs` padrão `Date.now()`):
 ### Task 2: Loaders e card consultam `resolveRoundStatus`
 
 **Files:**
+
 - Modify: `src/lib/data/rounds.ts` — `getGroupRoundsOverview` (~296), `getRoundPageData` (~463 e onde calcula `viewerHasReviewed`/`canSeeScores`), próxima rodada (~582), `getRoundPickContext` (~815-835; incluir `opens_at, closes_at, closed_early_by` no select), `getViewerActiveRounds` (~882-950), `getRoundCardData` (~988)
 - Modify: `src/lib/data/groups.ts:344-365`
 - Modify: `src/lib/data/group-rail.ts:57` (`deriveRoundState(toRoundRecord(...))`; incluir `picker_id` no select)
@@ -85,6 +89,7 @@ Regras de `resolveRoundStatus` (`nowMs` padrão `Date.now()`):
 - Modify: `src/app/(app)/grupos/[id]/rodadas/[number]/page.tsx:17,121-150`
 
 **Interfaces:**
+
 - Consumes: Task 1.
 - Produces:
   - `RoundPageData` ganha `status: RoundStatus` e perde `viewerHasReviewed` e `canSeeScores` (consumidores leem `status.canSeeScores`, `status.canRate`, `status.missedDeadline`, `status.canCloseEarly`).
@@ -103,11 +108,13 @@ Regras de `resolveRoundStatus` (`nowMs` padrão `Date.now()`):
 ### Task 3: Avanço e progresso memoizados por requisição
 
 **Files:**
+
 - Modify: `src/lib/data/rounds.ts:200-232,258-273,431-437,811`
 - Modify: `src/app/(app)/grupos/[id]/page.tsx:18,105,129`
 - Test: `src/lib/data/rounds-advance.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `export function ensureGroupRoundsAdvanced(supabase: SupabaseClient<Database>, groupId: string): Promise<void>` — memo por requisição chaveado **só por `groupId`**: `const advancedGroups = cache(() => new Map<string, Promise<void>>())`; reaproveita a promise existente ou cria uma com o RPC (id inválido → resolve sem RPC, como hoje).
   - `export const getRoundProgress = cache(async (supabase, roundId) => …)` (mesma assinatura e corpo de hoje).

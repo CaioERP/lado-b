@@ -34,11 +34,13 @@
 ### Task 1: Teclado puro + componente `ScorePicker`
 
 **Files:**
+
 - Modify: `src/lib/domain/score.ts`
 - Test: `src/lib/domain/score.test.ts`
 - Create: `src/components/ui/score-picker.tsx`
 
 **Interfaces:**
+
 - Produces:
   - `export function integerScoreForKey(key: string, focusedInteger: number): number | null` em `score.ts`: `ArrowRight`/`ArrowUp` → `min(MAX_SCORE, focusedInteger + 1)`; `ArrowLeft`/`ArrowDown` → `max(MIN_SCORE, focusedInteger - 1)`; `Home` → `MIN_SCORE`; `End` → `MAX_SCORE`; qualquer outra tecla → `null`.
   - `export function scorePickerState(value: number | null): { activeInteger: number | null; hasHalfStep: boolean; tabbableInteger: number; canDecrease: boolean; canIncrease: boolean }` em `score.ts`. Regras:
@@ -55,7 +57,12 @@
       variant: 'sheet' | 'track';
       compact?: boolean; // 6 colunas (faixa na coluna lateral); padrão 11
       busy?: boolean; // aria-busy no grupo
-      labels: { group: string; option: (value: number) => string; decrease: string; increase: string };
+      labels: {
+        group: string;
+        option: (value: number) => string;
+        decrease: string;
+        increase: string;
+      };
       stepRowContent?: ReactNode; // 'sheet': entre −0.5 e +0.5; 'track': depois deles
     }
     ```
@@ -70,18 +77,20 @@
 ### Task 2: Folha e faixas usam o `ScorePicker`
 
 **Files:**
+
 - Modify: `src/components/reviews/rating-sheet.tsx:53,198-223,315-316,429-509` (remover `INTEGER_SCORES`, `handleRadioKeyDown`, `radioRefs`, `activeInteger`/`hasHalfStep` locais)
 - Modify: `src/app/(app)/album/[id]/tracklist-section.tsx:30,202-236,431-437,565-636`
 - Modify: `tests/e2e/m8a-tracks.spec.ts:58`, `tests/e2e/m8g-blind-songs.spec.ts:73`, `tests/e2e/m8g-feed-tracks.spec.ts:68,75`, `tests/e2e/m8g-top-tracks.spec.ts:80` (trocar `getByRole('button', { name: /^Nota N para /i })` por `getByRole('radio', …)`)
 - Modify: `tests/e2e/m8a-tracks.spec.ts` (teste novo de teclado)
 
 **Interfaces:**
+
 - Consumes: `ScorePicker`, `scorePickerState` (Task 1).
 
 - [ ] **Step 1: e2e que falha** em `m8a-tracks.spec.ts`: depois de abrir o seletor de uma faixa sem nota, focar a célula `Nota 0 para …`, apertar `ArrowRight` três vezes e afirmar:
   - `getByRole('radio', { name: /^Nota 3 para /i })` com `aria-checked="true"`;
   - depois de recarregar a página, a nota exibida da faixa é 3.
-  Atualizar também os seletores `button` → `radio` dos quatro specs listados.
+    Atualizar também os seletores `button` → `radio` dos quatro specs listados.
 - [ ] **Step 2:** `PLAYWRIGHT_PORT=3200 pnpm test:e2e tests/e2e/m8a-tracks.spec.ts` → FAIL.
 - [ ] **Step 3: Folha.** Trocar o bloco das linhas 429-509 por `<ScorePicker variant="sheet" value={currentDraft.score} onChange={…} labels={…} stepRowContent={<span …>{fineTune ou halfStepsHint}</span>} />`. O `onChange` faz o que `selectIntegerScore` e os botões de passo fazem hoje: limpa o erro, desfaz a confirmação de fechar e atualiza o rascunho.
 - [ ] **Step 4: Faixa: "a última escolha vence".** Em `handleSaveScore`, guardar por faixa um número de pedido crescente (`useRef<Record<string, number>>`) e a última nota confirmada pelo servidor (`useRef<Record<string, number | null>>`, iniciada com `initialRatings`).

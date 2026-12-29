@@ -5,6 +5,7 @@
 **Goal:** A página da Rodada, a coluna direita da Rodada e o card PNG passam a consumir uma "view" pronta da Rodada, montada numa função pura e testável sem banco. A página para de decidir regras.
 
 **Architecture:** Hoje `getRoundPageData` (`src/lib/data/rounds.ts`) devolve dados crus e a página `src/app/(app)/grupos/[id]/rodadas/[number]/page.tsx` faz cerca de 15 derivações e 2 cargas condicionais. Ela também repassa 21 props, campo a campo, para `RoundReveal`. A faixa favorita está escrita duas vezes (na página e em `round-reveal.tsx`), e `RoundRail` e `getRoundCardData` repetem a guarda das notas e a média. O plano cria:
+
 - `src/lib/domain/round-view.ts`: montagem pura `buildRoundView(input) → RoundView`, mais `buildRoundCardData(pageData) → RoundCardData | null`;
 - `src/lib/data/round-view.ts`: carregador fino `getRoundView` (`server-only`, `cache()`), que chama `getRoundPageData`, faz as cargas extras e chama a montagem.
 
@@ -38,10 +39,12 @@ O padrão é o de `src/lib/data/profile-page.ts`.
 ### Task 1: Montagem pura da view (`buildRoundView`, `buildRoundCardData`)
 
 **Files:**
+
 - Create: `src/lib/domain/round-view.ts`
 - Create: `src/lib/domain/round-view.test.ts`
 
 **Interfaces:**
+
 - Consumes (já existem):
   - `RoundPageData` e `RoundProgressMember` de `@/lib/data/rounds`;
   - `RoundSheetTracks` de `@/lib/data/albums`;
@@ -60,12 +63,17 @@ O padrão é o de `src/lib/data/profile-page.ts`.
 - Produces:
 
 ```ts
-export interface RoundRevealEntry { /* mesmo formato de hoje, movido de round-reveal.tsx */ }
-export interface PendingMemberSummary { userId: string; displayName: string }
+export interface RoundRevealEntry {
+  /* mesmo formato de hoje, movido de round-reveal.tsx */
+}
+export interface PendingMemberSummary {
+  userId: string;
+  displayName: string;
+}
 
 export interface RoundViewExtras {
   socialByReviewId: Record<string, ReviewSocialData>;
-  roundPolemica: PolemicaData | null;      // cru, como vem de getRoundPolemica
+  roundPolemica: PolemicaData | null; // cru, como vem de getRoundPolemica
   resolvedMentions: ResolvedReviewMentions;
   sheetTracks: RoundSheetTracks | null;
 }
@@ -78,28 +86,28 @@ export interface RoundRevealView {
   album: { id: string; title: string };
   viewerId: string;
   canModerate: boolean;
-  entries: RoundRevealEntry[];           // social já mesclado (vazio = emptyReactionSummaries() + [])
+  entries: RoundRevealEntry[]; // social já mesclado (vazio = emptyReactionSummaries() + [])
   pendingMembers: PendingMemberSummary[];
-  totalMembers: number;                  // groupScore?.memberCount ?? progress.length
+  totalMembers: number; // groupScore?.memberCount ?? progress.length
   mean: number | null;
   stdDev: number | null;
   ratingCount: number;
   groupScoreSummary: GroupScoreSummary | null;
   missingGroupScoreHint: string | null;
-  roundPolemica: PolemicaData | null;    // só se closed && isRoundControversial(ratingCount, stdDev)
+  roundPolemica: PolemicaData | null; // só se closed && isRoundControversial(ratingCount, stdDev)
   favoriteTrack: GroupFavoriteTrack | null;
   resolvedMentions: ResolvedReviewMentions;
 }
 
 export interface RoundRailTrackRow {
-  track: TrackRow;                       // de @/lib/data/albums
+  track: TrackRow; // de @/lib/data/albums
   groupAverage: GroupTrackAverage | null; // de @/lib/domain/round; null quando !canSeeScores
-  isFavorite: boolean;                   // false quando !canSeeScores
+  isFavorite: boolean; // false quando !canSeeScores
 }
 
 export interface RoundRailView {
-  showPendingSection: boolean;           // round.state === 'open'
-  showTracksSection: boolean;            // round.album !== null && tracks.length > 0
+  showPendingSection: boolean; // round.state === 'open'
+  showTracksSection: boolean; // round.album !== null && tracks.length > 0
   pendingMembers: RoundProgressMember[];
   closesLabel: string | null;
   trackCount: number;
@@ -108,9 +116,9 @@ export interface RoundRailView {
 }
 
 export interface RoundView {
-  data: RoundPageData;                   // cru, para o cabeçalho e o JSX que só lê
+  data: RoundPageData; // cru, para o cabeçalho e o JSX que só lê
   canModerate: boolean;
-  shouldOpenRatingSheet: boolean;        // pedido via ?avaliar=1 && status.canRate && album
+  shouldOpenRatingSheet: boolean; // pedido via ?avaliar=1 && status.canRate && album
   ratedMembers: RoundProgressMember[];
   pendingMembers: RoundProgressMember[];
   nextRoundNotice: NextRoundNotice;
@@ -121,8 +129,8 @@ export interface RoundView {
   statusChip: { label: string; isOpen: boolean };
   streamingLinks: StreamingLinks | null;
   sheetTracks: RoundSheetTracks | null;
-  favoriteTrack: GroupFavoriteTrack | null;   // null quando !canSeeScores
-  reveal: RoundRevealView | null;             // não nulo só se canSeeScores && comparison && ratings.length > 0
+  favoriteTrack: GroupFavoriteTrack | null; // null quando !canSeeScores
+  reveal: RoundRevealView | null; // não nulo só se canSeeScores && comparison && ratings.length > 0
   rail: RoundRailView;
 }
 
@@ -158,11 +166,13 @@ Mova `RoundCardData` e `RoundCardRating` para `round-view.ts` se isso evitar um 
 ### Task 2: Carregador `getRoundView` e card pela montagem pura
 
 **Files:**
+
 - Create: `src/lib/data/round-view.ts`
 - Create: `src/lib/data/round-view.test.ts`
 - Modify: `src/lib/data/rounds.ts` (`getRoundCardData` passa a delegar o cálculo a `buildRoundCardData`)
 
 **Interfaces:**
+
 - Consumes: `buildRoundView`, `EMPTY_ROUND_VIEW_EXTRAS` e `buildRoundCardData` (Task 1); `getRoundPageData` (`@/lib/data/rounds`); `getGroupReviewsSocial` e `getRoundPolemica` (`@/lib/data/social`); `resolveReviewMentionsForBodies` (`@/lib/data/mentions`); `getRoundSheetTracks` (`@/lib/data/albums`).
 - Produces:
 
@@ -179,6 +189,7 @@ export const getRoundView: (
 ```
 
 A página e o rail chamam com os mesmos argumentos primitivos e o mesmo `supabase` da sessão, então o `cache()` faz uma carga só por requisição. O rail passa `ratingSheetRequested=false`, mas isso muda a chave do cache. Por isso **separe**:
+
 - `loadRoundViewParts(supabase, groupId, roundNumber, viewerId)`: com `cache()`, busca `RoundPageData` e os extras;
 - `getRoundView`: sem `cache()`, chama `loadRoundViewParts` e depois `buildRoundView` com o locale e a flag.
 
@@ -198,6 +209,7 @@ Assim as buscas acontecem uma vez só, qualquer que seja a flag.
 ### Task 3: Página, revelação e rail consomem a view; faixa favorita num componente só
 
 **Files:**
+
 - Create: `src/components/rounds/round-favorite-track.tsx`
 - Modify: `src/app/(app)/grupos/[id]/rodadas/[number]/page.tsx`
 - Modify: `src/app/(app)/grupos/[id]/rodadas/[number]/round-reveal.tsx`
@@ -205,6 +217,7 @@ Assim as buscas acontecem uma vez só, qualquer que seja a flag.
 - Modify: `src/app/(app)/@rail/grupos/[id]/rodadas/[number]/page.tsx` (passar `locale`, se o rail deixar de chamar `getLocale` sozinho; opcional)
 
 **Interfaces:**
+
 - Consumes: `getRoundView` (Task 2); `RoundView`, `RoundRevealView`, `RoundRevealEntry` e `PendingMemberSummary` (Task 1).
 - Produces:
 
@@ -212,8 +225,8 @@ Assim as buscas acontecem uma vez só, qualquer que seja a flag.
 // Sem hooks e sem 'use client': serve tanto ao Server Component da página quanto ao RoundReveal (cliente).
 export function RoundFavoriteTrack(props: {
   favoriteTrack: GroupFavoriteTrack;
-  heading: string;        // t('groupFavoriteTrackHeading')
-  countLabel: string;     // t('trackRatingsCount', { count })
+  heading: string; // t('groupFavoriteTrackHeading')
+  countLabel: string; // t('trackRatingsCount', { count })
   layout: 'inline' | 'stacked';
 }): JSX.Element;
 ```

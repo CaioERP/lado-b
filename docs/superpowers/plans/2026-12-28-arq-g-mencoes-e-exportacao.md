@@ -30,9 +30,11 @@
 ### Task 1: Testes de banco de M9
 
 **Files:**
+
 - Create: `tests/db/m9.mentions.test.ts`
 
 **Interfaces:**
+
 - Consumes: helpers copiados de `tests/db/round-close-early.test.ts:1-100` (`withRollback`, `impersonateAuthenticated`, `resetRole`, `expectQueryError`, `createThrowawayUser`, `createThrowawayAlbum`). Para montar grupo, membros e rodada aberta, siga o mesmo arquivo e `tests/db/m5.blind.test.ts`. Copiar os helpers é o padrão atual do repo; não crie um harness compartilhado aqui.
 
 Casos (um `it` cada, tudo dentro de `withRollback`):
@@ -56,12 +58,14 @@ Casos (um `it` cada, tudo dentro de `withRollback`):
 ### Task 2: Exportação completa
 
 **Files:**
+
 - Modify: `src/lib/account/export.ts`
 - Modify: `src/lib/account/export.test.ts`
 - Modify: `src/app/api/conta/exportar/route.ts`
 - Modify: `tests/e2e/m8a-export.spec.ts`
 
 **Interfaces:**
+
 - Produces (em `export.ts`):
   - `ACCOUNT_EXPORT_SCHEMA_VERSION = 2`.
   - `ExportProfileInput` e `payload.profile` ganham: `locale`, `is_public`, `top_albums_mode`, `section_order`, `hidden_sections`, `pinned_review_id`, `now_playing_album_id`, `now_playing_set_at`, `banner_mode`, `banner_pattern`, `banner_color`, `banner_album_id`, `banner_photo_path` (todas as colunas de `profiles` em `database.types.ts`).
@@ -77,7 +81,7 @@ Casos (um `it` cada, tudo dentro de `withRollback`):
   - `group_album_tags` com `tagged_by = user.id` e outra com `user_id = user.id` (grupo, disco, perfil da outra pessoa);
   - `review_mentions` das próprias resenhas (filtrar pela resenha do usuário: `reviews!inner(user_id)` com `.eq('review.user_id', user.id)` ou equivalente) e outra com `mentioned_user_id = user.id`;
   - `notifications`, `push_preferences` (`maybeSingle`) e `push_subscriptions` selecionando só `user_agent, created_at, last_success_at`, todas por `user_id = user.id`.
-  Use os nomes de FK reais de `database.types.ts` (Relationships) nos embeds.
+    Use os nomes de FK reais de `database.types.ts` (Relationships) nos embeds.
 - [ ] **Step 6: e2e.** Em `m8a-export.spec.ts`, no teste do usuário logado, afirmar `schema_version === 2`, que existem as chaves `group_albums`, `album_tags`, `mentions`, `notifications`, `push`, e que o texto baixado não contém `"p256dh"`, `"endpoint"` nem `"token"`.
 - [ ] **Step 7: Verificação** — `pnpm lint && pnpm typecheck && pnpm test` e `PLAYWRIGHT_PORT=3180 pnpm test:e2e tests/e2e/m8a-export.spec.ts` → PASS.
 - [ ] **Step 8: Commit** — `git commit -m "Conta: exportação inclui menções, indicações, notificações e push"`

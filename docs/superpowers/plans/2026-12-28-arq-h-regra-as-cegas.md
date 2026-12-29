@@ -31,32 +31,34 @@
 ### Task 1: Tabela-verdade da visibilidade (antes da migração)
 
 **Files:**
+
 - Create: `tests/db/blind-visibility.test.ts`
 
 **Interfaces:**
+
 - Consumes: helpers copiados de `tests/db/round-close-early.test.ts:1-100` (`withRollback`, `impersonateAuthenticated`, `impersonateAnon`, `resetRole`, `createThrowawayUser`, `createThrowawayAlbum`); montagem de grupo/rodada como em `tests/db/m5.blind.test.ts`.
 
 Montagem (dentro de `withRollback`): autor A e leitor R no grupo G1; leitor de fora O, que está em G2 junto com A; disco X. A avalia X (resenha e uma nota de faixa). Para cada cenário, ajuste `rounds` como superuser e consulte as três funções impersonando quem lê.
 
 - [ ] **Step 1: Escrever o teste** com um `it.each` (ou laço) sobre esta tabela. `rv` = `review_visible_to(A, X, leitor)` chamado como o próprio leitor; `int` = `_is_review_visible_to_internal(A, X, leitor)` como superuser; `trv` = `track_rating_visible_to(A, X, leitor)` como o próprio leitor.
 
-| # | Cenário | Leitor | rv | int | trv |
-|---|---|---|---|---|---|
-| 1 | sem rodada | R (não avaliou) | true | true | true |
-| 2 | rodada aberta de X em G1 | R (não avaliou) | false | false | false |
-| 3 | idem, R avaliou X | R | true | true | true |
-| 4 | idem 2 | A (o autor) | true | true | true |
-| 5 | rodada aberta de X só em G2 | R (não avaliou) | true | true | true |
-| 6 | idem 5 | O (não avaliou) | false | false | false |
-| 7 | rodada de X em G1 com `closes_at` no passado | R | true | true | true |
-| 8 | rodada encerrada antes (`closed_early_by` preenchido e `closes_at = now() - 1 min`) | R | true | true | true |
-| 9 | rodada aberta em G1, perfil público | anônimo | false | — | false |
-| 10 | sem rodada, perfil público | anônimo | true | — | true |
-| 11 | sem rodada, perfil privado (`is_public = false`) | anônimo | false | — | false |
-| 12 | sem rodada, perfil público, disco Y que A não avaliou | anônimo | false | — | false |
-| 13 | sem rodada, perfil público, A tem resenha de Y e nenhuma nota de faixa em Y | anônimo | true | — | false |
-| 14 | sem rodada; R chama `rv`/`trv` passando o id de O | R | false | — | false |
-| 15 | `int` com leitor nulo | — | — | false | — |
+| #   | Cenário                                                                             | Leitor          | rv    | int   | trv   |
+| --- | ----------------------------------------------------------------------------------- | --------------- | ----- | ----- | ----- |
+| 1   | sem rodada                                                                          | R (não avaliou) | true  | true  | true  |
+| 2   | rodada aberta de X em G1                                                            | R (não avaliou) | false | false | false |
+| 3   | idem, R avaliou X                                                                   | R               | true  | true  | true  |
+| 4   | idem 2                                                                              | A (o autor)     | true  | true  | true  |
+| 5   | rodada aberta de X só em G2                                                         | R (não avaliou) | true  | true  | true  |
+| 6   | idem 5                                                                              | O (não avaliou) | false | false | false |
+| 7   | rodada de X em G1 com `closes_at` no passado                                        | R               | true  | true  | true  |
+| 8   | rodada encerrada antes (`closed_early_by` preenchido e `closes_at = now() - 1 min`) | R               | true  | true  | true  |
+| 9   | rodada aberta em G1, perfil público                                                 | anônimo         | false | —     | false |
+| 10  | sem rodada, perfil público                                                          | anônimo         | true  | —     | true  |
+| 11  | sem rodada, perfil privado (`is_public = false`)                                    | anônimo         | false | —     | false |
+| 12  | sem rodada, perfil público, disco Y que A não avaliou                               | anônimo         | false | —     | false |
+| 13  | sem rodada, perfil público, A tem resenha de Y e nenhuma nota de faixa em Y         | anônimo         | true  | —     | false |
+| 14  | sem rodada; R chama `rv`/`trv` passando o id de O                                   | R               | false | —     | false |
+| 15  | `int` com leitor nulo                                                               | —               | —     | false | —     |
 
 - [ ] **Step 2:** `pnpm vitest run --project db tests/db/blind-visibility.test.ts` → PASS contra o banco atual. Se algum valor esperado divergir, a tabela está errada (o banco atual é a referência): corrija a tabela e registre no relatório.
 - [ ] **Step 3: Commit** — `git commit -m "Testes de banco: tabela-verdade da visibilidade às cegas"`
@@ -64,10 +66,12 @@ Montagem (dentro de `withRollback`): autor A e leitor R no grupo G1; leitor de f
 ### Task 2: Migração com a regra única
 
 **Files:**
+
 - Create: `supabase/migrations/20270104000000_blind_visibility_single_rule.sql`
 - Modify: `src/lib/supabase/database.types.ts` (gerado por `pnpm db:types`; pode não mudar)
 
 **Interfaces:**
+
 - Produces:
   - `public._album_in_open_round(p_album_id uuid, p_author_id uuid, p_reader_id uuid) returns boolean`, `language sql stable security definer set search_path = ''`: `true` quando existe rodada de `p_album_id` com `opens_at is not null and closes_at is not null and opens_at <= pg_catalog.now() and pg_catalog.now() < closes_at` num grupo onde `p_author_id` é membro e, se `p_reader_id` não for nulo, onde `p_reader_id` também é membro. Argumento nulo de álbum ou autor → `false`.
   - `_is_review_visible_to_internal(p_author_id, p_album_id, p_reader_id)`, mesmo contrato de hoje, com o corpo: nulos → false; leitor = autor → true; `not _album_in_open_round(album, autor, leitor)` → true; senão, o leitor tem resenha do disco.

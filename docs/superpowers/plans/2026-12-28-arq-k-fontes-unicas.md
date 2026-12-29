@@ -11,6 +11,7 @@
 **Spec:** `docs/ROADMAP.md` §10, "Dívida técnica e arquitetura (revisão de 28/12/2026)": itens "Tipos de notificação", "Tabela de rotas da coluna direita" e "Coluna da Rodada".
 
 ## Global Constraints
+
 - pnpm, nunca npm/yarn. Commits pt-BR `Área: descrição`, terminando com `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Branch `arq/k-fontes-unicas`. e2e com `PLAYWRIGHT_PORT=3300` (a 3000 está ocupada).
 - Nenhuma migração e nenhuma política mudam neste plano. Nada muda na tela.
@@ -19,6 +20,7 @@
 - Pronto = `pnpm lint && pnpm typecheck && pnpm test:unit` verdes, mais o teste de banco novo e os e2e indicados.
 
 ## Review Focus
+
 1. A ordem das opções dentro de cada grupo do push (`getPushKindGroups`) continua a mesma de hoje. A ordem aparece na tela de preferências.
 2. O teste de banco falha com uma mensagem que diga qual tipo sobra ou falta, e não só "arrays diferentes".
 3. Uma pasta `@rail/*` nova sem entrada na tabela, ou uma entrada `slot` sem pasta, faz o teste falhar.
@@ -30,11 +32,13 @@
 ### Task 1: tipos de notificação com uma fonte só
 
 **Files:**
+
 - Modify: `src/lib/domain/push.ts` (`getPushKindOptions`)
 - Modify: `src/lib/domain/push.test.ts`
 - Create: `tests/db/notification-kinds.test.ts`
 
 **Interfaces:**
+
 - Consumes: `NOTIFICATION_KINDS` e `NotificationKind` de `src/lib/domain/social.ts` (sem mudar).
 - Produces: `getPushKindOptions(locale)` com a mesma assinatura e o mesmo resultado de hoje.
 
@@ -50,10 +54,12 @@
 ### Task 2: tabela de rotas da coluna conferida contra `@rail/*`
 
 **Files:**
+
 - Modify: `src/lib/ui/right-rail-routes.ts`
 - Modify: `src/lib/ui/right-rail-routes.test.ts`
 
 **Interfaces:**
+
 - Produces: `export function listRightRailSlotPages(): readonly string[]`, com as pastas (relativas a `src/app/(app)/@rail`, separador `/`, ex.: `grupos/[id]/rodadas/[number]`) de todas as entradas com `content: 'slot'`. `resolveRightRailRoute` não muda.
 
 - [ ] **Step 1: Testes** em `right-rail-routes.test.ts`:
@@ -67,6 +73,7 @@
 ### Task 3: carregador próprio para a coluna da Rodada
 
 **Files:**
+
 - Modify: `src/lib/domain/round-view.ts` (extrair a montagem de `rail`)
 - Modify: `src/lib/domain/round-view.test.ts`
 - Modify: `src/lib/data/round-view.ts`
@@ -74,6 +81,7 @@
 - Modify: `src/components/rounds/round-rail.tsx`
 
 **Interfaces:**
+
 - Produces: `export function buildRoundRailView(input: { data: RoundPageData; viewerId: string; locale: Locale }): RoundRailView` em `src/lib/domain/round-view.ts`. `buildRoundView` passa a chamá-la para preencher `rail`.
 - Produces: `export async function getRoundRailView(supabase: SupabaseClient<Database>, groupId: string, roundNumber: number, viewerId: string, locale: Locale): Promise<RoundRailView | null>` em `src/lib/data/round-view.ts`. Usa só `getRoundPageData`, que já é memoizado por `cache()` e é dividido com a página.
 
@@ -85,5 +93,6 @@
 - [ ] **Step 6: Commit** `Rodada: coluna direita com carregador próprio`.
 
 ### Task 4: verificação final
+
 - [ ] `pnpm lint && pnpm typecheck && pnpm test:unit` e `pnpm vitest run --project db tests/db/notification-kinds.test.ts`. Relatar números reais.
 - [ ] `pnpm exec prettier --check --end-of-line auto` nos arquivos tocados.

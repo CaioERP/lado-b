@@ -31,12 +31,14 @@
 ### Task 1: Helper de autenticação das actions
 
 **Files:**
+
 - Create: `src/lib/actions/session.ts` (começa com `import 'server-only';`)
 - Test: `src/lib/actions/session.test.ts`
 - Modify: todas as actions com `auth.getUser()` em `src/lib/actions/`: account, auth, discovery, group, locale, profile-appearance, profile, push, queue, review, round (remover `getAuthenticatedClient` local), social, top-albums, top-tracks, track-rating
 - Modify: testes existentes de actions só se o mock precisar mudar (`review.test.ts`, `queue.test.ts`, `queue-insert.test.ts`, `discovery.test.ts`, `profile-appearance.test.ts` mockam `@/lib/supabase/server`; o helper usa o mesmo `createClient`, então em princípio não mudam)
 
 **Interfaces:**
+
 - Produces:
   - `export type ActionUserResult = { ok: true; supabase: SupabaseClient<Database>; user: User } | { ok: false; reason: 'unavailable' | 'unauthenticated' }`
   - `export async function getActionUser(): Promise<ActionUserResult>` — `createClient()` null → `unavailable`; `getUser()` com erro ou sem usuário → `unauthenticated`.
@@ -57,9 +59,11 @@
 ### Task 2: `isUuid` em vez de `UUID_REGEX`
 
 **Files:**
+
 - Modify: `src/lib/actions/profile.ts`, `queue.ts`, `review.ts`, `top-albums.ts`, `top-tracks.ts`, `track-rating.ts` (apagar `UUID_REGEX`, usar `isUuid` de `@/lib/data/albums`)
 
 **Interfaces:**
+
 - Consumes: `isUuid(value: string): boolean` de `src/lib/data/albums.ts:71` (conferir que aceita maiúsculas como o regex `/i` atual; se não aceitar, ajustar `isUuid` e cobrir em `src/lib/data/albums.test.ts` ou teste equivalente).
 
 - [ ] **Step 1:** Ler `isUuid`; se divergir do regex `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`, escrever teste com um UUID maiúsculo e um não-UUID e ajustar.
@@ -70,11 +74,13 @@
 ### Task 3: Revalidação por evento
 
 **Files:**
+
 - Create: `src/lib/actions/revalidate.ts` (`import 'server-only';`)
 - Test: `src/lib/actions/revalidate.test.ts`
 - Modify: as actions cujos conjuntos de `revalidatePath` aparecem repetidos
 
 **Interfaces:**
+
 - Produces: uma função `revalidateAfter<Evento>(…)` por conjunto repetido. Uma é fixa: `revalidateAfterReviewChange(input: { albumId: string; username: string | null }): void`, que chama exatamente `'/'`, `` `/album/${albumId}` ``, `'/buscar'`, `'/fila'`, `('/grupos', 'layout')` e, se houver username, `` `/u/${username}` `` (hoje copiado em `review.ts:274-280` e `:333-339`). As demais saem do inventário do Step 1.
 
 - [ ] **Step 1: Inventário.** Rodar `grep -n "revalidatePath" src/lib/actions/*.ts` e agrupar por action. Regra: um conjunto de 2+ caminhos que aparece em 2+ actions vira função nomeada pelo evento (ex.: `revalidateAfterGroupSettingsChange(groupId)`). Chamadas únicas ficam inline. Registrar a lista de funções no topo de `revalidate.ts` como comentário curto.
@@ -87,6 +93,7 @@
 ### Task 4: Salvar resenha numa transação
 
 **Files:**
+
 - Create: `supabase/migrations/20270103000000_save_review_rpc.sql`
 - Create: `tests/db/save-review.test.ts` (seguir o padrão de `tests/db/round-close-early.test.ts`: `withRollback`, impersonação de usuário autenticado)
 - Modify: `src/lib/supabase/database.types.ts` (gerado por `pnpm db:types`)
@@ -94,6 +101,7 @@
 - Modify: `src/lib/actions/review.test.ts` (fake passa a responder `rpc('save_review')`)
 
 **Interfaces:**
+
 - Produces (SQL): `public.save_review(p_album_id uuid, p_score numeric, p_body text, p_favorite_track_id uuid, p_tags text[]) returns table (review_id uuid, is_first boolean)`, `language plpgsql`, `security invoker`, `set search_path = ''`. Usa `auth.uid()` como autor (erro `not_authenticated` se nulo). Dentro: verifica se já existe resenha do autor para o disco (`is_first`), faz upsert em `public.reviews` (`on conflict (user_id, album_id)`), apaga e reinsere `public.review_tags` com `unnest(p_tags)`. `grant execute … to authenticated`; `revoke … from public, anon`.
 - Consumes (TS): `supabase.rpc('save_review', { p_album_id, p_score, p_body, p_favorite_track_id, p_tags })` → `data[0].review_id`, `data[0].is_first`.
 

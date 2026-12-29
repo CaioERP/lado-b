@@ -7,6 +7,7 @@
 **Architecture:**
 
 Duas funções puras em `src/lib/domain/album-view.ts`:
+
 - `resolveAlbumComparison`: grupos comparáveis, grupo escolhido, comparação, rodada aberta e às cegas;
 - `buildAlbumView`: tudo o que o JSX lê.
 
@@ -17,6 +18,7 @@ As duas listas de resenhas (do grupo e "outras") são normalizadas num só forma
 **Tech Stack:** Next.js 16 (App Router, Server Components, `after` de `next/server`), React `cache()`, Supabase, vitest.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-arquitetura-aprofundamentos.md`, onda 3, candidato 05 + parte de disco do 07. Texto do candidato no relatório de arquitetura:
+
 - "A página faz o papel de módulo de domínio e ainda grava no banco durante o render. Ela deduz o 'às cegas' do que o RLS escondeu, enquanto a Rodada usa `canSeeScores`, e a linha de resenha está duplicada."
 - "Uma view do disco reaproveita 01 e 03, os backfills saem do caminho do render e o JSX fica com uma linha de resenha só."
 
@@ -46,12 +48,14 @@ Depende de D (`round-status.ts`) e de A (`score-spread.ts`), os dois já no mast
 ### Task 1: Regra das cegas compartilhada e montagem pura da view
 
 **Files:**
+
 - Modify: `src/lib/domain/round-status.ts` (+ `round-status.test.ts`)
 - Modify: `src/lib/domain/match.ts` e `src/lib/data/match.ts`: mover `buildAlbumGroupComparisonFromReviews` (hoje em `src/lib/data/match.ts:646`, módulo `server-only`) para `src/lib/domain/match.ts`, junto com o que ela precisa. `data/match.ts` reexporta para que os outros chamadores não mudem.
 - Create: `src/lib/domain/album-view.ts`
 - Create: `src/lib/domain/album-view.test.ts`
 
 **Interfaces:**
+
 - Consumes (já existem):
   - `AlbumPageData` e `AlbumReviewItem` de `@/lib/data/albums`;
   - `ViewerGroupAlbumOption` de `@/lib/data/groups`;
@@ -76,19 +80,19 @@ export function canSeeRoundScores(state: RoundState, hasReviewed: boolean | null
 
 // album-view.ts
 export interface AlbumComparison {
-  comparisonGroups: ViewerGroupAlbumOption[];      // filtrados e ordenados como hoje (page.tsx:126-136)
+  comparisonGroups: ViewerGroupAlbumOption[]; // filtrados e ordenados como hoje (page.tsx:126-136)
   selectedGroup: ViewerGroupAlbumOption | null;
   groupComparison: AlbumGroupComparisonData | null;
   selectedOpenRound: OpenAlbumRoundLink | null;
-  isSelectedGroupBlind: boolean;                   // selectedOpenRound !== null && !canSeeRoundScores('open', viewerReview !== null)
-  showGroupSection: boolean;                       // selectedGroup && groupComparison && !isSelectedGroupBlind
+  isSelectedGroupBlind: boolean; // selectedOpenRound !== null && !canSeeRoundScores('open', viewerReview !== null)
+  showGroupSection: boolean; // selectedGroup && groupComparison && !isSelectedGroupBlind
 }
 
 export function resolveAlbumComparison(input: {
   pageData: AlbumPageData;
   viewerGroups: ViewerGroupAlbumOption[];
   openRounds: OpenAlbumRoundLink[];
-  requestedGroupId: string;                        // ?grupo= já com trim
+  requestedGroupId: string; // ?grupo= já com trim
   locale: Locale;
 }): AlbumComparison;
 
@@ -102,12 +106,20 @@ export function resolveTrackHighlight(
 ): TrackHighlight;
 
 export interface AlbumReviewRowData {
-  reviewId: string; userId: string; username: string; displayName: string;
-  avatarUrl: string | null; avatarColor: string; score: number; body: string | null;
-  favoriteTrackTitle: string | null; tags: readonly ReviewQuickTag[]; createdAt: string;
+  reviewId: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  avatarColor: string;
+  score: number;
+  body: string | null;
+  favoriteTrackTitle: string | null;
+  tags: readonly ReviewQuickTag[];
+  createdAt: string;
   isViewer: boolean;
   tone: 'mine' | 'contraponto' | 'other';
-  social: ReviewSocialData | null;                 // não nulo só nas linhas do grupo (com default vazio)
+  social: ReviewSocialData | null; // não nulo só nas linhas do grupo (com default vazio)
 }
 
 export interface AlbumViewExtras {
@@ -122,8 +134,8 @@ export interface AlbumView {
   openRounds: OpenAlbumRoundLink[];
   comparison: AlbumComparison;
   canModerateSelectedGroup: boolean;
-  groupRows: AlbumReviewRowData[];                 // [] quando !showGroupSection
-  otherRows: AlbumReviewRowData[];                 // regra de page.tsx:222-226
+  groupRows: AlbumReviewRowData[]; // [] quando !showGroupSection
+  otherRows: AlbumReviewRowData[]; // regra de page.tsx:222-226
   groupStdDevText: string | null;
   groupScoreSummary: GroupScoreSummary | null;
   missingGroupScoreHint: string | null;
@@ -131,7 +143,7 @@ export interface AlbumView {
   derivedFavoriteTrack: ReturnType<typeof deriveViewerFavoriteTrack>;
   highlightTrackId: string | null;
   hasVisibleOtherRatings: boolean;
-  gateRaters: GateRaterAvatar[];                   // tipo hoje em friends-scores-gate.tsx: mova o tipo para album-view.ts e reexporte de lá
+  gateRaters: GateRaterAvatar[]; // tipo hoje em friends-scores-gate.tsx: mova o tipo para album-view.ts e reexporte de lá
   gateRatedCount: number;
   headerMetaLine: string;
   globalAverageInlineLabel: string | null;
@@ -175,10 +187,12 @@ export function buildAlbumView(input: {
 ### Task 2: Carregador `getAlbumView` com backfills fora do render
 
 **Files:**
+
 - Create: `src/lib/data/album-view.ts`
 - Create: `src/lib/data/album-view.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1; `getAlbumPageData` e `backfillAlbumDeezerArtistIds` (`@/lib/data/albums`); `getViewerGroupsForAlbum`; `getOpenRoundsForAlbum`; `getGroupReviewsSocial`; `resolveReviewMentionsForBodies`; `fetchDeezerAlbumSummary` (`@/lib/catalog/deezer`); `createCatalogAdminClient` (`@/lib/supabase/admin`); `after` (`next/server`).
 - Produces:
 
@@ -190,7 +204,7 @@ export const getAlbumView: (
   viewerId: string,
   locale: Locale,
   query: { grupo: string; faixa: string; t: string; d: string },
-) => Promise<AlbumView | null>;                    // cache() do React; null quando getAlbumPageData é null
+) => Promise<AlbumView | null>; // cache() do React; null quando getAlbumPageData é null
 
 /** Lê na Deezer quando falta; agenda a gravação com after() e nunca a aguarda. */
 export function resolveAlbumArtistDeezerId(
@@ -198,10 +212,14 @@ export function resolveAlbumArtistDeezerId(
 ): Promise<number | null>;
 
 /** Agenda com after() o update `tracks.deezer_id` (só onde ainda é null), pelo admin client. */
-export function scheduleTrackDeezerIdBackfill(backfill: { trackId: string; deezerTrackId: number }): void;
+export function scheduleTrackDeezerIdBackfill(backfill: {
+  trackId: string;
+  deezerTrackId: number;
+}): void;
 ```
 
 Ordem de carga no `getAlbumView`:
+
 1. `Promise.all` das 3 buscas, como hoje.
 2. `resolveAlbumComparison`.
 3. `Promise.all` de três coisas: o social, só quando `showGroupSection && groupComparison.ratings.length > 0`; as menções de todas as resenhas visíveis; e `resolveAlbumArtistDeezerId`.
@@ -226,11 +244,13 @@ Os helpers de `after` usam `try { after(cb) } catch { void cb() }`, com o callba
 ### Task 3: Página consome a view; uma linha de resenha só
 
 **Files:**
+
 - Create: `src/app/(app)/album/[id]/album-review-row.tsx`
 - Modify: `src/app/(app)/album/[id]/page.tsx`
 - Modify: `src/app/(app)/album/[id]/friends-scores-gate.tsx` (só o tipo `GateRaterAvatar`, se for movido)
 
 **Interfaces:**
+
 - Consumes: `getAlbumView` (Task 2); `AlbumView` e `AlbumReviewRowData` (Task 1).
 - Produces:
 
@@ -241,7 +261,9 @@ export function AlbumReviewRow(props: {
   locale: Locale;
   now: Date;
   resolvedMentions: ResolvedReviewMentions;
-  youSuffix: string; favoriteTrackLabel: string; tagsAria: string;
+  youSuffix: string;
+  favoriteTrackLabel: string;
+  tagsAria: string;
   social?: { groupId: string; viewerId: string; canModerate: boolean; albumId: string }; // presente só nas linhas do grupo
 }): JSX.Element;
 ```
