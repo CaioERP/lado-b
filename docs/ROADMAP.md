@@ -306,29 +306,31 @@ Auditoria de acessibilidade (WCAG AA), e2e dos fluxos críticos (login, convite,
 
 ### Dívida técnica e arquitetura (revisão de 28/12/2026)
 
-A revisão de arquitetura de 28/12 virou os planos A a J em `docs/superpowers/plans/2026-12-28-arq-*.md`. O que ficou de fora vai aqui, sem data. Nenhum item muda o que a pessoa vê.
+A revisão de arquitetura de 28/12 virou os planos A a J, e a leva 2 virou os planos K a N, em `docs/superpowers/plans/2026-12-28-arq-*.md`. O que ficou de fora vai aqui, sem data. Nenhum item muda o que a pessoa vê.
 
-**Achados sem plano** (da investigação paralela com o Gemini):
-- **Tipos de notificação:** a lista existe em dois `CHECK` do banco e em quatro listas no TypeScript. Um tipo novo exige mexer em seis lugares. O certo é ter uma fonte só, com um teste que compare o banco e o código.
-- **RPCs devolvem JSON sem tipo:** cerca de 490 linhas convertem o retorno à mão. A saída seria gerar os tipos a partir do `db:types` ou validar o JSON num só lugar.
-- **Desempate na ordem de quem escolhe:** o critério no TypeScript é diferente do usado no SQL. Hoje os resultados coincidem por acaso; o SQL deveria ser a única fonte.
-- **Acesso com a chave service role:** há três cópias do jeito de criar o cliente. Elas deveriam virar um módulo server-only só.
-- **Deezer e MusicBrainz:** são chamados diretamente, sem uma camada que permita trocar ou simular o serviço nos testes.
-- **Pôr na fila:** a mesma lógica (estado otimista, desfazer, aviso) está repetida em cinco componentes. Deveria virar um hook.
-- **Providers de tradução:** são 29, cada um montado à mão com sua lista de namespaces. Dá para derivar a lista da rota.
+**Feito na leva 2 (planos K a N, `docs/superpowers/plans/2026-12-28-arq-{k,l,m,n}-*.md`):**
+- **Tipos de notificação:** `NOTIFICATION_KINDS` é a fonte. As opções de push derivam dela, e `tests/db/notification-kinds.test.ts` compara a lista com os dois `CHECK` do banco.
+- **JSON das RPCs:** validado por um decodificador só (`src/lib/supabase/json-decode.ts`), sem dependência nova. Em `match.ts`, string vazia agora conta como ausente, como já acontecia nos outros parsers.
+- **Chave service role:** as fábricas de cliente ficam todas em `src/lib/supabase/admin.ts`. Um teste garante que a chave só aparece ali e em `auth/proxy-headers.ts`.
+- **Deezer, MusicBrainz e Last.fm:** recebem um `fetch` injetável, e `src/lib/catalog/testing/fake-fetch.ts` simula o serviço nos testes.
+- **Pôr na fila:** os quatro botões de disco único usam `useListenQueue` (redutor puro em `src/lib/domain/queue-toggle.ts`). As três listas (tarefas das notificações, descobrir, prateleira da fila) mantêm o próprio fluxo, porque controlam vários discos e removem itens da lista.
+- **Testes de banco:** env, sessão e fábricas ficam em `tests/db/support/`. `withRollback` ganhou `set local statement_timeout = '20s'` e testes para a falha do rollback.
+- **`save_review`:** os parâmetros opcionais têm `default` (migração `20270105000000_save_review_optional_args.sql`), e a action não usa mais `as string`. **Em produção, aplicar a migração antes de publicar o código**, porque o código novo omite essas chaves.
+- **Ordem de quem escolhe:** o SQL (`_advance_group_rounds_locked`) continua decidindo. O TypeScript usa o mesmo desempate (`compareRotationOrder`: rotation_order, joined_at, user_id), e `tests/db/picker-rotation.test.ts` compara os dois por uma volta inteira com empate. Não virou fonte única literal porque isso exigiria a interface perguntar ao banco quem é o próximo, ou reescrever a função de avanço.
+- **Tabela de rotas da coluna direita:** as entradas `slot` declaram suas pastas `@rail`, e um teste confere as duas direções.
+- **Coluna da Rodada:** tem carregador próprio (`getRoundRailView`), que só usa `getRoundPageData`. Uma falha nas cargas extras da página não derruba mais a coluna.
+
+**Ainda em aberto:**
+- **Providers de tradução derivados da rota:** adiado. Um provider no layout fica com as traduções da rota anterior na navegação pelo cliente, porque layouts não renderizam de novo. A alternativa de mandar todos os namespaces na primeira carga pesa no desempenho. Dá para retomar com um provider por segmento (`template.tsx`) ou com um mapa rota → namespaces conferido por teste.
 - **Assinatura dos headers do proxy:** usa a chave service role como segredo. Precisa de um segredo próprio, para que vazar um não comprometa o outro.
 - **Colunas "início" e "pessoas":** rodam no servidor em toda navegação no desktop. Vale avaliar cache, ou carregar só quando a coluna aparece.
-- **Preparação dos testes de banco:** está copiada em cerca de 21 arquivos. O plano J resolveu a transação compartilhada; as fábricas de usuário, grupo e rodada continuam copiadas.
-
-**Itens menores das revisões dos planos:**
+- **`RoundView.rail`:** depois do carregador próprio, só os testes ainda leem esse campo. Dá para removê-lo e migrar os testes para `buildRoundRailView`.
 - **`is_first` em `save_review`:** existe uma corrida teórica entre duas resenhas simultâneas do mesmo disco. Hoje o impacto é nulo (só muda um selo).
-- **Chamadas da RPC `save_review`:** os parâmetros nulos são passados com `as string`. Os tipos gerados não aceitam `null`, e a melhor saída é corrigir a assinatura da função.
-- **Tabela de rotas da coluna direita:** falta um teste que confira se cada rota tem uma pasta `@rail/*` correspondente.
 - **Seletor de faixa:** não há teste com respostas de rede chegando fora de ordem. A lógica já trata esse caso, mas só foi conferida à mão.
 - **Exportação de convites:** a exportação usa o cliente da pessoa sob RLS, e `group_invites` só libera leitura para admins. Por isso convites criados num grupo onde ela deixou de ser admin ficam de fora. Abrir a política para `created_by` exporia o `token` de convites ainda válidos. A saída é uma função `security definer` (por exemplo `export_my_group_invites()`) que filtra por `created_by = auth.uid()` e não devolve o token, com migração e teste em `tests/db/`.
-- **Coluna da Rodada:** desde o plano E, a coluna direita espera também as cargas extras da página (social, polêmica, menções, faixas da folha). Se uma delas falhar, a coluna some. Antes, ela só dependia dos dados da Rodada. Se incomodar, a coluna pode ganhar um carregador próprio que use só `getRoundPageData`.
 - **Cobertura das views da Rodada e do disco:** a montagem pura da Rodada não testa `nextRoundNotice`, `allRatedNotice`, `closedEarlyLabel`, `statusChip`, `streamingLinks` nem o resumo da média na revelação. A linha de resenha do disco (`AlbumReviewRow`) só é coberta pelo e2e.
-- **`withRollback`:** uma consulta travada num teste que estourou o tempo bloqueia a fila daquele arquivo, e os testes seguintes falham por timeout sem apontar a causa. Um `set local statement_timeout` logo depois do `begin` abortaria a consulta antes. O teste do helper também não cobre o caso em que o corpo passa e o `rollback` falha.
+- **e2e da coluna da Rodada:** nenhum spec abre a coluna direita da Rodada no desktop.
+- **Empate de `rotation_order` pula alguém:** depois de uma escolha, o SQL passa a vez ao primeiro membro com `rotation_order` maior que o da última pessoa. Se duas pessoas têm o mesmo número, a segunda do par nunca escolhe. `picker-rotation.test.ts` fixa o comportamento atual. Mudar isso altera quem escolhe nos grupos, então é decisão de produto: tornar `rotation_order` único (migração que renumera), ou avançar pela posição na lista ordenada em vez do número.
 
 **Decidido não fazer:**
 - **Uma função SQL única para a regra às cegas** (plano H): descartada por desempenho. Extrair o predicado de rodada aberta para uma função chamada linha a linha deixou a leitura de resenhas de 4 a 13 vezes mais lenta no dev, porque o Postgres não consegue fazer inlining dessa função. A migração `20270104` só recria as definições atuais (o nome `single_rule` engana). O ganho real ficou na tabela-verdade em `tests/db/blind-visibility.test.ts`.
